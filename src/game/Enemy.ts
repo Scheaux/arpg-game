@@ -1,13 +1,16 @@
-import { Object3D, Vector3 } from 'three/webgpu';
+import { Group, Material, Object3D, Vector3 } from 'three/webgpu';
 import { ClipBank } from '../anim/pose';
 import { Actor } from './Actor';
 import { Skill } from './skill';
+import type { Loose } from '../gore/Pieces';
+import type { Carcass } from '../gore/slice';
 
 export class Enemy extends Actor {
   hp = 300; readonly maxHp = 300; home = new Vector3(); homeYaw = 0; debuff = 0; /** 0..1 while a blade holds him up */ hold = 0; private S!: Skill;
   private flinch = -1; private arch = -1; private shake = 0; private push = new Vector3(); deadT = -1; private clock = 0;
+  /** Set by Pieces once he is cut: what is left of him, how it is drawn, and what came off. */ body?: Carcass; main?: Group; loose: Loose[] = []; /** Material by name */ look: (n: string) => Material = () => { throw new Error('no materials'); }; onReset = () => {};
   constructor(bank: ClipBank, model: Object3D) { super(bank, model, 'Zombie_Idle_Loop', 'Zombie_Walk_Fwd_Loop', .8); }
-  reset() { this.hp = this.maxHp; this.debuff = 0; this.flinch = this.arch = this.deadT = -1; this.hold = this.shake = this.clock = 0; this.push.set(0, 0, 0); this.vel.set(0, 0, 0); this.pos.copy(this.home); this.yaw = this.homeYaw; this.idleT = this.home.x * 3 + 5; this.runW = this.locoT = 0; this.u.dissolve.value = this.u.wound.value = this.u.flash.value = 0; this.inert.reset(); this.mode = ''; this.step(1e-3, 1e-3); }
+  reset() { this.onReset(); this.hp = this.maxHp; this.debuff = 0; this.flinch = this.arch = this.deadT = -1; this.hold = this.shake = this.clock = 0; this.push.set(0, 0, 0); this.vel.set(0, 0, 0); this.pos.copy(this.home); this.yaw = this.homeYaw; this.idleT = this.home.x * 3 + 5; this.runW = this.locoT = 0; this.u.dissolve.value = this.u.wound.value = this.u.flash.value = 0; this.inert.reset(); this.mode = ''; this.step(1e-3, 1e-3); }
   get alive() { return this.deadT < 0; }
   /** World position of the wound on the back. */
   wound(out = new Vector3()) { return out.set(0, 1.24, -.13).applyMatrix4(this.rig.rest.get('spine_03')!.clone().invert()).applyMatrix4(this.rig.map.spine_03.matrixWorld); }
@@ -20,6 +23,7 @@ export class Enemy extends Actor {
   /** The blade tearing free jerks the body a second time. */
   hitRip(dir: Vector3) { if (this.hp <= 0) this.deadT = 0; /* the blade was holding the body up */ this.arch = Math.min(this.arch, .12); this.push.addScaledVector(dir, this.S.enemy.rip); this.hold = 0; this.u.flash.value = .5; }
   step(dt: number, real: number) {
+    if (this.main) this.u.dry.value = Math.min(1, this.u.dry.value + dt / 20);
     this.clock += real; this.u.flash.value *= Math.exp(-22 * real); this.shake *= Math.exp(-13 * real);
     this.debuff = Math.max(0, this.debuff - dt); const wt = this.debuff > 0 ? Math.min(1, this.debuff) : 0; this.u.wound.value += (wt * (this.arch >= 0 && this.arch < .5 ? 1.5 : .75) - this.u.wound.value) * (1 - Math.exp(-14 * real));
     this.push.multiplyScalar(Math.exp(-6.5 * dt)); this.vel.copy(this.push); this.pos.addScaledVector(this.push, dt);

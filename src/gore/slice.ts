@@ -26,13 +26,15 @@ export interface Carcass {
 }
 
 /** Points with n·x = d are on the plane. reach: convex outline on the plane that the blade passed through; without it the plane is endless. */
-export interface Cut { n: [number, number, number]; d: number; reach?: [number, number, number][] }
+export interface Cut { n: [number, number, number]; d: number; reach?: [number, number, number][]; /** Called for every filled wound; says where on a picture it goes: (x * scale + u, y * scale + v). */ paint?: (f: Face) => { scale: number; u: number; v: number } }
+/** A wound as drawn on the plane, in metres. The world position of (x, y) is n * d + U * x + V * y. */
+export interface Face { x: ArrayLike<number>; y: ArrayLike<number>; rings: number[][]; U: number[]; V: number[] }
 /** World space, at the moment of the cut. The normal points out of the piece. */
 export interface Wound { center: [number, number, number]; normal: [number, number, number]; area: number }
 /** side: 1 in front of the plane, -1 behind it, 0 if outlines out of reach were left joined and it has both. */
 export interface Piece { body: Carcass; wounds: Wound[]; side: number }
 
-/** Material of filled wounds, and of the hidden triangles that close the body. Never draw SEAL. */
+/** Material of filled wounds, and of the hidden triangles that close the body. SEAL lies under the clothes: it only needs drawing, in something dark, once the body is cut. */
 export const FLESH = 'Flesh', SEAL = 'Seal';
 /** Shells smaller than this (m, corner to corner) go to one side whole; outlines smaller than this (m²) are not cut. */
 const SMALL_SHELL = .08, SMALL_CUT = 3e-5;
@@ -175,6 +177,16 @@ function unite(c: Carcass, split: Uint8Array, d: Float64Array, sets: Sets) {
   const { tri, weld } = c, q = sets.p;
   for (let t = 0, n = split.length; t < n; t++) { const A = weld[tri[t * 3]], B = weld[tri[t * 3 + 1]], C = weld[tri[t * 3 + 2]]; if (split[t]) { if (d[A] > 0 === d[B] > 0) sets.join(A, B); else if (d[B] > 0 === d[C] > 0) sets.join(B, C); else sets.join(A, C); } else { if (q[A] !== q[B]) sets.join(A, B); if (q[B] !== q[C]) sets.join(B, C); } }
 }
+function settleRoots(sets: Sets) { const p = sets.p; for (let w = 0, n = p.length; w < n; w++) p[w] = sets.find(w); }
+/** Numbers the pieces of body and adds up how much of the pelvis each holds. */
+function count(c: Carcass, root: Int32Array, pieceOf: Int32Array, hold: number[], pelvis: number) {
+  const { body, rep, joint, weight } = c; for (let w = 0, n = root.length; w < n; w++) { if (!body[w]) continue; const r = root[w]; let p = pieceOf[r]; if (p < 0) { p = pieceOf[r] = hold.length; hold.push(0); } const o = rep[w] * 4; for (let k = o; k < o + 4; k++) if (joint[k] === pelvis) hold[p] += weight[k]; }
+}
+function slots(body: Uint8Array, root: Int32Array, slot: Int32Array, loose: number[]) { for (let w = 0, n = root.length; w < n; w++) { const r = root[w]; if (!body[w] && slot[r] < 0) { slot[r] = loose.length; loose.push(r); } } }
+/** For each bit of clothing, which pieces it lies on: votes from its own side of the plane, across for baggy cloth cut off on the far side. */
+function ballot(c: Carcass, d: Float64Array, root: Int32Array, slot: Int32Array, pieceOf: Int32Array, n: number, votes: Int32Array, across: Int32Array) {
+  const { anchor, body } = c; for (let w = 0, m = root.length; w < m; w++) { const a = anchor[w]; if (a < 0 || body[w]) continue; const i = slot[root[w]] * n + pieceOf[root[a]]; if (d[a] > 0 === d[w] > 0) votes[i]++; else if (Math.abs(d[a] - d[w]) > .015) across[i]++; }
+}
 /** Copies z numbers for each vertex in runs (pairs of start and end). Short runs one by one, since a view costs more than the copy. */
 function gather(A: Float32Array | Uint16Array, z: number, O: Float32Array | Uint16Array, runs: Uint32Array, o: number) {
   for (let i = 0; i < runs.length; i += 2) { const a = runs[i] * z, b = runs[i + 1] * z; if (b - a > 256) { O.set(A.subarray(a, b), o); o += b - a; } else for (let k = a; k < b; k++) O[o++] = A[k]; }
@@ -220,7 +232,8 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
   const inside = (L: number[], X: number, Y: number) => { let r = false; for (let i = 0, p = L[L.length - 1]; i < L.length; p = L[i++]) { const q = L[i]; if (y2[p] > Y !== y2[q] > Y && X < (x2[q] - x2[p]) * (Y - y2[p]) / (y2[q] - y2[p]) + x2[p]) r = !r; } return r; };
   const share = (a: number[], b: number[]) => { const st = Math.max(1, a.length >> 3); let y = 0, n = 0; for (let i = 0; i < a.length; i += st, n++) if (inside(b, x2[a[i]], y2[a[i]])) y++; return y / n; };
   const group = new Sets(loops.length); // cut together: outlines inside one another, and layers that overlap where the body was stitched
-  loops.forEach((a, i) => loops.forEach((b, j) => { if (i !== j && a.solid === b.solid && group.find(i) !== group.find(j)) { const s = share(a.n, b.n); if (s > .5 && (a.seam || b.seam || a.area * b.area < 0) || (a.seam || b.seam) && s > .15) group.join(i, j); } }));
+  const box = loops.map(o => { const b = [9, 9, 9, -9, -9, -9]; for (const i of o.n) for (let k = 0; k < 3; k++) { const q = pos[rep[na[i]] * 3 + k]; if (q < b[k]) b[k] = q; if (q > b[k + 3]) b[k + 3] = q; } return b; }), near = (a: number[], b: number[]) => a[0] < b[3] + .02 && b[0] < a[3] + .02 && a[1] < b[4] + .02 && b[1] < a[4] + .02 && a[2] < b[5] + .02 && b[2] < a[5] + .02; // in the rest pose, so a forearm hanging in front of the belt is not taken for part of the waist
+  loops.forEach((a, i) => loops.forEach((b, j) => { if (i !== j && a.solid === b.solid && group.find(i) !== group.find(j) && near(box[i], box[j])) { const s = share(a.n, b.n); if (s > .5 && (a.seam || b.seam || a.area * b.area < 0) || (a.seam || b.seam) && s > .15) group.join(i, j); } }));
   const teams = new Map<number, Loop[]>(); loops.forEach((o, i) => { const r = group.find(i); (teams.get(r) ?? teams.set(r, []).get(r)!).push(o); });
 
   // Which outlines the blade went through.
@@ -233,31 +246,40 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
   }
   if (!flesh.some(o => o.cut)) return null;
   const nodeCut = new Uint8Array(nn).fill(1); for (const o of flesh) if (!o.cut) for (const i of o.n) nodeCut[i] = 0;
-  if (flesh.some(o => !o.cut)) { // clothing is cut where the body under it is
+  if (flesh.some(o => !o.cut)) { // Clothing is cut all along the line if any of it lies on a wound. Where the body stays whole both sides of the line stay together, so nothing shows.
     const groups = new Map<number, number[]>(); for (let i = 0; i < nn; i++) if (solidAt[i] !== 0) { const r = chain.find(i); (groups.get(r) ?? groups.set(r, []).get(r)!).push(i); }
-    for (const g of groups.values()) { let yes = 0, no = 0; for (let i = 0, st = Math.max(1, g.length >> 4); i < g.length; i += st) { let best = Infinity, cutHere = true; for (const o of flesh) for (const q of o.n) { const e = (x2[q] - x2[g[i]]) ** 2 + (y2[q] - y2[g[i]]) ** 2; if (e < best) { best = e; cutHere = o.cut; } } if (cutHere) yes++; else no++; } if (no > yes) for (const i of g) nodeCut[i] = 0; }
-    for (const T of teams.values()) if (T[0].solid) { const yes = nodeCut[T[0].n[0]]; for (const o of T) { o.cut = !!yes; for (const i of o.n) nodeCut[i] = yes; } } // both rims of a belt or collar together
+    for (const g of groups.values()) { let yes = false; for (let i = 0, st = Math.max(1, g.length >> 5); i < g.length && !yes; i += st) { let best = Infinity; for (const o of flesh) for (const q of o.n) { const e = (x2[q] - x2[g[i]]) ** 2 + (y2[q] - y2[g[i]]) ** 2; if (e < best) { best = e; yes = o.cut; } } } if (!yes) for (const i of g) nodeCut[i] = 0; }
+    for (const T of teams.values()) if (T[0].solid) { const yes = T.some(o => nodeCut[o.n[0]]) ? 1 : 0; for (const o of T) { o.cut = !!yes; for (const i of o.n) nodeCut[i] = yes; } } // both rims of a belt or collar together
   }
 
-  // What still hangs together.
-  const sets = new Sets(nw), split = new Uint8Array(nt); crossed.forEach((t, i) => { if (nodeCut[from[i]]) split[t] = 1; });
-  unite(c, split, d, sets);
-  for (const T of teams.values()) if (T[0].cut) for (const o of T) { sets.join(na[o.n[0]], na[T[0].n[0]]); sets.join(nb[o.n[0]], nb[T[0].n[0]]); } // a rim of trousers around the waist belongs to what it surrounds
-
-  const root = sets.p, pieceOf = new Int32Array(nw).fill(-1), hold: number[] = []; for (let w = 0; w < nw; w++) root[w] = sets.find(w); // pieceOf: by root of the set
-  for (let w = 0; w < nw; w++) { if (!isBody[w]) continue; const r = root[w]; if (pieceOf[r] < 0) { pieceOf[r] = hold.length; hold.push(0); } const o = rep[w] * 4; for (let k = 0; k < 4; k++) if (joint[o + k] === pelvis) hold[pieceOf[r]] += weight[o + k]; }
-  const n = hold.length, main = hold.indexOf(Math.max(...hold)); if (n < 2) return null;
+  // What still hangs together. A second round if clothing left whole turns out to lie on two different pieces.
+  const pieceOf = new Int32Array(nw), split = new Uint8Array(nt); let root!: Int32Array, hold: number[] = []; // pieceOf: by root of the set
+  for (let round = 0; round < 2; round++) {
+    const sets = new Sets(nw); crossed.forEach((t, i) => { if (nodeCut[from[i]]) split[t] = 1; }); unite(c, split, d, sets);
+    for (const T of teams.values()) if (T[0].cut) for (const o of T) { sets.join(na[o.n[0]], na[T[0].n[0]]); sets.join(nb[o.n[0]], nb[T[0].n[0]]); } // a rim of trousers around the waist belongs to what it surrounds
+    root = sets.p; hold = []; pieceOf.fill(-1); settleRoots(sets);
+    count(c, root, pieceOf, hold, pelvis);
+    if (hold.length < 2) return null; if (round || !flesh.some(o => !o.cut)) break;
+    const under = (w: number) => { const a = anchor[w]; return a >= 0 && d[a] > 0 === d[w] > 0 ? pieceOf[root[a]] : -1; }, late = new Set<number>();
+    for (let i = 0; i < nn; i++) if (!nodeCut[i] && solidAt[i] !== 0) { const f = under(na[i]), b = under(nb[i]); if (f >= 0 && b >= 0 && f !== b) late.add(chain.find(i)); }
+    if (!late.size) break; for (let i = 0; i < nn; i++) if (late.has(chain.find(i))) nodeCut[i] = 1;
+    for (const T of teams.values()) if (T[0].solid && T.some(o => nodeCut[o.n[0]])) for (const o of T) { o.cut = true; for (const i of o.n) nodeCut[i] = 1; }
+  }
+  const n = hold.length, main = hold.indexOf(Math.max(...hold));
   if (main) for (let w = 0; w < nw; w++) if (pieceOf[w] === 0) pieceOf[w] = main; else if (pieceOf[w] === main) pieceOf[w] = 0;
 
   // Clothing goes with the body it lies on, counting only places where both are on the same side.
-  const slot = new Int32Array(nw).fill(-1), loose: number[] = []; for (let w = 0; w < nw; w++) if (!isBody[w] && slot[root[w]] < 0) { slot[root[w]] = loose.length; loose.push(root[w]); }
-  const votes = new Int32Array(loose.length * n); for (let w = 0; w < nw; w++) { const a = anchor[w]; if (!isBody[w] && a >= 0 && d[a] > 0 === d[w] > 0) votes[slot[root[w]] * n + pieceOf[root[a]]]++; }
-  loose.forEach((r, i) => {
+  const slot = new Int32Array(nw).fill(-1), loose: number[] = []; slots(isBody, root, slot, loose);
+  const votes = new Int32Array(loose.length * n), across = new Int32Array(loose.length * n); ballot(c, d, root, slot, pieceOf, n, votes, across);
+  const torn: number[] = []; loose.forEach((r, i) => {
     let p = 0; for (let k = 1; k < n; k++) if (votes[i * n + k] > votes[i * n + p]) p = k;
-    if (!votes[i * n + p]) { let best = Infinity; for (let b = 0; b < nw; b++) if (isBody[b] && d[b] > 0 === d[r] > 0) { const e = (wp[b * 3] - wp[r * 3]) ** 2 + (wp[b * 3 + 1] - wp[r * 3 + 1]) ** 2 + (wp[b * 3 + 2] - wp[r * 3 + 2]) ** 2; if (e < best) { best = e; p = pieceOf[root[b]]; } } } // nothing under it any more: take the nearest
-    pieceOf[r] = p;
+    if (!votes[i * n + p]) for (let k = 0; k < n; k++) if (across[i * n + k] > across[i * n + p]) p = k;
+    if (!votes[i * n + p] && !across[i * n + p]) { let best = Infinity; for (let b = 0; b < nw; b++) if (isBody[b] && d[b] > 0 === d[r] > 0) { const e = (wp[b * 3] - wp[r * 3]) ** 2 + (wp[b * 3 + 1] - wp[r * 3 + 1]) ** 2 + (wp[b * 3 + 2] - wp[r * 3 + 2]) ** 2; if (e < best) { best = e; p = pieceOf[root[b]]; } } } // nothing under it any more: take the nearest
+    pieceOf[r] = p; for (let k = 0; k < n; k++) if (k !== p && votes[i * n + k] + across[i * n + k] > 3) { torn.push(i); break; }
   });
-  const piece = (w: number) => pieceOf[root[w]];
+  const pieceAt = new Int32Array(nw); for (let w = 0; w < nw; w++) pieceAt[w] = pieceOf[root[w]];
+  if (torn.length) tear(c, d, root, slot, torn, pieceAt, n);
+  const piece = (w: number) => pieceAt[w];
 
   // New vertices. Weights are blended along the edge; the rest position is then solved so the vertex sits exactly on the cut in this pose.
   const P: number[] = [], N: number[] = [], T: number[] = [], J: number[] = [], W: number[] = [], K: number[] = [], own: number[] = []; let add = nv; // K: weld, one per half; own: piece
@@ -284,6 +306,8 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
     extra.push(p, i + x, j + x, mat[t], shell[t], q, r, i + y, mat[t], shell[t], r, j + y, i + y, mat[t], shell[t]);
   }
 
+  if (torn.length) for (let t = 0; t < nt; t++) { if (split[t]) continue; const a = tri[t * 3], b = tri[t * 3 + 1], e = tri[t * 3 + 2], p = piece(weld[a]); if (p === piece(weld[b]) && p === piece(weld[e])) continue; split[t] = 1; if (piece(weld[b]) === piece(weld[e])) extra.push(b, e, a, mat[t], shell[t]); else extra.push(a, b, e, mat[t], shell[t]); } // on the tear: goes with most of its corners
+
   // Fill the wounds, the same surface on both halves. Outlines between the same two pieces are filled as one.
   const shellFor = new Map<number, number>(); shells.forEach((s, i) => { if (s.solid >= 0 && !shellFor.has(s.solid)) shellFor.set(s.solid, i); });
   const jobs = new Map<string, Loop[]>(); for (const o of loops) if (o.cut) { const k = `${o.solid},${piece(na[o.n[0]])},${piece(nb[o.n[0]])}`; (jobs.get(k) ?? jobs.set(k, []).get(k)!).push(o); }
@@ -293,15 +317,25 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
     const parent = rings.map((r, i) => { let p = -1; rings.forEach((q, j) => { if (i !== j && Math.abs(size[j]) > Math.abs(size[i]) && (p < 0 || Math.abs(size[j]) < Math.abs(size[p])) && share(r, q) > .5) p = j; }); return p; }), hole = rings.map((_, i) => size[i] < 0 && parent[i] >= 0 && size[parent[i]] > 0);
     rings.forEach((r, i) => { if (hole[i]) return; for (const t of size[i] > 0 ? fill(r, rings.filter((_, j) => hole[j] && parent[j] === i), x2, y2) : fill([...r].reverse(), [], x2, y2).reverse()) f.push(t); }); // holes are filled around, with the outline they lie in
     const front = new Map<number, number>(), rear = new Map<number, number>(); let u0 = 0, v0 = 0; if (o.solid) { const v = tri[crossed[from.indexOf(o.n[0])] * 3]; u0 = uv[v * 2]; v0 = uv[v * 2 + 1]; }
-    const cap = (M: Map<number, number>, i: number, z: number) => { let r = M.get(i); if (r === undefined) M.set(i, r = push(i, z > 0 ? 1 : 0, z > 0 ? pr : pf, z * nin[i * 3], z * nin[i * 3 + 1], z * nin[i * 3 + 2], o.solid ? u0 : x2[i], o.solid ? v0 : y2[i])); return r; };
+    const spot = o.solid ? undefined : cut.paint?.({ x: x2, y: y2, rings, U, V }), S = spot?.scale ?? 1; if (!o.solid) { u0 = spot?.u ?? 0; v0 = spot?.v ?? 0; }
+    const cap = (M: Map<number, number>, i: number, z: number) => { let r = M.get(i); if (r === undefined) M.set(i, r = push(i, z > 0 ? 1 : 0, z > 0 ? pr : pf, z * nin[i * 3], z * nin[i * 3 + 1], z * nin[i * 3 + 2], o.solid ? u0 : x2[i] * S + u0, o.solid ? v0 : y2[i] * S + v0)); return r; };
     let X = 0, Y = 0, Z = 0, sum = 0;
     for (let k = 0; k < f.length; k += 3) { const a = f[k], b = f[k + 1], e = f[k + 2], g = side(x2, y2, a, b, e) / 2; extra.push(cap(front, a, -1), cap(front, b, -1), cap(front, e, -1), o.mat, s, cap(rear, a, 1), cap(rear, e, 1), cap(rear, b, 1), o.mat, s); sum += g; X += g * (np[a * 3] + np[b * 3] + np[e * 3]) / 3; Y += g * (np[a * 3 + 1] + np[b * 3 + 1] + np[e * 3 + 1]) / 3; Z += g * (np[a * 3 + 2] + np[b * 3 + 2] + np[e * 3 + 2]) / 3; }
     if (o.solid === 0 && sum > SMALL_CUT) { const center: [number, number, number] = [X / sum, Y / sum, Z / sum]; wounds[pf].push({ center, normal: [-nx, -ny, -nz], area: sum }); wounds[pr].push({ center, normal: [nx, ny, nz], area: sum }); }
   }
 
+  // Triangles on a tear take their own copy of the corners that belong to the other piece.
+  let ww = nw + x2.length * 2;
+  if (torn.length) {
+    const copy = new Map<number, number>(), place = new Map<number, number>(), at = (v: number) => v < nv ? piece(weld[v]) : own[v - nv];
+    for (let i = 0; i < extra.length; i += 5) { const p = at(extra[i]); for (let k = i + 1; k < i + 3; k++) { const v = extra[k]; if (at(v) === p) continue; let q = copy.get(v * 256 + p); if (q === undefined) {
+      const f = v < nv, o = f ? v : v - nv, take = (A: ArrayLike<number>, z: number, O: number[]) => { for (let e = 0; e < z; e++) O.push(A[o * z + e]); }, w = (f ? weld[v] : K[o]) * 256 + p; let g = place.get(w); if (g === undefined) place.set(w, g = ww++);
+      take(f ? pos : P, 3, P); take(f ? nor : N, 3, N); take(f ? uv : T, 2, T); take(f ? joint : J, 4, J); take(f ? weight : W, 4, W); K.push(g); own.push(p); copy.set(v * 256 + p, q = add++); } extra[k] = q; } }
+  }
+
   // Pack each piece on its own, so it can be drawn or cut again. Everything belongs to exactly one piece.
-  const ww = nw + x2.length * 2, vOf = new Uint8Array(add), vAt = new Uint32Array(add), wAt = new Uint32Array(ww).fill(ww), vc = new Uint32Array(n), wc = new Uint32Array(n), tc = new Uint32Array(n), sides = new Uint8Array(n), wOf = new Uint8Array(ww), all = Uint32Array.from(extra);
-  owners(weld, root, pieceOf, K, own, wOf, vOf, vAt, wAt, vc, wc, ww); for (let w = 0; w < nw; w++) if (isBody[w]) sides[wOf[w]] |= d[w] > 0 ? 1 : 2;
+  const vOf = new Uint8Array(add), vAt = new Uint32Array(add), wAt = new Uint32Array(ww).fill(ww), vc = new Uint32Array(n), wc = new Uint32Array(n), tc = new Uint32Array(n), sides = new Uint8Array(n), wOf = new Uint8Array(ww), all = Uint32Array.from(extra);
+  owners(weld, pieceAt, K, own, wOf, vOf, vAt, wAt, vc, wc, ww); for (let w = 0; w < nw; w++) if (isBody[w]) sides[wOf[w]] |= d[w] > 0 ? 1 : 2;
   for (let t = 0; t < nt; t++) if (!split[t]) tc[vOf[tri[t * 3]]]++; for (let i = 0; i < all.length; i += 5) tc[vOf[all[i]]]++;
   const old = stretches(vOf.subarray(0, nv), n), fresh = stretches(vOf.subarray(nv), n), Pa = Float32Array.from(P), Na = Float32Array.from(N), Ta = Float32Array.from(T), Ja = Uint16Array.from(J), Wa = Float32Array.from(W);
   const pieces = hold.map((_, p): Piece => {
@@ -312,9 +346,28 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
   finish(pieces, weld, K, anchor, vOf, vAt, wOf, wAt); return pieces;
 }
 
+/** Open cloth that covers more than one piece, like a sleeve still joined to the shirt at the armpit, is torn between them: each place goes with the body underneath. */
+function tear(c: Carcass, d: Float64Array, root: Int32Array, slot: Int32Array, torn: number[], pieceAt: Int32Array, n: number) {
+  const { tri, weld, shell, shells, anchor, body } = c, nw = pieceAt.length, on = new Set(torn), mine: number[] = [];
+  for (let t = 0; t < shell.length; t++) { const i = slot[root[weld[tri[t * 3]]]]; if (i >= 0 && on.has(i)) { if (shells[shell[t]].solid >= 0) on.delete(i); else mine.push(t); } }
+  const want = new Int32Array(nw).fill(-2); for (let w = 0; w < nw; w++) { const i = slot[root[w]]; if (body[w] || i < 0 || !on.has(i)) continue; const a = anchor[w]; want[w] = a >= 0 && d[a] > 0 === d[w] > 0 ? pieceAt[a] : -1; }
+  // Places with nothing underneath follow their neighbours, and single strays are smoothed away.
+  const num = new Int32Array(nw).fill(-1), at: number[] = [], q = new Int32Array(mine.length * 3); let m = 0; for (const t of mine) { const a = weld[tri[t * 3]]; if (want[a] === -2) continue; for (let k = 0; k < 3; k++) { const w = weld[tri[t * 3 + k]]; if (num[w] < 0) { num[w] = at.length; at.push(w); } q[m++] = num[w]; } }
+  const now = Int32Array.from(at, w => want[w]), up = Uint8Array.from(at, w => d[w] > 0 ? 1 : 0), votes = new Uint16Array(at.length * n);
+  // Cloth whose body lies across the cut follows its own side for up to 6 cm. Beyond that it is a ribbon along the cut, and stays on what it covers.
+  const { rep, pos } = c, far = Float32Array.from(now, p => p >= 0 ? 0 : 9), todo: number[] = []; for (let i = 0; i < m; i += 3) if (now[q[i]] < 0 || now[q[i + 1]] < 0 || now[q[i + 2]] < 0) todo.push(i);
+  for (let round = 0, moved = true; moved && round < 12; round++) { moved = false; for (const i of todo) for (let k = 0; k < 3; k++) for (let e = 1; e < 3; e++) { const a = q[i + k], b = q[i + (k + e) % 3]; if (now[b] < 0 || up[a] !== up[b]) continue; const u = rep[at[a]] * 3, v = rep[at[b]] * 3, l = far[b] + Math.hypot(pos[u] - pos[v], pos[u + 1] - pos[v + 1], pos[u + 2] - pos[v + 2]); if (l < .06 && l < far[a] - 1e-6) { far[a] = l; now[a] = now[b]; moved = true; } } }
+  at.forEach((w, i) => { if (now[i] < 0 && anchor[w] >= 0) now[i] = pieceAt[anchor[w]]; });
+  for (let round = 0; round < 3; round++) {
+    votes.fill(0); for (let i = 0; i < m; i += 3) for (let k = 0; k < 3; k++) { const a = q[i + k], b = q[i + (k + 1) % 3]; if (up[a] !== up[b]) continue; if (now[b] >= 0) votes[a * n + now[b]]++; if (now[a] >= 0) votes[b * n + now[a]]++; }
+    let moved = false; for (let i = 0; i < at.length; i++) { let p = 0, all = 0; for (let k = 0; k < n; k++) { all += votes[i * n + k]; if (votes[i * n + k] > votes[i * n + p]) p = k; } if (all && p !== now[i] && (now[i] < 0 || votes[i * n + p] > all * .7)) { now[i] = p; moved = true; } } if (!moved) break;
+  }
+  at.forEach((w, i) => { want[w] = now[i]; });
+  for (let w = 0; w < nw; w++) if (want[w] >= 0) pieceAt[w] = want[w];
+}
 /** Which piece each vertex and weld goes to, and its number there. */
-function owners(weld: Uint32Array, root: Int32Array, pieceOf: Int32Array, K: number[], own: number[], wOf: Uint8Array, vOf: Uint8Array, vAt: Uint32Array, wAt: Uint32Array, vc: Uint32Array, wc: Uint32Array, none: number) {
-  const nv = weld.length; for (let w = 0, n = root.length; w < n; w++) wOf[w] = pieceOf[root[w]];
+function owners(weld: Uint32Array, pieceAt: Int32Array, K: number[], own: number[], wOf: Uint8Array, vOf: Uint8Array, vAt: Uint32Array, wAt: Uint32Array, vc: Uint32Array, wc: Uint32Array, none: number) {
+  const nv = weld.length; for (let w = 0, n = pieceAt.length; w < n; w++) wOf[w] = pieceAt[w];
   for (let v = 0, n = vOf.length; v < n; v++) { let w: number, p: number; if (v < nv) { w = weld[v]; p = wOf[w]; } else { w = K[v - nv]; p = own[v - nv]; } vOf[v] = p; vAt[v] = vc[p]++; if (wAt[w] === none) wAt[w] = wc[p]++; }
 }
 function finish(pieces: Piece[], weld: Uint32Array, K: number[], anchor: Int32Array, vOf: Uint8Array, vAt: Uint32Array, wOf: Uint8Array, wAt: Uint32Array) {

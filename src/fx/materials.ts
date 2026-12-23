@@ -2,9 +2,11 @@ import { Color, DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Add
 import { abs, attribute, clamp, float, mix, mx_fractal_noise_float, mx_noise_float, normalView, positionGeometry, positionViewDirection, positionWorld, smoothstep, time, uniform, uv, vec2, vec3 } from 'three/tsl';
 
 export interface BodyUniforms { dissolve: { value: number }; wound: { value: number }; flash: { value: number } }
-export function bodyUniforms() { return { dissolve: uniform(0), wound: uniform(0), flash: uniform(0), woundPos: uniform(new Vector3(0, 1.24, -.13)) }; }
+export function bodyUniforms() { return { dissolve: uniform(0), wound: uniform(0), flash: uniform(0), /** 0 fresh .. 1 dried: cut surfaces */ dry: uniform(0), woundPos: uniform(new Vector3(0, 1.24, -.13)) }; }
 export type BodyU = ReturnType<typeof bodyUniforms>;
 type U = BodyU;
+/** Uniforms for materials shared by many bodies: each mesh brings its own values in userData.body. One set of materials means shaders are built once, not once per thrall. */
+export function sharedUniforms(): BodyU { const of = (k: 'dissolve' | 'wound' | 'flash' | 'dry') => uniform(0).onObjectUpdate(({ object }: any) => object?.userData.body?.[k].value ?? 0) as BodyU['dissolve']; return { dissolve: of('dissolve'), wound: of('wound'), flash: of('flash'), dry: of('dry'), woundPos: bodyUniforms().woundPos }; }
 
 export function bodyMaterial(u: U, o: { color: number; rough: number; metal?: number; grain?: number; cloth?: boolean }) {
   const m = new MeshStandardNodeMaterial({ roughness: o.rough, metalness: o.metal ?? 0, ...(o.cloth ? { side: DoubleSide } : {}) });

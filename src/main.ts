@@ -10,12 +10,13 @@ import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ClipBank } from './anim/pose';
 import { assassinMaterials, loadCharTextures, thrallMaterials } from './fx/characters';
-import { floorMaterial } from './fx/materials';
+import { floorMaterial, sharedUniforms } from './fx/materials';
 import { Assassin, RUN } from './game/Assassin';
 import { Enemy } from './game/Enemy';
 import { DT, World, bindMaterials } from './game/World';
 import { IMPALE } from './game/impale';
 import { Lab } from './Lab';
+import { Pieces, plane, within } from './gore/Pieces';
 import { cloud1, heroAt } from './looks/kit';
 import { LOOKS, envScene } from './looks/looks';
 import { Mood } from './looks/mood';
@@ -52,10 +53,12 @@ const steel = props.scene.getObjectByName('Dagger')!;
 steel.traverse(o => { const m = o as Mesh; if (m.isMesh) { m.castShadow = true; (m.material as MeshStandardMaterial).envMapIntensity = 6; } });
 const ghostSrc = clone(heroG.scene), hero = new Assassin(bank, heroG.scene, steel);
 bindMaterials(heroG.scene, assassinMaterials(hero.u, tex));
+const thrallLook = thrallMaterials(sharedUniforms(), tex);
 const enemies = [[0, 0, 0], [3.4, -2.2, .5], [-3.6, -1.8, -.4], ...(look?.level?.spawns ?? [])].map(([x, z, yaw]) => {
-  const root = clone(thrallG.scene), e = new Enemy(bank, root); e.home.set(x, 0, z); e.homeYaw = yaw; bindMaterials(root, thrallMaterials(e.u, tex)); return e;
+  const root = clone(thrallG.scene), e = new Enemy(bank, root); e.home.set(x, 0, z); e.homeYaw = yaw; e.look = thrallLook; bindMaterials(root, thrallLook, e.u); return e;
 });
 const world = new World(scene, hero, enemies, steel.clone(), ghostSrc, look?.level), START = new Vector3(-4.3, 0, 2.7), AXIS = Math.atan2(START.x, START.z);
+const pieces = new Pieces(scene, thrallG.scene); for (const e of enemies) e.onReset = () => pieces.restore(e);
 enemies[0].homeYaw = AXIS;
 function resetAll() { hero.pos.copy(START); hero.yaw = AXIS + Math.PI; world.reset(); }
 resetAll();
@@ -112,9 +115,11 @@ function frame(now: number) {
   if (lab.playing) { acc += dt * lab.speed; while (acc >= DT) { if (lab.mode === 'play') input(); world.step(); aimCamera(DT); acc -= DT; } if (lab.mode === 'lab' && world.time > lab.length) { if (lab.loop) seek(0); else lab.pause(); } }
   draw(); if (!params.has('test')) scaler.frame(dtReal); lab.update(fps, hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
 }
-function draw() { aimCamera(0); pulse.value = world.shake; tick(world.time, focus); if (sun) sun.shadow.needsUpdate = true; world.sync(); pipe.render(); }
+function draw() { aimCamera(0); pulse.value = world.shake; tick(world.time, focus); if (sun) sun.shadow.needsUpdate = true; world.sync(); pieces.sync(renderer); pipe.render(); }
 const scaler = new Scaler(px => { renderer.setPixelRatio(px); }, params.has('test') ? 1.5 : devicePixelRatio);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; renderer.setSize(innerWidth, innerHeight); });
-await renderer.compileAsync(scene, camera); seek(0);
+// The first cut would otherwise stall while its shaders are built: cut one thrall and draw it once, unseen.
+seek(0); { const e = enemies[1], p = e.rig.pos('spine_02', new Vector3()), c = within(plane(p, new Vector3(.2, 1, .1)), p, new Vector3(1, 0, 0), .4, .3); for (let i = 0; i < 6; i++) { pieces.restore(e); pieces.cut(e, c); } focus.copy(e.pos).setY(0); await renderer.compileAsync(scene, camera); draw(); pieces.restore(e); }
+seek(0);
 if (!params.has('test')) renderer.setAnimationLoop(frame);
-Object.assign(window, { lab: { cams, focus, IMPALE, seek, draw, world, hero, enemies, ui: lab, mood, level: look?.level, camera, renderer, step: (n: number) => { for (let i = 0; i < n; i++) { world.step(); aimCamera(DT); } } }, ready: true });
+Object.assign(window, { lab: { pieces, plane, within, cams, focus, IMPALE, seek, draw, world, hero, enemies, ui: lab, mood, level: look?.level, camera, renderer, step: (n: number) => { for (let i = 0; i < n; i++) { world.step(); aimCamera(DT); } } }, ready: true });

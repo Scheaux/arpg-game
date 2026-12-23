@@ -2,7 +2,7 @@ import { Group, Mesh, Object3D, PointLight, Quaternion, Scene, SkinnedMesh, Vect
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Particles } from '../fx/Particles';
 import { Ribbon } from '../fx/Ribbon';
-import { ghostMaterial } from '../fx/materials';
+import { BodyU, ghostMaterial } from '../fx/materials';
 import { Assassin } from './Assassin';
 import { Enemy } from './Enemy';
 import type { Level } from './Level';
@@ -83,4 +83,5 @@ export class World {
   private sparks(at: Vector3, n: number) { if (this.vfx) for (let i = 0; i < n; i++) this.spark.emit({ x: at, v: v.set(this.rs(4.5), this.r() * 3.4, this.rs(4.5)), life: .1 + this.r() * .2, s0: .016, s1: .004, g: 7, drag: 2, col: [4, 2.3, 1.1] }); }
   sync() { this.hero.cloak.sync(); for (const p of [this.smoke, this.blood, this.spark]) p.sync(); this.slash.sync(); this.throwTrail.sync(); this.ghost.visible = this.ghostFade.value > .01; }
 }
-export const bindMaterials = (root: Object3D, f: (name: string) => any) => root.traverse(o => { const m = o as SkinnedMesh; if (m.isMesh) { m.material = f((m.material as any).name); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } });
+/** body: values for materials made with sharedUniforms. */
+export const bindMaterials = (root: Object3D, f: (name: string) => any, body?: BodyU) => root.traverse(o => { const m = o as SkinnedMesh; if (m.isMesh) { if (body) m.userData.body = body; m.material = f((m.material as any).name); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } });

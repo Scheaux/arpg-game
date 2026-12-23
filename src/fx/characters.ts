@@ -1,5 +1,7 @@
 import { DoubleSide, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three/webgpu';
 import { abs, clamp, float, max, min, mix, mx_fractal_noise_float, mx_noise_float, normalMap, positionGeometry, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
+import { FLESH } from '../gore/slice';
+import { fleshMaterial } from '../gore/flesh';
 import { BodyU, bodyMaterial, effects } from './materials';
 
 /** Layered character materials. The painted textures only provide brushwork and masks; colour, wear, dirt and blood come from here. */
@@ -117,6 +119,6 @@ export function assassinMaterials(u: BodyU, T: CharTextures): (n: string) => any
   return n => { if (!M[n]) throw new Error('No assassin material for ' + n); return M[n]; };
 }
 export function thrallMaterials(u: BodyU, T: CharTextures): (n: string) => any {
-  const M: Record<string, any> = { Outfit: thrallOutfit(u, T), Skin: thrallSkin(u, T), Maw: bodyMaterial(u, { color: 0x140403, rough: .35 }), Wrap: wrapMaterial(u, T, { a: [.05, .042, .03], b: [.17, .15, .112], blood: true, tile: 14 }), Iron: ironMaterial(u) };
+  const M: Record<string, any> = { Outfit: thrallOutfit(u, T), Skin: thrallSkin(u, T), Maw: bodyMaterial(u, { color: 0x140403, rough: .35 }), Wrap: wrapMaterial(u, T, { a: [.05, .042, .03], b: [.17, .15, .112], blood: true, tile: 14 }), Iron: ironMaterial(u), [FLESH]: fleshMaterial(u) };
   return n => { if (!M[n]) throw new Error('No thrall material for ' + n); return M[n]; };
 }

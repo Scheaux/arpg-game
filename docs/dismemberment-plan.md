@@ -1,6 +1,6 @@
 # Dismemberment plan
 
-Status: step 1 (the slicer) is built and checked. It is not connected to the game yet. Next: step 2, the wound.
+Status: steps 1 (the slicer) and 2 (the wound) are built and checked. Thralls can be cut and drawn in the game, but no button or skill does it yet. Next: step 3, Cut mode.
 
 **Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
 
@@ -51,7 +51,8 @@ Things in the code this has to respect:
 | File | Job |
 |---|---|
 | `src/gore/slice.ts` | Steps 3–6 above. Plain arrays in and out, no scene, so it can be tested alone |
-| `src/gore/flesh.ts` | Wound material |
+| `src/gore/flesh.ts` | Paints wounds, and their material |
+| `src/gore/anatomy.ts` | Where bones and organs are |
 | `src/gore/Pieces.ts` | Loose pieces: physics bodies, limits, fading, clean-up |
 | `src/gore/Stains.ts` | Blood mask for floors |
 | `src/gore/physics.ts` | Rapier setup, level colliders, stepping, reset |
@@ -73,12 +74,21 @@ Build `slice.ts` and run it on the thrall in several poses.
 - **Outlines that cross themselves are split at the crossing.** A bent thrall passes through itself at the armpits and groin, so this is common.
 - **New vertices are solved, not only blended.** With four bones per vertex, blending alone put some up to 3.4 cm off the cut at the groin. The rest position is now adjusted so they sit exactly on it.
 - **Belt, collar and shackles are cut and filled in their own material.** Rivets and chain links go to one side whole.
-- **Speed is still open.** On a slow cloud machine a cut takes about 10-15 ms, and up to 90 ms the first time; only posing the body takes 1-1.6 ms there. Measure on the laptop against the 4 ms budget before step 3.
+- **Speed:** on the laptop, a cut within a blade's reach takes about 4 ms in the check, and about 6 ms (arm) to 9 ms (waist) in the browser, painting the wound included. That is over the 4 ms budget, but it happens once per cut and falls inside the freeze of step 5. If it still shows, move the slicer to a background worker.
+- **Clothing is cut along the whole line** if any of it lies on a wound. Where the body stays whole, both sides stay together and nothing shows. Cloth that still joins two pieces, like a sleeve at the armpit, tears there.
+- **Checked the way the game cuts:** 1,000 cuts within a blade's reach on thralls turned and placed around the level, and 500 cuts through limbs, which all come off.
 - The glb stores its attributes interleaved. Read them with `getComponent`, not from `.array`.
 
 ### 2. The wound
 Build `flesh.ts`, and check cuts at the neck, chest, waist, arm and thigh up close.
 **Done when** no view shows a hollow body, and the wound does not swim when the thrall moves.
+
+**Built.** `node tools/wounds.mjs castle` draws close-ups of ten cuts (`.shots/wounds-castle.png`); add `1` for dried ones. What turned out differently:
+
+- **Wounds are painted once, at the moment of the cut.** Every wound gets a spot on one shared picture that stores the distance to skin, bone and organs. The material turns those into layers. The rest pose is not used: at bent joints it would have distorted the layers.
+- **Bones, ribs, skull and organs are simple shapes** in `src/gore/anatomy.ts`, placed to the thrall's measurements.
+- **All thralls share one set of materials.** With one set each, the first cut on every thrall froze the game for about 150 ms. A hidden cut while loading prepares the rest.
+- **The picture has room for roughly a hundred wounds,** then starts painting over the oldest. Step 4 must remove pieces before that happens.
 
 ### 3. Cut mode
 A third mode beside Timeline and Free play: pause, drag a line across a thrall, and it splits. Pieces can be cut again.
@@ -122,7 +132,7 @@ Over the limit, the oldest piece off screen goes first.
 
 | Risk | What we do about it |
 |---|---|
-| Stutter on the first cut | Run one hidden cut and prepare the flesh material while loading |
+| Stutter on the first cut | Solved in step 2: a hidden cut while loading, and materials shared by all thralls |
 | The outline crosses itself or stays open, so the wound fills badly | Solved in step 1: the body is closed while loading, and crossings are split |
 | Clothing goes with the wrong half | Assign by bones, then distance. Check visually in Cut mode |
 | Physics breaks timeline replay | Rebuild the physics world on every reset, step it inside `World.step`, and add bodies in a fixed order |
