@@ -13,6 +13,9 @@ export const LEVEL = new Level(
     [6.6, 1.95, .75], [7.5, 2.4, .7], [36.3, -8.6, 2.6], [34.6, -7.2, 1.2], [38, -7.2, 1.2], [40.5, -1.6, 1.05], [29.4, -7.9, .5], [43.6, -7.6, .5], [44.6, 4.6, .5]],
   [[30.2, -2.6, -1.3], [33.4, 3.1, -1.9], [36.6, -3.6, -.9], [39, 3.4, -2.2], [43.2, .4, -1.5]],
 );
+/** What burns loud enough to be heard: where, and dB. The two fire pits, and the candles on the altar. */
+const PITS = [[7.6, -2.5], [26, -3.2]] as const;
+export const FIRES = [...PITS.map(([x, z]) => [x, .4, z, -19] as const), [-3.3, 1, -4.4, -33] as const];
 const cliffEdge = (x: number, z: number, x0: number, x1: number, z0: number, z1: number) => { const j = noise(x * .45, 3, z * .45) * .9 + noise(x * 1.3, 5, z * 1.3) * .3, out = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)), e = out > 0 ? out + j * .6 : 0; return e < .35 ? 0 : -Math.min(14, (e - .35) * 3.4 + .25); };
 
 export async function buildCastle(root: Group, haze: any) {
@@ -54,7 +57,7 @@ export async function buildCastle(root: Group, haze: any) {
   P.dress(statue, [.62, .62, .66], .4, { ...moss, amount: .3 }); P.put(statue, null, -1.9, -5.35, { s: 1.05, y: .4 }); P.put(statue, null, 40.5, -1.6, { s: 1.15, y: .74, ry: -.5 });
   P.dress(candles, [.8, .75, .7]); const top = P.height(candles, 'brass_candleholder_01'); for (const [x, y, z, s] of [[-3.9, .94, -4.35, .8], [-3.65, .94, -4.5, 1.05], [-2.5, .94, -4.45, .9], [-3.35, 0, -3.65, 1.2], [-.35, .2, -4.55, 1.3], [-.1, .2, -4.8, 1], [-.62, 0, -4, .9]]) { P.put(candles, 'brass_candleholder_01', x, z, { s, ry: x, y }); F.flame(x, y + top * s - .012, z, .13 * s, [1, .5, .14]); }
   F.light(-3.3, 1.6, -3.95, 0xffb060, 8, 6.5); F.light(-.4, 1.15, -4, 0xffb060, 6, 5.5);
-  P.dress(pit, [.4, .38, .38], .4); for (const [x, z] of [[7.6, -2.5], [26, -3.2]] as const) { P.put(pit, null, x, z, { s: .6 }); for (let i = 0; i < 3; i++) F.flame(x + r.s(.13), .1, z + r.s(.13), r.in(.55, .85)); F.light(x + .05, .9, z + .15, 0xff8c42, 24, 8.5); LEVEL.posts.push([x, z, .5]); }
+  P.dress(pit, [.4, .38, .38], .4); for (const [x, z] of PITS) { P.put(pit, null, x, z, { s: .6 }); for (let i = 0; i < 3; i++) F.flame(x + r.s(.13), .1, z + r.s(.13), r.in(.55, .85)); F.light(x + .05, .9, z + .15, 0xff8c42, 24, 8.5); LEVEL.posts.push([x, z, .5]); }
   P.dress(lantern, [.8, .7, .6]); for (const [x, y, z] of [[14.1, .9, -1.98], [20.8, .9, 1.98], [35.1, .45, -6.75], [39.6, .24, -.75], [30.9, 0, 1.75], [44.2, 0, -3]] as const) { P.put(lantern, null, x, z, { s: 1.05, ry: x, y }); F.flame(x, y + .1, z, .2); F.light(x + .1, y + .5, z + .3, 0xff9c48, 15, 7); }
   for (const [x, w, h, s] of [[-3.95, .9, 3.1, 3], [1.1, .9, 2.6, 8]] as const) { const b = banner(w, h, [.13, .018, .035], s); b.position.set(x, 5.5, -5.28); root.add(b); }
   P.dress(rocks, [.45, .46, .52], .3, { ...moss, amount: .4 }); for (let i = 0; i < 16; i++) { const c = i < 6, x = c ? r.in(-8.6, 8.6) : r.in(25.5, 46), z = c ? (i % 2 ? 7.9 : -5.6) : r.in(-9.4, -8) + (i % 3 ? 0 : 16); P.put(rocks, 'rock_moss_set_02_rock' + String(7 + i % 7).padStart(2, '0'), x, z, { s: r.in(.25, .55), ry: r() * 6, y: -.06 + (c ? 0 : Math.max(0, yard(x, z))) }); }

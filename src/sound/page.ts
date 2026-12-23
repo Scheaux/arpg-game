@@ -15,6 +15,28 @@ const WHEN: Record<string, string> = {
   clink: 'A knife hits stone',
   swipe: "A thrall's arm comes at her",
   hurt: 'It hits her',
+  fall: 'Her health is gone: she hits the ground',
+  rise: 'She gets up',
+  cloth: 'She starts or stops running',
+  heart: 'Little health left',
+  'step stone': 'Her step in the chapel and on the bridge',
+  'step earth': 'Her step in the graveyard',
+  'sole stone': "A thrall's good foot, on stone",
+  'sole earth': "A thrall's good foot, on earth",
+  'drag stone': 'and the one he drags',
+  'drag earth': 'and the one he drags',
+  scrape: 'He crawls: a leg is gone',
+  groan: 'He has noticed her, or just stands there',
+  rasp: 'He is about to strike',
+  grunt: 'Something hits him',
+  die: 'It kills him',
+  drop: 'His trunk falls',
+  slap: 'An arm or a leg falls',
+  knock: 'A head falls',
+  crow: 'Far away, now and then',
+  chain: 'Far away, now and then',
+  door: 'Far away, now and then',
+  rubble: 'Far away, now and then',
 };
 /** Blows as they follow each other: what, and when, in s */
 const COMBOS: Record<string, [string, number, number?][]> = {
@@ -31,6 +53,33 @@ const COMBOS: Record<string, [string, number, number?][]> = {
     ['rising', 0, 0.155],
     ['flat', 0.27, 0.175],
     ['leaping', 0.58, 0.482],
+  ],
+  'She runs over stone, then over earth': [
+    ['cloth', 0],
+    ...[0, 1, 2, 3, 4].map(i => ['step stone', 0.2 + i * 0.56] as [string, number]),
+    ...[0, 1, 2, 3, 4].map(i => ['step earth', 3 + i * 0.56] as [string, number]),
+    ['cloth', 5.8],
+  ],
+  'One of them notices her, comes and strikes': [
+    ['groan', 0],
+    ...[0, 1, 2].flatMap(
+      i =>
+        [
+          ['sole earth', 1.2 + i * 1.2],
+          ['drag earth', 1.45 + i * 1.2],
+        ] as [string, number][],
+    ),
+    ['rasp', 4.6],
+    ['swipe', 5.04, 0.16],
+    ['hurt', 5.2],
+  ],
+  'He dies and falls': [
+    ['slash', 0],
+    ['die', 0],
+    ['sever', 0.01],
+    ['slap', 0.42],
+    ['knock', 0.64],
+    ['drop', 0.66],
   ],
   'He hits her': [
     ['swipe', 0, 0.16],
@@ -71,6 +120,38 @@ for (const [name, list] of Object.entries(COMBOS))
     button('Play', () => run(list)),
   );
 await mixer.load();
+{
+  // What goes on without an end, and where all of it is heard
+  const on = new Set<string>(),
+    where = el('select'),
+    keep = () => {
+      for (const [id, of, n, loud] of [
+        ['wind0', 'wind', 0, -26],
+        ['wind1', 'wind', 1, -27],
+        ['fire', 'fire', 0, -19],
+      ] as const)
+        mixer.loop(id, of, n, on.has(of) ? loud : -99, id === 'wind0' ? -0.45 : id === 'wind1' ? 0.45 : 0);
+      if (where.value !== 'dry') mixer.echo(where.value === 'chapel' ? 1 : 0, -13);
+      else mixer.echo(0, -99);
+    },
+    toggle = (of: string) =>
+      button(of, () => {
+        mixer.start();
+        if (!on.delete(of)) on.add(of);
+        keep();
+      });
+  for (const x of ['chapel', 'graveyard', 'dry']) where.add(new Option(x, x));
+  where.setAttribute('aria-label', 'Where');
+  where.onchange = keep;
+  section(
+    'The place',
+    'Wind and fire go on until you click again. The echo is for everything on this page',
+    toggle('wind'),
+    toggle('fire'),
+    where,
+  );
+  addEventListener('click', keep);
+}
 for (const [name, s] of Object.entries(SOUNDS)) {
   if (!s.layers.length) continue;
   const box = section(

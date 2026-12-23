@@ -50,6 +50,90 @@
     { "file": "breath3.ogg", "long": 0.37, "peak": 0.077 },
     { "file": "breath4.ogg", "long": 0.271, "peak": 0.073 }
   ],
+  "stone": [
+    { "file": "stone1.ogg", "long": 0.298, "peak": 0.025 },
+    { "file": "stone2.ogg", "long": 0.298, "peak": 0.027 },
+    { "file": "stone3.ogg", "long": 0.296, "peak": 0.051 },
+    { "file": "stone4.ogg", "long": 0.29, "peak": 0.031 },
+    { "file": "stone5.ogg", "long": 0.297, "peak": 0.089 },
+    { "file": "stone6.ogg", "long": 0.295, "peak": 0.031 }
+  ],
+  "earth": [
+    { "file": "earth1.ogg", "long": 0.397, "peak": 0.035 },
+    { "file": "earth2.ogg", "long": 0.392, "peak": 0.063 },
+    { "file": "earth3.ogg", "long": 0.314, "peak": 0.027 },
+    { "file": "earth4.ogg", "long": 0.335, "peak": 0.129 },
+    { "file": "earth5.ogg", "long": 0.297, "peak": 0.027 },
+    { "file": "earth6.ogg", "long": 0.326, "peak": 0.039 }
+  ],
+  "sole": [
+    { "file": "sole1.ogg", "long": 0.223, "peak": 0.027 },
+    { "file": "sole2.ogg", "long": 0.216, "peak": 0.027 },
+    { "file": "sole3.ogg", "long": 0.228, "peak": 0.065 },
+    { "file": "sole4.ogg", "long": 0.233, "peak": 0.095 },
+    { "file": "sole5.ogg", "long": 0.226, "peak": 0.027 },
+    { "file": "sole6.ogg", "long": 0.243, "peak": 0.027 }
+  ],
+  "groan": [
+    { "file": "groan1.ogg", "long": 1.391, "peak": 0.371 },
+    { "file": "groan2.ogg", "long": 1.527, "peak": 0.229 },
+    { "file": "groan3.ogg", "long": 1.081, "peak": 0.639 },
+    { "file": "groan4.ogg", "long": 0.943, "peak": 0.339 },
+    { "file": "groan5.ogg", "long": 0.789, "peak": 0.321 }
+  ],
+  "rasp": [
+    { "file": "rasp1.ogg", "long": 0.561, "peak": 0.119 },
+    { "file": "rasp2.ogg", "long": 0.576, "peak": 0.135 },
+    { "file": "rasp3.ogg", "long": 0.585, "peak": 0.067 },
+    { "file": "rasp4.ogg", "long": 0.517, "peak": 0.055 }
+  ],
+  "grunt": [
+    { "file": "grunt1.ogg", "long": 0.354, "peak": 0.061 },
+    { "file": "grunt2.ogg", "long": 0.34, "peak": 0.071 },
+    { "file": "grunt3.ogg", "long": 0.36, "peak": 0.103 },
+    { "file": "grunt4.ogg", "long": 0.362, "peak": 0.065 },
+    { "file": "grunt5.ogg", "long": 0.319, "peak": 0.103 }
+  ],
+  "die": [
+    { "file": "die1.ogg", "long": 0.707, "peak": 0.053 },
+    { "file": "die2.ogg", "long": 0.788, "peak": 0.255 },
+    { "file": "die3.ogg", "long": 0.829, "peak": 0.227 },
+    { "file": "die4.ogg", "long": 0.914, "peak": 0.375 },
+    { "file": "die5.ogg", "long": 1.058, "peak": 0.113 }
+  ],
+  "cloth": [
+    { "file": "cloth1.ogg", "long": 0.425, "peak": 0.133 },
+    { "file": "cloth2.ogg", "long": 0.36, "peak": 0.061 },
+    { "file": "cloth3.ogg", "long": 0.46, "peak": 0.171 },
+    { "file": "cloth4.ogg", "long": 0.384, "peak": 0.097 }
+  ],
+  "knock": [
+    { "file": "knock1.ogg", "long": 0.232, "peak": 0.025 },
+    { "file": "knock2.ogg", "long": 0.186, "peak": 0.025 },
+    { "file": "knock3.ogg", "long": 0.293, "peak": 0.025 }
+  ],
+  "crow": [
+    { "file": "crow1.ogg", "long": 0.6, "peak": 0.045 },
+    { "file": "crow2.ogg", "long": 0.29, "peak": 0.045 },
+    { "file": "crow3.ogg", "long": 0.546, "peak": 0.151 }
+  ],
+  "chain": [
+    { "file": "chain1.ogg", "long": 1.17, "peak": 0.447 },
+    { "file": "chain2.ogg", "long": 1.066, "peak": 0.549 },
+    { "file": "chain3.ogg", "long": 1.6, "peak": 1.265 },
+    { "file": "chain4.ogg", "long": 1.2, "peak": 0.315 }
+  ],
+  "door": [
+    { "file": "door1.ogg", "long": 0.566, "peak": 0.099 },
+    { "file": "door2.ogg", "long": 0.912, "peak": 0.177 },
+    { "file": "door3.ogg", "long": 1.375, "peak": 0.173 },
+    { "file": "door4.ogg", "long": 0.598, "peak": 0.359 }
+  ],
+  "rubble": [
+    { "file": "rubble1.ogg", "long": 0.658, "peak": 0.025 },
+    { "file": "rubble2.ogg", "long": 0.654, "peak": 0.201 },
+    { "file": "rubble3.ogg", "long": 1.193, "peak": 0.135 }
+  ],
   "quick": [
     { "file": "quick1.ogg", "long": 0.228, "peak": 0.089 },
     { "file": "quick2.ogg", "long": 0.229, "peak": 0.085 },
@@ -83,5 +167,17 @@
     { "file": "boom1.ogg", "long": 0.65, "peak": 0.035 },
     { "file": "boom2.ogg", "long": 0.65, "peak": 0.027 },
     { "file": "boom3.ogg", "long": 0.65, "peak": 0.025 }
+  ],
+  "heart": [
+    { "file": "heart1.ogg", "long": 0.56, "peak": 0.025 },
+    { "file": "heart2.ogg", "long": 0.56, "peak": 0.025 },
+    { "file": "heart3.ogg", "long": 0.56, "peak": 0.025 }
+  ],
+  "wind": [
+    { "file": "wind1.ogg", "long": 19.2, "peak": 10.187 },
+    { "file": "wind2.ogg", "long": 26.2, "peak": 5.535 }
+  ],
+  "fire": [
+    { "file": "fire1.ogg", "long": 13.2, "peak": 4.403 }
   ]
 }

@@ -76,11 +76,12 @@ export const run = async () => {
         lab.step(1);
       }
       W.onEvent = () => {};
+      const mine = m.log.filter(x => SOUNDS[x.name].group === 'blows' || /^(swipe|hurt)$/.test(x.name)); // feet and voices are in bodies.mjs
       return {
         m,
         ev,
-        played: [...new Set(m.log.map(x => `${x.name} ${x.at.toFixed(3)}`))].map(x => x.split(' ')[0]),
-        files: m.log.map(x => x.file),
+        played: [...new Set(mine.map(x => `${x.name} ${x.at.toFixed(3)}`))].map(x => x.split(' ')[0]),
+        files: mine.map(x => x.file),
       };
     };
   start();
@@ -106,8 +107,8 @@ export const run = async () => {
   const roll = listen(60, (i, m) => {
     if (!i) (W.attack(e.pos, e), W.release());
     if (i === 6) W.press('shadow', { at: e.pos, who: null });
-    if (i === 5) o.before = m.voices.length;
-    if (i === 8) o.after = m.voices.length;
+    if (i === 5) o.before = m.voices.filter(v => !v.rank).length;
+    if (i === 8) o.after = m.voices.filter(v => !v.rank).length;
   });
   o.roll = roll.played.join();
   // His arm is heard before it gets to her, and not at all if a blow stops him first

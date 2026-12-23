@@ -60,13 +60,14 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `src/Lab.ts`, `index.html` | The bottom bar with its three modes: Timeline, Free play, Cut |
 | `src/game/World.ts` | The simulation: one step, hits, particles, freeze and shake |
 | `src/game/Assassin.ts`, `Enemy.ts`, `Actor.ts` | The characters. `Actor` has what both share: running, blending, posing |
+| `src/game/feet.ts` | When a foot comes down or is dragged. For now only to be heard |
 | `src/game/slash.ts`, `impale.ts`, `skill.ts` | Timing and feel of the attacks, as plain numbers |
 | `src/game/fight.ts`, `fall.ts`, `limbs.ts` | How thralls fight, what happens when she has no health left, which limb comes off when |
 | `src/game/Target.ts`, `Level.ts` | Who she is after. Where she can stand (`solve` slides her out of obstacles) |
 | `src/anim/pose.ts`, `Rig.ts` | Sampling and blending clips, smoothing changes (`Inertializer`), inverse kinematics |
 | `src/gore/` | Slicing, wounds, loose pieces, physics, blood |
 | `src/fx/` | Particles, weapon trails, cloak, outline, materials |
-| `src/sound/` | What can be heard: `sounds.ts` is the table to tune, `Sound.ts` plays it |
+| `src/sound/` | What can be heard: `sounds.ts` is the table to tune, `Sound.ts` plays it, `place.ts` is wind, fires and echo |
 | `src/quality.ts` | What each quality level may cost |
 | `tools/checks/` | One file per subject. Add your own file; the format is at the top of `tools/check.mjs` |
 
@@ -446,7 +447,7 @@ Hits add up per limb: he loses an arm and strikes with the other, loses a leg an
 
 These need decisions from the owner first.
 
-- **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first two steps are built, all but the last can start.
+- **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first four steps are built, all but the last can start.
 
 ## For the owner: how to hand this out
 

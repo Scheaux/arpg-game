@@ -2,6 +2,7 @@ import { Group, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three/
 import { ClipBank, Inertializer, Pose, addDelta, blend } from '../anim/pose';
 import { Rig } from '../anim/Rig';
 import { bodyUniforms } from '../fx/materials';
+import { Feet } from './feet';
 
 export const UP = new Vector3(0, 1, 0);
 const q = new Quaternion(),
@@ -23,6 +24,7 @@ export class Actor {
   locoT = 0;
   idleT = 0;
   runW = 0;
+  readonly feet = new Feet();
   protected switchHL = 0;
   protected mode = '';
   constructor(

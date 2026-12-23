@@ -84,7 +84,7 @@ export class Fight {
       else if (m.wake >= 0 && (m.wake -= dt) < 0) {
         m.after = true;
         m.wait = 0.2;
-        w.onEvent('notice', e.pos, 1);
+        w.onEvent('notice', e.pos, 1, e);
       }
     } else if (d > F.lose) m.after = false;
     e.hurt = false;
@@ -105,7 +105,7 @@ export class Fight {
     if (m.after && d < F.strike + long && Math.abs(off) < 0.45 && m.wait <= 0 && this.gap <= 0 && !e.reels) {
       e.begin(d - F.close - long);
       this.gap = F.apart;
-      w.onEvent('claw', e.pos, 1);
+      w.onEvent('claw', e.pos, 1, e);
     }
   }
   private strike(w: World, e: Enemy, d: number, off: number, dt: number) {
@@ -113,7 +113,7 @@ export class Fight {
       h = w.hero,
       was = e.strike - dt;
     e.go.set(0, 0, 0);
-    if (was < S.hit - F.swipe && e.strike >= S.hit - F.swipe) w.onEvent('swipe', e.pos, e.crawls || !e.arm ? 0.6 : 1);
+    if (was < S.hit - F.swipe && e.strike >= S.hit - F.swipe) w.onEvent('swipe', e.pos, e.crawls || !e.arm ? 0.6 : 1, e);
     if (e.strike < S.aim) e.yaw += off * (1 - Math.exp(-6 * dt)); // from then on she can step aside
     if (e.strike >= S.end) {
       e.strike = -1;

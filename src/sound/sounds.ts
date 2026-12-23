@@ -1,3 +1,4 @@
+import type { Enemy } from '../game/Enemy';
 import { FIGHT } from '../game/fight';
 import type { World } from '../game/World';
 
@@ -11,10 +12,11 @@ export interface Layer {
 }
 export interface Sound {
   layers: Layer[];
-  group: 'blows' | 'bodies' | 'place';
+  /** place: goes on without an end. far: from somewhere out there, all of it in the echo */ group: 'blows' | 'bodies' | 'place' | 'far';
   /** How many at once, and s from one to the next */ most: number;
   gap: number;
   /** dB everything around it steps back for a moment */ duck?: number;
+  /** It comes from a throat. The higher number goes on when there are too many */ voice?: number;
   /** Stops these before they are heard: their reason is gone */ ends?: string[];
 }
 
@@ -76,12 +78,112 @@ export const SOUNDS: Record<string, Sound> = {
   },
   // Silent, but they put an end to a blow that is still in the air
   roll: { layers: [], group: 'blows', most: 1, gap: 0, ends: ['rising', 'flat', 'leaping', 'dash'] },
-  fall: { layers: [], group: 'blows', most: 1, gap: 0, ends: ['rising', 'flat', 'leaping', 'dash'] },
+  // She falls: this is when she gets to the ground
+  fall: {
+    layers: [
+      { of: 'thud', loud: -8, pitch: 0.7 },
+      { of: 'thump', loud: -8, pitch: 0.8 },
+      { of: 'cloth', loud: -14 },
+    ],
+    group: 'bodies',
+    most: 1,
+    gap: 0,
+    ends: ['rising', 'flat', 'leaping', 'dash'],
+  },
+  rise: { layers: [{ of: 'cloth', loud: -13 }], group: 'bodies', most: 1, gap: 0.3 },
+  // Her clothes, when she starts and stops running
+  cloth: { layers: [{ of: 'cloth', loud: -24 }], group: 'bodies', most: 1, gap: 0.35 },
+  // Little health left
+  heart: { layers: [{ of: 'heart', loud: -11 }], group: 'bodies', most: 1, gap: 0.3 },
+
+  // Feet. Hers are quiet, she is an assassin
+  'step stone': { layers: [{ of: 'stone', loud: -25 }], group: 'bodies', most: 2, gap: 0.12 },
+  'step earth': { layers: [{ of: 'earth', loud: -25, pitch: 0.9 }], group: 'bodies', most: 2, gap: 0.12 },
+  'sole stone': {
+    layers: [
+      { of: 'sole', loud: -17, pitch: 0.75 },
+      { of: 'stone', loud: -29, pitch: 0.7 },
+    ],
+    group: 'bodies',
+    most: 3,
+    gap: 0.06,
+  },
+  'sole earth': {
+    layers: [
+      { of: 'sole', loud: -18, pitch: 0.65 },
+      { of: 'earth', loud: -25, pitch: 0.7 },
+    ],
+    group: 'bodies',
+    most: 3,
+    gap: 0.06,
+  },
+  // his bad foot, or all of him if a leg is gone
+  'drag stone': { layers: [{ of: 'stone', loud: -21, pitch: 0.5 }], group: 'bodies', most: 3, gap: 0.09 },
+  'drag earth': { layers: [{ of: 'earth', loud: -20, pitch: 0.55 }], group: 'bodies', most: 3, gap: 0.09 },
+  scrape: {
+    layers: [
+      { of: 'earth', loud: -15, pitch: 0.5 },
+      { of: 'cloth', loud: -17, pitch: 0.7 },
+    ],
+    group: 'bodies',
+    most: 2,
+    gap: 0.15,
+  },
+
+  // Thralls' voices
+  groan: { layers: [{ of: 'groan', loud: -12, pitch: 0.9 }], group: 'bodies', most: 2, gap: 0.3, voice: 1 },
+  rasp: { layers: [{ of: 'rasp', loud: -12 }], group: 'bodies', most: 2, gap: 0.1, voice: 2 },
+  grunt: { layers: [{ of: 'grunt', loud: -13 }], group: 'bodies', most: 2, gap: 0.1, voice: 3 },
+  die: { layers: [{ of: 'die', loud: -9, pitch: 0.92 }], group: 'bodies', most: 2, gap: 0.05, voice: 4 },
+
+  // What falls: a trunk, an arm or a leg, a head
+  drop: {
+    layers: [
+      { of: 'thud', loud: -8, pitch: 0.6 },
+      { of: 'thump', loud: -8, pitch: 0.75 },
+      { of: 'cloth', loud: -17, pitch: 0.8 },
+    ],
+    group: 'bodies',
+    most: 3,
+    gap: 0.05,
+  },
+  slap: {
+    layers: [
+      { of: 'thud', loud: -13, pitch: 0.95 },
+      { of: 'wet', loud: -22, gore: 1 },
+    ],
+    group: 'bodies',
+    most: 3,
+    gap: 0.05,
+  },
+  knock: {
+    layers: [
+      { of: 'knock', loud: -13, pitch: 0.75 },
+      { of: 'thump', loud: -14, pitch: 1.1 },
+    ],
+    group: 'bodies',
+    most: 2,
+    gap: 0.05,
+  },
+
+  // Far away
+  crow: { layers: [{ of: 'crow', loud: -27 }], group: 'far', most: 1, gap: 5 },
+  chain: { layers: [{ of: 'chain', loud: -30, pitch: 0.7 }], group: 'far', most: 1, gap: 5 },
+  door: { layers: [{ of: 'door', loud: -24, pitch: 0.55 }], group: 'far', most: 1, gap: 5 },
+  rubble: { layers: [{ of: 'rubble', loud: -28, pitch: 0.75 }], group: 'far', most: 1, gap: 5 },
 };
 
+export type Ground = 'stone' | 'earth';
+/** How high somebody's voice is: always the same, so that eight sound like eight. i: which of them */
+export const throat = (i: number) => 0.88 + 0.24 * ((i * 0.618 + 0.4) % 1);
 /** Which sound an event of the world makes, and in how many seconds it should be loudest. */
-export function heard(event: string, w: World): [name: string, until: number] {
+export function heard(event: string, w: World, who?: Enemy, ground: Ground = 'stone'): [name: string, until: number] {
   const h = w.hero;
+  if (event === 'step') return [(who ? 'sole ' : 'step ') + ground, 0];
+  if (event === 'drag') return ['drag ' + ground, 0];
+  if (event === 'notice') return ['groan', 0];
+  if (event === 'claw') return ['rasp', 0];
+  if (event === 'fall') return [event, 0.82];
   if (event === 'swing' && h.swing) return [['rising', 'flat', 'leaping', 'dash'][h.blow], h.swing.hit - h.blowT];
   if (event === 'swipe') return [event, FIGHT.swipe];
   return [event, 0];

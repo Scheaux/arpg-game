@@ -160,6 +160,7 @@ export class Assassin extends Actor {
     this.lean.set(0, 0, 0);
     this.u.dissolve.value = 0;
     this.inert.reset();
+    this.feet.reset();
     this.mode = '';
     this.step(1e-3);
     this.cloak.reset();

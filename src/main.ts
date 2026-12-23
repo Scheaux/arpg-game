@@ -67,7 +67,8 @@ import { CutMode } from './CutMode';
 import { Lab } from './Lab';
 import { SkillBar } from './SkillBar';
 import { Mixer } from './sound/Sound';
-import { heard } from './sound/sounds';
+import { PLACES, Place } from './sound/place';
+import { SOUNDS, heard, throat } from './sound/sounds';
 import { Impale } from './game/skills/impale';
 import type { Aim, Slot } from './game/skills/slot';
 import { Pieces, plane, within } from './gore/Pieces';
@@ -229,6 +230,7 @@ pieces.bleed = new Bleed(stains, world.blood, solid, (x, z) =>
 );
 world.parts = pieces;
 pieces.bleed.pieces = pieces;
+pieces.onDrop = (n, at, power) => world.onEvent(n, at, power);
 pieces.onSplit = s => world.skills.forEach(k => k.split?.(s));
 for (const e of enemies) {
   e.onReset = () => pieces.restore(e, true);
@@ -416,12 +418,13 @@ function advance() {
 }
 // What can be heard. The game only says what happens; nothing of this reaches back into it
 const sound = new Mixer(),
-  news: { name: string; until: number; at: Vector3; power: number }[] = [];
+  news: { name: string; until: number; at: Vector3; power: number; who?: Enemy }[] = [],
+  place = new Place(sound, spot, PLACES[look ? lookId : 'room']);
 let live = false; // the game is played, and not wound to some moment
-world.onEvent = (n, at, power) => {
+world.onEvent = (n, at, power, who) => {
   if (!live || !sound.running) return;
-  const [name, until] = heard(n, world);
-  news.push({ name, until, at: at.clone(), power });
+  const [name, until] = heard(n, world, who, place.ground(at));
+  news.push({ name, until, at: at.clone(), power, who });
 };
 /** Plays the timeline once, unseen, to find out when things happen. */
 function record() {
@@ -677,16 +680,22 @@ function frame(now: number) {
 let marking = 0;
 /** Hands what happened in this frame to the sound. Left and right are where it is on the screen, loudness is how far it is from her. */
 function listen() {
-  if (!lab.playing || cutter.active) sound.hush();
   sound.speed = lab.speed;
   sound.gore = world.gore;
-  for (const { name, until, at, power } of news) {
-    const far = at.distanceTo(hero.pos),
-      wall = far > 3 && !!look?.level && !look.level.clear(hero.pos, at.clone().lerp(hero.pos, 0.6 / far)), // not the wall he stands against
-      near = Math.max(0, 1 - Math.max(0, far - 3) / 15) ** 2;
-    sound.play(name, { side: Math.max(-0.7, Math.min(0.7, at.project(camera).x * 0.7)), near, dull: wall, power, until });
+  if (!lab.playing || cutter.active) sound.hush();
+  else if (sound.running) place.step(marking * lab.speed, world);
+  for (const { name, until, at, power, who } of news) {
+    sound.play(name, { ...spot(at), power, until, who, pitch: who && SOUNDS[name]?.voice ? throat(enemies.indexOf(who)) : 1 });
+    if (name === 'sever' && who && pieces.headless(who)) sound.mute(who);
   }
   news.length = 0;
+}
+/** How something at that place reaches her. */
+function spot(at: Vector3) {
+  const far = at.distanceTo(hero.pos),
+    dull = far > 3 && !!look?.level && !look.level.clear(hero.pos, at.clone().lerp(hero.pos, 0.6 / far)), // not the wall he stands against
+    s = at.clone().project(camera);
+  return { side: Math.max(-0.7, Math.min(0.7, (s.z > 1 ? -s.x : s.x) * 0.7)), near: Math.max(0, 1 - Math.max(0, far - 3) / 15) ** 2, dull };
 }
 function draw() {
   aimCamera(0);
@@ -792,6 +801,7 @@ Object.assign(window, {
     enemies,
     ui: lab,
     sound,
+    place,
     mood,
     level: look?.level,
     camera,

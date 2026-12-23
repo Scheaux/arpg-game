@@ -31,6 +31,8 @@ interface Stiff {
   /** The middle of it, seen from p and q */ mid: Vector3;
   /** Bones that move with it, and how each sits on it */ bones: number[];
   sit: Matrix4[];
+  /** m/s it was falling a step ago, and until which age of his it stays silent */ sinks?: number;
+  mute?: number;
   /** Where it was at age look */ was?: { p: Vector3; q: Quaternion };
 }
 /** Where two of them meet. */
@@ -79,6 +81,7 @@ interface Limb {
 const MOST = 40,
   GONE = -11,
   FADE = 1.1,
+  /** m/s from which hitting the ground can be heard */ DROP = 1.5,
   /** s until it is looked at whether it lies still, and until it is slowed down */ LOOK = 1.5,
   SETTLE = 2.5,
   /** rad/s from which a limb strains its joints */ WHIRL = 10;
@@ -132,6 +135,11 @@ export class Pieces {
   /** Parts of thralls who have come back since. */ litter: Loose[] = [];
   /** Blood, once there is any. */ bleed?: Bleed;
   onSplit = (_: Split) => {};
+  /** Part of a body hits the ground: which kind, where, and how hard from 0 to 1 */ onDrop = (
+    _what: 'drop' | 'slap' | 'knock',
+    _at: Vector3,
+    _power: number,
+  ) => {};
   /** Whether a place is on screen. */ seen = (_: Vector3) => true;
   private limbs = new Map<Enemy, Limb[]>();
   /** model: an untouched thrall, still with the material names from its file. */
@@ -682,8 +690,12 @@ export class Pieces {
         const S = l.stiff!;
         if (l.rest) continue;
         for (const s of S) {
+          const y = s.p.y;
           s.p.copy(s.solid!.translation() as Vector3);
           s.q.copy(s.solid!.rotation() as Quaternion);
+          const sinks = (y - s.p.y) / dt;
+          if (s.sinks! > DROP && sinks < s.sinks! * 0.4 && l.age > (s.mute ?? 0)) this.land(l, s);
+          s.sinks = sinks;
         }
         this.settle(l);
         if (l.age > LOOK && l.age > l.look + 0.5) {
@@ -726,6 +738,29 @@ export class Pieces {
       }
     }
     this.bleed?.step(dt);
+  }
+  /** The ground has just stopped it. */
+  private land(l: Loose, s: Stiff) {
+    s.mute = l.age + 0.35;
+    const what = s.limb === HEAD ? 'knock' : s.limb === PELVIS || s.limb === CHEST ? 'drop' : 'slap',
+      power = Math.min(1, (s.sinks! / 4) * Math.min(1, Math.sqrt(s.solid!.mass() / (what === 'drop' ? 12 : 3))));
+    if (power > 0.12) this.onDrop(what, mid.copy(s.mid).applyQuaternion(s.q).add(s.p), power);
+  }
+  /** Whether his head has come off him: whatever most of it is on has no chest. A collar may still be there. */
+  headless(e: Enemy) {
+    const head = this.joint.get('Head')!;
+    let most = 0,
+      off = false;
+    for (const b of [e.body, ...e.loose.map(l => l.body)]) {
+      let n = 0,
+        chest = 0;
+      for (let i = 0; b && i < b.joint.length; i += 4) {
+        if (b.joint[i] === head) n++;
+        else if (this.limb[b.joint[i]] === CHEST) chest++;
+      }
+      if (n > most) [most, off] = [n, chest < n * 0.5];
+    }
+    return off;
   }
   /** Nothing may whirl, and joints under strain get more care: an elbow with his weight on it, or a limb that is flung about. */
   private mind(l: Loose) {

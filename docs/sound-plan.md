@@ -1,6 +1,6 @@
 # Sound plan
 
-Status: steps 1 and 2 are built. Fights can be heard; her skills, steps, voices and the place are still silent. **The owner has not listened yet:** do that at `/sounds.html` before going on, because the later steps build on these.
+Status: steps 1 to 4 are built. Fights, feet, voices and the place can be heard; most of her skills are still silent. The owner has listened to steps 1 and 2 ("okay"), **but not yet to 3 and 4:** `/sounds.html` has them all.
 
 Written like [game-plan.md](game-plan.md): each step can be done from this file by an agent that starts from a fresh clone, one step per session. Read "Working without a graphics card" and "Rules" there first. They hold here too.
 
@@ -12,8 +12,8 @@ Written like [game-plan.md](game-plan.md): each step can be done from this file 
 |---|---|---|---|---|
 | 1 | [Foundation](#step-1-foundation) | nothing | nothing: do it alone | built |
 | 2 | [Blades and hits](#step-2-blades-and-hits) | 1 | 3, 4 | built |
-| 3 | [Bodies: feet, voices, falls](#step-3-bodies-feet-voices-falls) | 1 | 2, 4 | ready |
-| 4 | [The place](#step-4-the-place) | 1 | 2, 3 | ready |
+| 3 | [Bodies: feet, voices, falls](#step-3-bodies-feet-voices-falls) | 1 | 2, 4 | built |
+| 4 | [The place](#step-4-the-place) | 1 | 2, 3 | built |
 | 5 | [Her skills](#step-5-her-skills) | 2 | 3, 4 | ready |
 | 6 | [The mix](#step-6-the-mix) | 2 to 5 | nothing | ready |
 | 7 | [Music](#step-7-music) | 6 | | needs a decision |
@@ -48,7 +48,7 @@ Defaults, all easy to change. Change them here before step 1 starts.
 
 **The repository is public, so every file in it is given away again. Only CC0 is allowed**, as for the models and textures. That rules out everything that is not marked CC0 on [OpenGameArt](https://opengameart.org), and bundles like Sonniss GDC, which come with a licence of their own.
 
-**OpenGameArt alone is enough.** These were downloaded and measured on 23 December 2026; each page said CC0. Nobody has *listened* to them yet, so take them as candidates.
+**OpenGameArt alone is enough.** These were downloaded and measured on 23 December 2026; each page said CC0. What is really used is listed in `assets-src/sounds/SOURCES.md`.
 
 | For | Entry (`opengameart.org/content/...`) | What is in it |
 |---|---|---|
@@ -65,7 +65,8 @@ Defaults, all easy to change. Change them here before step 1 starts.
 | Cloth, leather, falling | `50-rpg-sound-effects`, `80-cc0-rpg-sfx` | 4 cloth, 2 belts, 1 leather dropped, 4 stones, 3 metal, 5 wood |
 | Wind | `wind1` | 2 of 60 s, very quiet: raise by about 20 dB |
 | Fire | `fireplace-sound-loop`, `fire-crackling` | 23 s and 3.6 s |
-| Far away | `chain-winch-sounds`, `loopable-dungeon-ambience` | 9 chains, one hum of 94 s |
+| Far away | `chain-winch-sounds`, `loopable-dungeon-ambience` (not used) | 9 chains, one hum of 94 s |
+| | `crow`, `crow-caw` | One crow each |
 | Deep thumps, risers, frozen time | made with `ffmpeg` | ours |
 
 - `footsteps-leather-cloth-armor` offers CC0 *or* OGA-BY. Not needed, so leave it out.
@@ -179,6 +180,15 @@ The most important step. A blow is **three layers**: the blade through the air, 
 
 **Done when** her steps match her feet within one frame at every speed, nobody steps while standing, rolling or lying, there are never more than two voices, a body that lies still makes no sound, and both new events cost nothing measurable.
 
+**Built.** `tools/checks/bodies.mjs`. The feet are in `src/game/feet.ts`, falling is in `Pieces.land`. What turned out differently:
+
+- **Height alone does not find a step.** Walking slowly she hardly lifts her feet, and pushing off lifts them as much as stepping does. A foot is down when it is low *and* has stopped coming forward. Her steps match her feet within 17 ms from 1.5 to 5.4 m/s.
+- **Thralls limp**, because their clip does: one foot steps (`step`), the other is pulled along (`drag`).
+- **Voices have ranks:** a death goes before a cry of pain, that before a rasp, that before a groan. The third one is not heard, or silences a lesser one. A thrall has one throat, so his own new voice replaces his old one.
+- Whether the head is off is counted from the vertices that are left, because the collar belongs to the chest.
+- No puddles: nothing in the game knows where the floor is wet.
+- A crawler scrapes with each pull of his arms.
+
 **Listen for:** can you tell where a thrall is that you cannot see? Do the steps get on your nerves?
 
 ## Step 4: the place
@@ -190,6 +200,15 @@ The most important step. A blow is **three layers**: the blade through the air, 
 - The other looks get only a wind of their own. The test room is silent.
 
 **Done when** loops have no click where they begin again (measured), walking from the chapel to the graveyard has no jump louder than 1 dB per frame, changing the look stops the old sounds, and the surroundings stay at least 12 dB below a hit.
+
+**Built.** `tools/checks/place.mjs`, code in `src/sound/place.ts` with one entry per look in `PLACES`. What turned out differently:
+
+- The loops carry .1 s of themselves at both ends. Packing changes the first and last milliseconds of a file, and this way the seam never touches them.
+- The positions of the fires come from `FIRES` in `castle.ts`, the same list that draws them.
+- The crackling is strewn over the fire when the file is built, so one fire is one voice.
+- The heartbeat, the idle groans and the cloth of step 3 live here too: they come from a state and not from an event.
+- Changing the look loads the page again, which ends every sound.
+- **After changing `src/`, restart the dev server before running the checks.** It otherwise serves an edited file under two addresses, and a check that imports it gets a second copy with counters of its own.
 
 **Listen for:** is it better with than without? Switch it off after five minutes and see whether you miss it.
 

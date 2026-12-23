@@ -11,6 +11,7 @@ const IN = 'assets-src/sounds/',
   RATE = 48000,
   WINDOW = RATE / 500;
 
+const used = new Set();
 /** Where everything is from. A folder that is not in here, or not CC0, stops the script. */
 const SOURCES = {
   qubodup: { by: 'qubodup', page: 'https://opengameart.org/content/impact', licence: 'CC0' },
@@ -22,6 +23,20 @@ const SOURCES = {
     licence: 'CC0',
   },
   kenney: { by: 'Kenney', page: 'https://opengameart.org/content/50-rpg-sound-effects', licence: 'CC0' },
+  artisticdude: { by: 'artisticdude', page: 'https://opengameart.org/content/zombies-sound-pack', licence: 'CC0' },
+  fantozzi: { by: 'Fantozzi', page: 'https://opengameart.org/content/fantozzis-footsteps-grasssand-stone', licence: 'CC0' },
+  wind: { by: 'Luke.RUSTLTD', page: 'https://opengameart.org/content/wind1 (20 and 27 s of it)', licence: 'CC0' },
+  fire: {
+    by: 'PagDev and AntumDeluge',
+    page: 'https://opengameart.org/content/fireplace-sound-loop (14 s of it) and https://opengameart.org/content/fire-crackling',
+    licence: 'CC0',
+  },
+  chain: { by: 'bart', page: 'https://opengameart.org/content/chain-winch-sounds', licence: 'CC0' },
+  crows: {
+    by: 'fvcalderan and zeroisnotnull',
+    page: 'https://opengameart.org/content/crow and https://opengameart.org/content/crow-caw',
+    licence: 'CC0',
+  },
   cicifyre: { by: 'cicifyre', page: 'https://opengameart.org/content/female-rpg-voice-starter-pack (type 3)', licence: 'CC0' },
 };
 /** Recorded sounds: file, and from where to where in seconds. */
@@ -83,6 +98,37 @@ const TAKEN = {
     ['cicifyre/damaged3.wav', 0, 0.38],
     ['cicifyre/attack1.wav', 0, 0.29],
   ],
+  // feet: her soft soles on stone and on earth, and somebody heavy without shoes
+  stone: ['L1', 'R1', 'L2', 'R2', 'L3', 'R3'].map(n => [`fantozzi/Fantozzi-Stone${n}.flac`, 0, 0.3]),
+  earth: ['L1', 'R1', 'L2', 'R2', 'L3', 'R3'].map(n => [`fantozzi/Fantozzi-Sand${n}.flac`, 0, 0.4]),
+  sole: ['00', '01', '02', '03', '07', '08'].map(n => [`kenney/footstep${n}.ogg`, 0, 0.25]),
+  // a thrall's voice: before he comes, before he strikes, when he is hit, and the last time
+  groan: [16, 17, 18, 19, 1].map(n => [`artisticdude/zombie-${n}.flac`, 0, 1.6]),
+  rasp: [9, 10, 12, 13].map(n => [`artisticdude/zombie-${n}.flac`, 0, 0.62]),
+  grunt: [3, 5, 7, 11, 24].map(n => [`artisticdude/zombie-${n}.flac`, 0, 0.38]),
+  die: [4, 8, 15, 20, 21].map(n => [`artisticdude/zombie-${n}.flac`, 0, 1.1]),
+  cloth: [1, 2, 3, 4].map(n => [`kenney/cloth${n}.ogg`, 0, 0.5]),
+  // a skull on stone
+  knock: [1, 2, 3].map(n => [`rubberduck/wood_0${n}.ogg`, 0, 0.3]),
+  // far away
+  crow: [
+    ['crows/crow_0.ogg', 0, 0.6],
+    ['crows/crow_0.ogg', 0, 0.29],
+    ['crows/crow_caw.flac', 0, 0.55],
+  ],
+  chain: [
+    ['chain/winch7.flac', 0, 1.2],
+    ['chain/winch7.flac', 0.72, 1.83],
+    ['chain/winch8.flac', 0.4, 2],
+    ['chain/winch8.flac', 1.35, 2.55],
+  ],
+  door: [
+    ['kenney/doorClose_4.ogg', 0, 0.6],
+    ['kenney/doorOpen_1.ogg', 0, 0.92],
+    ['kenney/doorOpen_2.ogg', 0, 1.41],
+    ['kenney/creak1.ogg', 0, 0.66],
+  ],
+  rubble: [1, 2, 3].map(n => [`rubberduck/stones_0${n}.ogg`, 0, 1.2]),
 };
 
 /** How fast these die away, s. Long recordings cut short would otherwise be a block of noise with no hit in it. */
@@ -149,8 +195,54 @@ const MADE = {
   arm: [4, whoosh(0.13, 0.09, 130, 420, 0.8)], // a thrall's arm
   thump: [3, thump(210, 84, 0.02, 0.055, 5)],
   boom: [3, thump(170, 52, 0.045, 0.13, 6)],
+  // her heart: two beats
+  heart: [
+    3,
+    i => {
+      const a = thump(88, 58, 0.03, 0.05, 2.5)(i),
+        b = thump(76, 52, 0.03, 0.06, 2.5)(i),
+        out = new Float32Array(Math.round(0.26 * RATE) + b.length);
+      a.forEach((x, j) => (out[j] += x));
+      b.forEach((x, j) => (out[j + Math.round(0.26 * RATE)] += x * 0.7));
+      return out;
+    },
+  ],
 };
+/** What goes on without an end. s each of them lasts: different, so that they never line up. */
+const LOOPS = {
+  wind: [
+    [19, () => read('wind/wind1_5s.flac')],
+    [26, () => read('wind/wind2_28s.flac')],
+  ],
+  fire: [
+    [
+      13,
+      // the steady one has hardly any crackling, the short one would repeat every three seconds: bits of it are strewn over the other
+      () => {
+        const a = read('fire/fire_0s.flac'),
+          c = read('fire/fire-1.ogg'),
+          r = random(77);
+        let low = 0;
+        const bits = c.map(x => x - (low += 0.06 * (x - low)));
+        const k = 0.05 / loud(a);
+        for (let i = 0; i < a.length; i++) a[i] *= k;
+        const g = 0.045 / loud(bits);
+        for (let n = 0; n < 34; n++) {
+          const l = Math.round((0.12 + r() * 0.3) * RATE),
+            from = Math.floor(r() * (bits.length - l)),
+            to = Math.floor(r() * (a.length - l)),
+            v = g * (0.35 + r());
+          for (let i = 0; i < l; i++) a[to + i] += bits[from + i] * v * Math.sin((Math.PI * i) / l) ** 0.5;
+        }
+        return a;
+      },
+    ],
+  ],
+};
+/** s of the loop that are there twice, before its beginning and after its end: what the packing does to the ends of a file is never heard. Sound.ts has the same number. */
+const SPARE = 0.1;
 
+const loud = a => Math.sqrt(a.reduce((q, x) => q + x * x, 0) / a.length);
 const ff = (args, input) => {
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 28 });
   if (r.error || r.status) throw new Error('ffmpeg: ' + (r.error?.message ?? r.stderr));
@@ -158,6 +250,7 @@ const ff = (args, input) => {
 };
 /** Both sides are averaged and not added, which would push loud files over the limit. */
 const read = f => {
+  used.add(f);
   const b = ff(['-i', IN + f, '-ac', '2', '-ar', String(RATE), '-f', 'f32le', '-']),
     s = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
   return Float32Array.from({ length: s.length / 2 }, (_, i) => (s[i * 2] + s[i * 2 + 1]) / 2);
@@ -192,11 +285,10 @@ function finish(a) {
 for (const f of fs.readdirSync(IN, { withFileTypes: true }))
   if (f.isDirectory() && SOURCES[f.name]?.licence !== 'CC0') throw new Error(`${IN}${f.name} is not listed as CC0 in SOURCES`);
 fs.mkdirSync(OUT, { recursive: true });
-const files = {},
-  used = new Set();
+const files = {};
 let total = 0;
-const pack = (name, i, a) => {
-  a = finish(a);
+const pack = (name, i, a, whole = false) => {
+  if (!whole) a = finish(a);
   const e = levels(a),
     f = `${name}${i + 1}.ogg`;
   ff(
@@ -226,12 +318,27 @@ const pack = (name, i, a) => {
 };
 for (const [name, list] of Object.entries(TAKEN))
   list.forEach(([f, from, to], i) => {
-    used.add(f);
     const a = read(f).slice(from * RATE, to * RATE);
     if (DIES[name]) for (let j = 0; j < a.length; j++) a[j] *= Math.exp(-j / RATE / DIES[name]);
     pack(name, i, a);
   });
 for (const [name, [n, make]] of Object.entries(MADE)) for (let i = 0; i < n; i++) pack(name, i, make(i));
+for (const [name, list] of Object.entries(LOOPS))
+  list.forEach(([last, make], i) => {
+    const a = make(),
+      n = last * RATE,
+      over = Math.min(a.length - n, RATE),
+      out = new Float32Array(n + 2 * SPARE * RATE),
+      ring = new Float32Array(n);
+    // what comes after the end fades out over the beginning
+    for (let j = 0; j < n; j++) {
+      const k = Math.min(1, j / over) * (Math.PI / 2);
+      ring[j] = a[j] * Math.sin(k) + (j < over ? a[n + j] * Math.cos(k) : 0);
+    }
+    const g = Math.min(10 ** (-22 / 20) / loud(ring), 0.89 / ring.reduce((m, x) => Math.max(m, Math.abs(x)), 0));
+    for (let j = 0; j < out.length; j++) out[j] = ring[(j - SPARE * RATE + n) % n] * g;
+    pack(name, i, out, true);
+  });
 for (const d of Object.keys(SOURCES))
   for (const f of fs.readdirSync(IN + d)) if (!used.has(`${d}/${f}`)) console.log(`not used: ${d}/${f}`);
 

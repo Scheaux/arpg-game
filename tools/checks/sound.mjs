@@ -83,16 +83,18 @@ export async function drive({ open, ok, say, soft }) {
     await wait(120);
     const busy = await p.evaluate(() => {
       for (let i = 0; i < 6; i++) lab.sound.play(['sever', 'slash', 'leaping'][i % 3], { until: 0.4 });
-      return lab.sound.busy;
+      return [lab.sound.busy, lab.sound.steady.length];
     });
     if (how === 'pause') await p.keyboard.press('p');
     if (how === 'mute') await p.keyboard.press('m');
     if (how === 'cut') await p.evaluate(() => lab.ui.setMode('cut'));
+    let loops; // a hidden page draws no more frames. This one is only said to be hidden and goes on, so look at once
     if (how === 'hidden')
-      await p.evaluate(() => {
+      loops = await p.evaluate(() => {
         Object.defineProperty(document, 'hidden', { get: () => true, configurable: true });
         document.dispatchEvent(new Event('visibilitychange'));
         delete document.hidden;
+        return lab.sound.steady.length;
       });
     if (how === 'slider')
       await p.evaluate(() => {
@@ -101,17 +103,17 @@ export async function drive({ open, ok, say, soft }) {
         s.dispatchEvent(new Event('input'));
       });
     await wait(80);
-    const left = await p.evaluate(() => lab.sound.busy),
+    const left = (await p.evaluate(() => lab.sound.busy)) + (loops ?? (await p.evaluate(() => lab.sound.steady.length))),
       n = await log();
     if (how === 'mute' || how === 'slider') {
       await p.evaluate(() => (lab.world.attack(lab.enemies[0].pos, lab.enemies[0]), lab.world.release()));
       await wait(500);
     }
-    quiet.push([how, busy > 2 && left === 0 && (await log()) === n]);
+    quiet.push([how, busy[0] > 2 && busy[1] > 1 && left === 0 && (await log()) === n]);
     if (how === 'mute') await p.keyboard.press('m');
   }
   ok(
-    'sound: pause, a hidden tab, Cut mode, M and the slider at 0 silence it',
+    'sound: pause, a hidden tab, Cut mode, M and the slider at 0 silence it, the wind too, which then comes back',
     quiet.every(x => x[1]),
     quiet.map(x => x.join(' ')).join(', '),
   );

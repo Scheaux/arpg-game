@@ -17,8 +17,9 @@ export const run = () => {
   snap(1.5);
   const again = snap(0.8);
   o.back = again === snap(0.8);
-  const ev = [];
-  W.onEvent = n => ev.push([n === 'slash' ? h.swing.name : n, W.time, e.hp]);
+  const ev = [],
+    bodies = ['step', 'drag', 'grunt', 'die', 'drop', 'slap', 'knock']; // only to be heard: bodies.mjs looks at those
+  W.onEvent = n => bodies.includes(n) || ev.push([n === 'slash' ? h.swing.name : n, W.time, e.hp]);
   lab.seek(1.6);
   W.onEvent = () => {};
   o.ev = ev.filter(x => x[0] !== 'swing');

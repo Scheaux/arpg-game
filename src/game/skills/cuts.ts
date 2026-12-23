@@ -220,7 +220,7 @@ class Flurry implements Act {
             const cut = within(plane(p.at, p.n), p.at, p.along, 1.6, 1.6),
               push = p.d.clone().multiplyScalar(C.push),
               top = e.loose.length ? e.loose.reduce((a, b) => (b.body.mat.length > a.body.mat.length ? b : a)) : undefined;
-            if ((top && P.cutLoose(top, cut, push)) || P.cut(e, cut, push)) w.onEvent('sever', p.at, 1);
+            if ((top && P.cutLoose(top, cut, push)) || P.cut(e, cut, push)) w.onEvent('sever', p.at, 1, e);
           });
         }
   }

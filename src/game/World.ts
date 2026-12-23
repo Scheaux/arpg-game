@@ -57,8 +57,8 @@ export class World {
   private seed = 1;
   private drip = 0;
   vfx = true;
-  /** Something happened: what, where, and how hard from 0 to 1. For the marks on the Timeline, the sound and the checks. The place is only good until the call returns */
-  onEvent = (_name: string, _at: Vector3, _power: number) => {};
+  /** Something happened: what, where, how hard from 0 to 1, and which of them, if it is one of them. For the marks on the Timeline, the sound and the checks. The place is only good until the call returns */
+  onEvent = (_name: string, _at: Vector3, _power: number, _who?: Enemy) => {};
   /** A skill has made somebody her target */ onTake = (_: Enemy) => {};
   readonly skills: Slot[] = makeSkills();
   /** The key press that is still waiting */ private want?: { slot: Slot; aim: Aim; left: number };
@@ -92,6 +92,21 @@ export class World {
     fx.add(this.smoke.mesh, this.blood.mesh, this.spark.mesh, this.slash.mesh, this.throwTrail.mesh, this.flash);
     scene.add(hero.group, hero.cloak.mesh, ...enemies.map(e => e.group), this.knife, this.ghost, fx);
     for (const s of this.skills) s.init?.(this);
+    for (const e of enemies) {
+      e.onVoice = n => this.onEvent(n, e.pos, 1, e);
+      this.soles.set(e, (n, at) => this.onEvent(n, at, 1, e));
+    }
+  }
+  private soles = new Map<Enemy, (what: string, at: Vector3) => void>();
+  /** Whose feet can be heard: whoever walks, and is not in the middle of something else. */
+  private walk() {
+    const h = this.hero;
+    h.feet.step(
+      h,
+      h.runW > 0.3 && !h.act && !h.casting && !h.swing,
+      (n, at) => n === 'step' && this.onEvent(n, at, Math.min(1, h.vel.length() / RUN)),
+    );
+    for (const e of this.enemies) e.feet.step(e, e.alive && !e.crawls && e.runW > 0.3 && e.strike < 0, this.soles.get(e)!);
   }
   private r() {
     this.seed = (this.seed * 48271) % 2147483647;
@@ -282,6 +297,7 @@ export class World {
     if (h.hp < HURT.health && !h.down && (h.sound += dt) > HURT.rest) h.hp = Math.min(HURT.health, h.hp + HURT.heal * dt);
     this.pain *= Math.exp(-5 * real);
     h.step(dt);
+    if (dt > 0 && !still) this.walk();
     if (this.level && !h.casting) this.level.solve(h.pos);
     if (h.casting && e && dt > 0) this.skillEvents(e, h.t);
     if (h.swing && dt > 0) this.swingEvents(dt);
@@ -414,7 +430,7 @@ export class World {
         if (this.gore > 1)
           this.cuts.push(() => {
             this.parts?.cut(e, cut, push);
-            this.onEvent('sever', at, 1);
+            this.onEvent('sever', at, 1, e);
           });
         this.stop = s.stop + SEVER;
       } else this.maim(e, met(e, way), s.damage, at, n, way.clone().multiplyScalar(s.drag).addScaledVector(d, 0.9));

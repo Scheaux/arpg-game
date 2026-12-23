@@ -115,6 +115,7 @@ export class Enemy extends Actor {
     throw new Error('no materials');
   };
   onReset = () => {};
+  /** He makes a noise: groans, or drags himself along */ onVoice = (_: 'grunt' | 'die' | 'scrape') => {};
   /** He has just died of h */ onDie = (_: Hit) => {};
   constructor(bank: ClipBank, model: Object3D) {
     super(bank, model, 'Zombie_Idle_Loop', 'Zombie_Walk_Fwd_Loop', 0.8);
@@ -147,6 +148,7 @@ export class Enemy extends Actor {
     this.runW = this.locoT = 0;
     this.u.dissolve.value = this.u.wound.value = this.u.flash.value = 0;
     this.inert.reset();
+    this.feet.reset();
     this.mode = '';
     this.step(1e-3, 1e-3);
   }
@@ -224,6 +226,7 @@ export class Enemy extends Actor {
       this.deadT = this.debuff = 0;
       this.onDie(h);
     }
+    this.onVoice(this.alive ? 'grunt' : 'die');
     return !this.alive;
   }
   /** One long step into his strike. */
@@ -236,11 +239,18 @@ export class Enemy extends Actor {
     const [a, b] = CRAWL.pull,
       n = Math.hypot(this.walk.x, this.walk.z) / 0.5;
     this.low = Math.min(CRAWL.fall, this.low + dt);
+    const was = this.stroke;
     if (this.strike < 0) this.stroke += (dt * CRAWL.rate * Math.min(1, n)) / this.bank.get(SWIM).dur;
     const pull = (x: number, gone: boolean) => {
       x -= Math.floor(x);
       return gone || x < a || x > b ? 0 : Math.sin((Math.PI * (x - a)) / (b - a));
     };
+    // an arm begins to pull
+    for (const [i, off] of [
+      [1, 0],
+      [0, 0.5],
+    ])
+      if (!this.lost[i] && n > 0.3 && Math.floor(this.stroke + off - a) > Math.floor(was + off - a)) this.onVoice('scrape');
     const k = Math.max(pull(this.stroke, this.lost[1]), pull(this.stroke + 0.5, this.lost[0]));
     this.vel.copy(this.push).addScaledVector(this.walk, this.low < CRAWL.fall ? 0 : 0.15 + 1.5 * k);
   }
