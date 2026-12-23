@@ -30,7 +30,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - **Tune the look** of the characters (leather, dirt, blood, rot, tears) in `src/fx/characters.ts`
 - `flatpak run org.blender.Blender -b --factory-startup --python "$PWD/tools/blender/build_props.py"`: rebuilds the dagger and hood
 
-Plans: [what comes next](docs/game-plan.md), written so that cloud agents can build it task by task, [sound](docs/sound-plan.md) and [dismemberment](docs/dismemberment-plan.md)
+Plans: [what comes next](docs/game-plan.md), written so that cloud agents can build it task by task, [sound](docs/sound-plan.md), [walking](docs/walking-plan.md) and [dismemberment](docs/dismemberment-plan.md)
 
 The checks and capture tools (`tools/browser.mjs`) start the dev server themselves if none is running and expose only the discrete GPU (`GPU=1002:73df!`); change `GPU` on another machine, or set `SOFT=1` to draw with the processor.
 

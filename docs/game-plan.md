@@ -448,6 +448,7 @@ Hits add up per limb: he loses an arm and strikes with the other, loses a leg an
 These need decisions from the owner first.
 
 - **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first four steps are built, all but the last can start.
+- **Running and walking** too: [walking-plan.md](walking-plan.md). Researched and measured, nothing is built.
 
 ## For the owner: how to hand this out
 
