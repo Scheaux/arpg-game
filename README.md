@@ -4,6 +4,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 
 - `npm install`, then `npm run dev` and open http://localhost:5173
 - `npm run play`: opens the game in its own window on the fastest graphics chip (laptops with two chips usually put the browser on the slow one). Starts the dev server if it is not running
+- **Cut mode**: press Cut in the bottom bar, then drag a line across a thrall. Right-drag turns the camera, the wheel zooms, a click looks at another thrall, R puts everyone back together (`src/CutMode.ts`)
 - **Quality**: automatic, or Low / Medium / High in the bottom bar (`?q=low`). Resolution also adapts while playing (`src/quality.ts`)
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`
 - **Tune the skill** in `src/game/impale.ts`: timing, hit-stop, reach, damage. The page reloads on save.

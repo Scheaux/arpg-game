@@ -1,6 +1,6 @@
 # Dismemberment plan
 
-Status: steps 1 (the slicer) and 2 (the wound) are built and checked. Thralls can be cut and drawn in the game, but no button or skill does it yet. Next: step 3, Cut mode.
+Status: steps 1 (the slicer), 2 (the wound) and 3 (Cut mode) are built and checked. Cut parts hang in the air until step 4. Next: step 4, falling pieces.
 
 **Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
 
@@ -93,6 +93,8 @@ Build `flesh.ts`, and check cuts at the neck, chest, waist, arm and thigh up clo
 ### 3. Cut mode
 A third mode beside Timeline and Free play: pause, drag a line across a thrall, and it splits. Pieces can be cut again.
 **Done when** any line across a thrall gives a clean split from every camera.
+
+**Built** in `src/CutMode.ts`. The line on screen and the camera make the cutting plane, and its ends limit the reach. `npm run check` draws 96 lines over random body parts from the four cameras and cuts loose parts again. It works on every thrall the line crosses, one cut per frame, and keeps at most 40 loose parts per thrall. The parts are only pulled apart along the cut; `spread` in `Pieces.ts` does that and makes way for physics in step 4.
 
 ### 4. Falling pieces
 Add Rapier, with one solid shape per piece built from its outline. Pieces hit the floor, walls and graves, and can fall off the bridge.

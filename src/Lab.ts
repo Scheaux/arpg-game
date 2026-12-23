@@ -2,17 +2,18 @@ import type { World } from './game/World';
 import type { Enemy } from './game/Enemy';
 import type { Skill } from './game/skill';
 
-interface Host { seek(t: number): void; setView(): void; reset(): void; world: World }
+export type Mode = 'lab' | 'play' | 'cut';
+interface Host { seek(t: number): void; setView(): void; reset(): void; mode(m: Mode): void; world: World }
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 /** Test room controls: timeline, slow motion, frame stepping and camera views. */
 export class Lab {
-  mode: 'lab' | 'play' = 'lab'; view = 'game'; playing = true; speed = 1; loop = true; cloak = true; vfx = true; skeleton = false; length = 2.3;
+  mode: Mode = 'lab'; view = 'game'; playing = true; speed = 1; loop = true; cloak = true; vfx = true; skeleton = false; length = 2.3;
   constructor(readonly skill: Skill, private h: Host) {
     this.drawMarks();
     $('marks').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) { this.setMode('lab'); this.pause(); h.seek(+b.dataset.t! + .009); } };
     const bar = $<HTMLInputElement>('bar'); bar.oninput = () => { this.setMode('lab'); this.pause(); h.seek(+bar.value); };
     $('play').onclick = () => this.toggle(); $('back').onclick = () => this.nudge(-1); $('fwd').onclick = () => this.nudge(1);
-    this.group('speed', v => this.speed = +v); this.group('view', v => { this.view = v; h.setView(); }); this.group('mode', v => this.setMode(v as 'lab' | 'play'));
+    this.group('speed', v => this.speed = +v); this.group('view', v => { this.view = v; h.setView(); }); this.group('mode', v => this.setMode(v as Mode));
     for (const k of ['cloak', 'vfx', 'skeleton', 'loop'] as const) { const b = $<HTMLInputElement>(k); b.checked = this[k]; b.onchange = () => { this[k] = b.checked; }; }
     addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); this.toggle(); } if (e.code === 'Comma') this.nudge(-1); if (e.code === 'Period') this.nudge(1); const v = ['game', 'close', 'side', 'back'][+e.key - 1]; if (v) document.querySelector<HTMLElement>(`#view [data-v=${v}]`)!.click(); });
   }
@@ -25,7 +26,7 @@ export class Lab {
   }
   private group(id: string, f: (v: string) => void) { $(id).onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; f(b.dataset.v!); b.blur(); this.mark(id, b.dataset.v!); }; }
   private mark(id: string, v: string) { $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === v))); }
-  setMode(m: 'lab' | 'play') { if (m === this.mode) return; this.mode = m; this.mark('mode', m); document.body.dataset.mode = m; this.playing = true; if (m === 'lab') this.h.seek(0); else this.h.reset(); }
+  setMode(m: Mode) { if (m === this.mode) return; this.mode = m; this.mark('mode', m); document.body.dataset.mode = m; this.playing = m !== 'cut'; if (m === 'lab') this.h.seek(0); else this.h.reset(); this.h.mode(m); }
   pause() { this.playing = false; } toggle() { if (!this.playing && this.mode === 'lab' && this.h.world.time >= this.length) this.h.seek(0); this.playing = !this.playing; }
   nudge(d: number) { this.pause(); if (this.mode !== 'lab') return; this.h.seek(Math.max(0, Math.round(this.h.world.time * 60 + d) / 60)); }
   update(fps: number, e: Enemy, res = '') {
