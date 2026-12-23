@@ -1,16 +1,181 @@
 // The game as it is played: frame rate, then real keys and a real mouse. Runs when nothing else does.
 /** Waits until that much time has passed in the game, so a slow machine sees the same as a fast one. */
-const run = s => new Promise(done => { let was = lab.world.time, sum = 0; const go = () => { const t = lab.world.time; sum += Math.max(0, t - was); was = t; if (sum >= s) done(); else requestAnimationFrame(go); }; go(); });
+const run = s =>
+  new Promise(done => {
+    let was = lab.world.time,
+      sum = 0;
+    const go = () => {
+      const t = lab.world.time;
+      sum += Math.max(0, t - was);
+      was = t;
+      if (sum >= s) done();
+      else requestAnimationFrame(go);
+    };
+    go();
+  });
 export async function drive({ open, ok, fast, say, soft }) {
-  const live = await open(soft ? '?blind' : ''), wait = ms => live.evaluate(run, ms / 1000); const f = soft ? null : await live.evaluate(() => new Promise(s => { const t = []; let l = performance.now(); const go = n => { t.push(n - l); l = n; t.length < 400 ? requestAnimationFrame(go) : s(t.slice(40).sort((a, b) => a - b)); }; requestAnimationFrame(go); }));
-  if (soft) fast('60 fps at 1080p'); else { say('INFO 1080p frame ms: median', f[f.length >> 1].toFixed(2), 'p95', f[Math.floor(f.length * .95)].toFixed(2), 'p99', f[Math.floor(f.length * .99)].toFixed(2)); ok('60 fps at 1080p', f[Math.floor(f.length * .95)] < 16.7); }
-  await live.keyboard.press('q'); await wait(300); ok('Q casts in free play', await live.evaluate(() => (lab.hero.casting || !!lab.hero.swing) && lab.ui.mode === 'play')); await wait(2200); await live.keyboard.down('d'); await wait(600); ok('WASD moves', await live.evaluate(() => lab.hero.vel.length() > 4)); await live.keyboard.up('d'); { // left mouse button, held
-    await live.evaluate(() => { const e = lab.enemies[0]; lab.world.reset(); lab.hero.pos.copy(e.pos); lab.hero.pos.x -= 1.5; }); await wait(700); const [x, y] = await live.evaluate(() => { const p = lab.enemies[0].pos.clone().setY(.1).project(lab.camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }); await live.mouse.move(x, y); await live.mouse.down(); await wait(1500); await live.mouse.up(); ok('holding the left mouse button kills and cuts', await live.evaluate(() => !lab.enemies[0].alive && lab.enemies[0].loose.length > 0)); }
-  { // targeting: the cursor marks a thrall, and Impale's victim stays the target
-    const put = (x1, z1) => live.evaluate(([x1, z1]) => { const W = lab.world, [e, f] = lab.enemies; W.reset(); lab.target.clear(); lab.hero.pos.copy(e.pos); lab.hero.pos.x -= 3; f.pos.copy(e.pos); f.pos.x += x1; f.pos.z += z1; }, [x1, z1]), to = async (i, dx = 0, dy = 0) => { const [x, y] = await live.evaluate(i => { const p = lab.enemies[i].pos.clone().setY(1).project(lab.camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, i); await live.mouse.move(x + dx, y + dy); }, is = () => live.evaluate(() => ({ hover: lab.enemies.indexOf(lab.target.hover), lock: lab.enemies.indexOf(lab.target.lock), aim: lab.enemies.indexOf(lab.hero.target), line: lab.outline.on.value, hp: lab.enemies.slice(0, 2).map(e => e.hp), dead: !lab.enemies[0].alive }));
-    await put(0, 9); await wait(700); await to(0); await wait(200); const on = await is(); await to(0, -260, 160); await wait(250); const off = await is(); ok('pointing at a thrall outlines him, pointing away does not', on.hover === 0 && on.line === 1 && off.hover === -1 && off.lock === -1 && off.line === 0);
-    await to(0); await wait(80); await live.keyboard.press('q'); await live.mouse.move(120, 420); await live.mouse.down(); await wait(620); const mid = await is(); await wait(700); const end = await is(); await live.mouse.up(); ok('Impale, then holding the button on empty ground: she stays on him until he is dead', mid.hover === -1 && mid.lock === 0 && mid.line === 1 && end.dead && end.lock === -1, `${mid.hp[0].toFixed(0)} hp after .6 s, dead: ${end.dead}`);
-    await put(.4, 1.5); await wait(700); await to(0); await wait(80); await live.keyboard.press('q'); await live.mouse.down(); await wait(480); let other; for (let i = 0; i < 8; i++) { await to(1); await wait(50); other = await is(); if (other.hover === 1 && other.aim === 1) break; /* a moment later he is dead */ } await live.mouse.up(); ok('pointing at somebody else while holding switches to him', other.hover === 1 && other.lock === 1 && other.aim === 1, `pointing at ${other.hover}, after ${other.lock}, striking at ${other.aim}`);
-    await put(0, 9); await wait(700); await to(0); await wait(80); await live.keyboard.press('q'); await live.mouse.move(120, 420); await wait(900); const kept = await is(); await live.keyboard.down('d'); await wait(1100); await live.keyboard.up('d'); const left = await is(); ok('he stays the target without the button, until she runs away', kept.lock === 0 && kept.line === 1 && left.lock === -1); }
-  await live.click('#mode [data-v=cut]'); await live.waitForTimeout(300); const mid = await live.evaluate(() => { const p = lab.enemies[0].rig.pos('spine_03', lab.hero.pos.clone()).project(lab.camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }); await live.mouse.move(mid[0] - 260, mid[1] + 40); await live.mouse.down(); await live.mouse.move(mid[0] + 260, mid[1] - 40, { steps: 6 }); await live.mouse.up(); await live.waitForTimeout(400); ok('dragging the mouse cuts', await live.evaluate(() => lab.enemies[0].loose.length > 0), await live.textContent('#cutinfo')); await live.keyboard.press('r'); ok('R puts him back together', await live.evaluate(() => !lab.enemies[0].main));
+  const live = await open(soft ? '?blind' : ''),
+    wait = ms => live.evaluate(run, ms / 1000);
+  const f = soft
+    ? null
+    : await live.evaluate(
+        () =>
+          new Promise(s => {
+            const t = [];
+            let l = performance.now();
+            const go = n => {
+              t.push(n - l);
+              l = n;
+              t.length < 400 ? requestAnimationFrame(go) : s(t.slice(40).sort((a, b) => a - b));
+            };
+            requestAnimationFrame(go);
+          }),
+      );
+  if (soft) fast('60 fps at 1080p');
+  else {
+    say(
+      'INFO 1080p frame ms: median',
+      f[f.length >> 1].toFixed(2),
+      'p95',
+      f[Math.floor(f.length * 0.95)].toFixed(2),
+      'p99',
+      f[Math.floor(f.length * 0.99)].toFixed(2),
+    );
+    ok('60 fps at 1080p', f[Math.floor(f.length * 0.95)] < 16.7);
+  }
+  await live.keyboard.press('q');
+  await wait(300);
+  ok('Q casts in free play', await live.evaluate(() => (lab.hero.casting || !!lab.hero.swing) && lab.ui.mode === 'play'));
+  await wait(2200);
+  await live.keyboard.down('d');
+  await wait(600);
+  ok('WASD moves', await live.evaluate(() => lab.hero.vel.length() > 4));
+  await live.keyboard.up('d');
+  {
+    // left mouse button, held
+    await live.evaluate(() => {
+      const e = lab.enemies[0];
+      lab.world.reset();
+      lab.hero.pos.copy(e.pos);
+      lab.hero.pos.x -= 1.5;
+    });
+    await wait(700);
+    const [x, y] = await live.evaluate(() => {
+      const p = lab.enemies[0].pos.clone().setY(0.1).project(lab.camera);
+      return [((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight];
+    });
+    await live.mouse.move(x, y);
+    await live.mouse.down();
+    await wait(1500);
+    await live.mouse.up();
+    ok('holding the left mouse button kills and cuts', await live.evaluate(() => !lab.enemies[0].alive && lab.enemies[0].loose.length > 0));
+  }
+  {
+    // targeting: the cursor marks a thrall, and Impale's victim stays the target
+    const put = (x1, z1) =>
+        live.evaluate(
+          ([x1, z1]) => {
+            const W = lab.world,
+              [e, f] = lab.enemies;
+            W.reset();
+            lab.target.clear();
+            lab.hero.pos.copy(e.pos);
+            lab.hero.pos.x -= 3;
+            f.pos.copy(e.pos);
+            f.pos.x += x1;
+            f.pos.z += z1;
+          },
+          [x1, z1],
+        ),
+      to = async (i, dx = 0, dy = 0) => {
+        const [x, y] = await live.evaluate(i => {
+          const p = lab.enemies[i].pos.clone().setY(1).project(lab.camera);
+          return [((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight];
+        }, i);
+        await live.mouse.move(x + dx, y + dy);
+      },
+      is = () =>
+        live.evaluate(() => ({
+          hover: lab.enemies.indexOf(lab.target.hover),
+          lock: lab.enemies.indexOf(lab.target.lock),
+          aim: lab.enemies.indexOf(lab.hero.target),
+          line: lab.outline.on.value,
+          hp: lab.enemies.slice(0, 2).map(e => e.hp),
+          dead: !lab.enemies[0].alive,
+        }));
+    await put(0, 9);
+    await wait(700);
+    await to(0);
+    await wait(200);
+    const on = await is();
+    await to(0, -260, 160);
+    await wait(250);
+    const off = await is();
+    ok(
+      'pointing at a thrall outlines him, pointing away does not',
+      on.hover === 0 && on.line === 1 && off.hover === -1 && off.lock === -1 && off.line === 0,
+    );
+    await to(0);
+    await wait(80);
+    await live.keyboard.press('q');
+    await live.mouse.move(120, 420);
+    await live.mouse.down();
+    await wait(620);
+    const mid = await is();
+    await wait(700);
+    const end = await is();
+    await live.mouse.up();
+    ok(
+      'Impale, then holding the button on empty ground: she stays on him until he is dead',
+      mid.hover === -1 && mid.lock === 0 && mid.line === 1 && end.dead && end.lock === -1,
+      `${mid.hp[0].toFixed(0)} hp after .6 s, dead: ${end.dead}`,
+    );
+    await put(0.4, 1.5);
+    await wait(700);
+    await to(0);
+    await wait(80);
+    await live.keyboard.press('q');
+    await live.mouse.down();
+    await wait(480);
+    let other;
+    for (let i = 0; i < 8; i++) {
+      await to(1);
+      await wait(50);
+      other = await is();
+      if (other.hover === 1 && other.aim === 1) break; /* a moment later he is dead */
+    }
+    await live.mouse.up();
+    ok(
+      'pointing at somebody else while holding switches to him',
+      other.hover === 1 && other.lock === 1 && other.aim === 1,
+      `pointing at ${other.hover}, after ${other.lock}, striking at ${other.aim}`,
+    );
+    await put(0, 9);
+    await wait(700);
+    await to(0);
+    await wait(80);
+    await live.keyboard.press('q');
+    await live.mouse.move(120, 420);
+    await wait(900);
+    const kept = await is();
+    await live.keyboard.down('d');
+    await wait(1100);
+    await live.keyboard.up('d');
+    const left = await is();
+    ok('he stays the target without the button, until she runs away', kept.lock === 0 && kept.line === 1 && left.lock === -1);
+  }
+  await live.click('#mode [data-v=cut]');
+  await live.waitForTimeout(300);
+  const mid = await live.evaluate(() => {
+    const p = lab.enemies[0].rig.pos('spine_03', lab.hero.pos.clone()).project(lab.camera);
+    return [((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight];
+  });
+  await live.mouse.move(mid[0] - 260, mid[1] + 40);
+  await live.mouse.down();
+  await live.mouse.move(mid[0] + 260, mid[1] - 40, { steps: 6 });
+  await live.mouse.up();
+  await live.waitForTimeout(400);
+  ok('dragging the mouse cuts', await live.evaluate(() => lab.enemies[0].loose.length > 0), await live.textContent('#cutinfo'));
+  await live.keyboard.press('r');
+  ok('R puts him back together', await live.evaluate(() => !lab.enemies[0].main));
 }
