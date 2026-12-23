@@ -7,7 +7,8 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - **Quality**: automatic, or Low / Medium / High in the bottom bar (`?q=low`). Resolution also adapts while playing (`src/quality.ts`)
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`
 - **Tune the skill** in `src/game/impale.ts`: timing, hit-stop, reach, damage. The page reloads on save.
-- `npm run check`: behaviour and frame-rate checks (dev server must be running)
+- `npm run check`: slicer, behaviour and frame-rate checks (dev server must be running)
+- `npm run check:slice`: only the slicer (`src/gore/slice.ts`); needs no dev server or graphics card. Add `-- --shots` for a picture of the named cuts in `.shots/slice.png`
 - `node tools/shots.mjs '[{"out":"name","view":"close","t":[0,0.13,0.6]}]'`: frame sheets in `.shots/`
 - `node tools/pack-assets.mjs`: repacks the animation clips from `assets-src/`
 - `node tools/gif.mjs close 1`: records the skill as a GIF in `media/` (view, speed)

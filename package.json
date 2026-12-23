@@ -8,7 +8,8 @@
     "play": "node tools/play.mjs",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "check": "node tools/check.mjs",
+    "check": "node tools/check-slice.mjs && node tools/check.mjs",
+    "check:slice": "node tools/check-slice.mjs",
     "characters": "node tools/build-characters.mjs",
     "textures": "node tools/build-textures.mjs"
   },

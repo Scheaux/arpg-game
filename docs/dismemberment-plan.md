@@ -1,6 +1,6 @@
 # Dismemberment plan
 
-Status: planned, nothing built yet.
+Status: step 1 (the slicer) is built and checked. It is not connected to the game yet. Next: step 2, the wound.
 
 **Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
 
@@ -21,8 +21,8 @@ Status: planned, nothing built yet.
 
 Measured on `public/assets/thrall.glb` (29,555 triangles, 24,666 vertices, 65 bones):
 
-- **Cuts close cleanly.** The skin outline had no gaps at the neck, waist, chest, upper arm or forearm. Splitting head to toe left 4 loose ends in the skin, so small gaps must be bridged.
-- **There is no body under the trousers.** Skin stops at the belt (1.00 m). Below that the trousers are the body, and their outline is closed at thigh and shin, so that is what gets filled.
+- **Cuts close cleanly.** The skin outline had no gaps at the neck, waist, chest, upper arm or forearm. Splitting head to toe left 4 loose ends in the skin, so small gaps must be bridged. *Built differently:* the open rims are stitched once while loading, see step 1.
+- **There is no body under the trousers.** Skin stops at the belt (1.00 m). Below that the trousers are the body, and their outline is closed at thigh and shin, so that is what gets filled. The trousers end at the boots (0.41 m), so from there down the boots are the body.
 - **Clothing is made of separate shells:** 12 pieces of outfit, 19 of iron, 3 of wrap. Each must be told which half it belongs to.
 - **Speed:** a simplified cut took about 1.2 ms, and 15 ms the first time. That test left out filling the wound, uploading the result and physics.
 - **Frame rate to protect** (castle level): 86 fps on the RX 6800M at high quality, about 75 fps on the built-in chip at low.
@@ -66,6 +66,15 @@ Each step ends with something to look at and new checks in `npm run check`.
 ### 1. The slicer
 Build `slice.ts` and run it on the thrall in several poses.
 **Done when** 500 random cuts give no invalid numbers, no open wounds in the skin or trousers, weights that total 1, and the same result twice. The two halves' surface area, without the wounds, matches the original within 0.1%.
+
+**Built.** `npm run check:slice` runs the 500 cuts in ten poses, plus named cuts, cuts limited by reach, and repeat cuts. All pass, with area and volume unchanged. What turned out differently:
+
+- **The body is closed once, while loading.** Hidden triangles join skin to trousers, trousers to boots and boots to feet, which makes one closed solid. Every plane then gives closed outlines, so nothing has to be bridged, nudged or retried.
+- **Outlines that cross themselves are split at the crossing.** A bent thrall passes through itself at the armpits and groin, so this is common.
+- **New vertices are solved, not only blended.** With four bones per vertex, blending alone put some up to 3.4 cm off the cut at the groin. The rest position is now adjusted so they sit exactly on it.
+- **Belt, collar and shackles are cut and filled in their own material.** Rivets and chain links go to one side whole.
+- **Speed is still open.** On a slow cloud machine a cut takes about 10-15 ms, and up to 90 ms the first time; only posing the body takes 1-1.6 ms there. Measure on the laptop against the 4 ms budget before step 3.
+- The glb stores its attributes interleaved. Read them with `getComponent`, not from `.array`.
 
 ### 2. The wound
 Build `flesh.ts`, and check cuts at the neck, chest, waist, arm and thigh up close.
@@ -114,7 +123,7 @@ Over the limit, the oldest piece off screen goes first.
 | Risk | What we do about it |
 |---|---|
 | Stutter on the first cut | Run one hidden cut and prepare the flesh material while loading |
-| The outline crosses itself or stays open, so the wound fills badly | Bridge small gaps. If that fails, nudge the plane 2 mm and retry, then fall back to a simple fan |
+| The outline crosses itself or stays open, so the wound fills badly | Solved in step 1: the body is closed while loading, and crossings are split |
 | Clothing goes with the wrong half | Assign by bones, then distance. Check visually in Cut mode |
 | Physics breaks timeline replay | Rebuild the physics world on every reset, step it inside `World.step`, and add bodies in a fixed order |
 | Too slow on the built-in chip | Limits above. If a cut still takes too long, move the slicer to a background worker and show the result a frame or two later |
