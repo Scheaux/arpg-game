@@ -274,7 +274,7 @@ export class Knives implements Slot {
     const k: Knife = { is: 'air', p, d, roll: 0, far: 0, age: 0, v: new Vector3(), tail: 0, life: 0, bone: 0, at: new Matrix4(), gone: 0 };
     if (this.list.length >= MOST) this.list.shift();
     this.list.push(k);
-    w.onEvent('throw');
+    w.onEvent('throw', p, 1);
     // Her hand may already be behind him, or in a wall
     const from = h.pos.clone().setY(p.y),
       way = p.clone().sub(from),
@@ -336,7 +336,7 @@ export class Knives implements Slot {
     w.shake += K.shake;
     w.bleed(skin, d.clone().negate().setY(0.2), 8, 1.9);
     if (w.gore) w.parts?.bleed?.spray(skin, d, 2, 0.22);
-    w.onEvent('knife');
+    w.onEvent('knife', skin, 1);
   }
   private stick(w: World, k: Knife, at: Vector3, d: Vector3) {
     k.is = 'stone';
@@ -344,7 +344,7 @@ export class Knives implements Slot {
     k.d.copy(d);
     k.p.copy(at).addScaledVector(d, -0.84 * TIP);
     w.sparks(at.clone().addScaledVector(d, -0.03), 7);
-    w.onEvent('clink');
+    w.onEvent('clink', at, 1);
   }
   private move(w: World, k: Knife, dt: number) {
     k.age += dt;

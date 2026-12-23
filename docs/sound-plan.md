@@ -1,6 +1,6 @@
 # Sound plan
 
-Status: nothing is built yet. The game is silent today.
+Status: steps 1 and 2 are built. Fights can be heard; her skills, steps, voices and the place are still silent. **The owner has not listened yet:** do that at `/sounds.html` before going on, because the later steps build on these.
 
 Written like [game-plan.md](game-plan.md): each step can be done from this file by an agent that starts from a fresh clone, one step per session. Read "Working without a graphics card" and "Rules" there first. They hold here too.
 
@@ -10,8 +10,8 @@ Written like [game-plan.md](game-plan.md): each step can be done from this file 
 
 | | Step | Needs | Can run beside | Status |
 |---|---|---|---|---|
-| 1 | [Foundation](#step-1-foundation) | nothing | nothing: do it alone | ready |
-| 2 | [Blades and hits](#step-2-blades-and-hits) | 1 | 3, 4 | ready |
+| 1 | [Foundation](#step-1-foundation) | nothing | nothing: do it alone | built |
+| 2 | [Blades and hits](#step-2-blades-and-hits) | 1 | 3, 4 | built |
 | 3 | [Bodies: feet, voices, falls](#step-3-bodies-feet-voices-falls) | 1 | 2, 4 | ready |
 | 4 | [The place](#step-4-the-place) | 1 | 2, 3 | ready |
 | 5 | [Her skills](#step-5-her-skills) | 2 | 3, 4 | ready |
@@ -52,12 +52,11 @@ Defaults, all easy to change. Change them here before step 1 starts.
 
 | For | Entry (`opengameart.org/content/...`) | What is in it |
 |---|---|---|
-| Blade through the air | `swishes-sound-pack` | 13, .07 to .2 s: the two quick blows, knives |
-| | `20-sword-sound-effects-attacks-and-clashes` | 10 swings, .5 to 1.4 s, loudest after 25 to 860 ms: the leaping blow |
+| Blade through the air | none | made in code by `tools/build-sounds.mjs`: `swishes-sound-pack` is a hum, `20-sword-sound-effects-attacks-and-clashes` scrapes like metal |
 | | `50-rpg-sound-effects` (Kenney) | 2 knife slices, 3 knives drawn, 1 chop |
 | Hits, flesh, bone | `impact` | 2 on meat, 1 each on metal, stone, wood, all .5 s |
 | | `squish-sounds-effects` | 5 short wet ones |
-| | `2-wooden-squish-splatter-sequences`, `ripping-into-meat` | 8, 7 and 29 s in one piece: cut single cracks and tears out of them |
+| | `2-wooden-squish-splatter-sequences` | 8 and 7 s in one piece: single cracks are cut out of them. (`ripping-into-meat` hisses: not used) |
 | Thrall voices | `zombies-sound-pack` | 24, .3 to 1.6 s: enough for groan, rasp, grunt and death |
 | | `80-cc0-creature-sfx` | 5 grunts, 5 hurt, 7 monster, 1 breath |
 | Her voice | `female-rpg-voice-starter-pack` | 3 voices with 3 attacks and 3 hurt each. Leave out the spoken spell names |
@@ -77,7 +76,7 @@ Defaults, all easy to change. Change them here before step 1 starts.
 
 `tools/build-sounds.mjs` (step 1) does for sound what `build-environment.mjs` does for stone:
 
-- Reads a list of source, file, licence and page address. It downloads into `assets-src/sounds/` once, checks the checksum, and commits only the few originals that are used. Anything whose licence is not CC0 stops it.
+- Reads a list of source, file, licence and page address. Originals are in `assets-src/sounds/`, only those that are used. Anything whose licence is not CC0 stops it.
 - With `ffmpeg`: cuts silence from the start so that the sound begins within 5 ms, mono for everything that has a place, 48 kHz, evens out loudness within a group, fades the end. Most of these files are as loud as they can be, and turning stereo into mono with `-ac 1` pushed them up to 3 dB over the limit: turn them down first.
 - Writes `public/assets/sound/*.ogg` (Opus, 64 kbit/s, 96 for the surroundings) and `assets-src/sounds/SOURCES.md` with where each one is from.
 - Every sound that is heard often has 4 to 6 versions. The same one is never played twice in a row.
@@ -120,7 +119,7 @@ World ── event(name, where, how hard) ──> list of this frame ──> Sou
 1. `onEvent(name, at?, power?)`. Give both at every place that fires one. `record()` and existing checks keep working unchanged.
 2. `Sound.ts` with everything under "How it works", and `sounds.ts` with a first entry.
 3. `tools/build-sounds.mjs` with the first files.
-4. Volume slider and M in the bottom bar. M must not do anything while a slider has the focus. The hint line and README.
+4. Volume slider and M in the bottom bar. The hint line and README.
 5. **`sounds.html`**: every sound in the table with a button for each version, its volume and a graph, a button that plays it ten times the way the game would, and a "not this one" tick. The ticks can be copied as text, for the owner to paste into a session.
 6. `lab.sound.log`: what was played, when, where, how loud. The checks read it.
 
@@ -133,6 +132,15 @@ World ── event(name, where, how hard) ──> list of this frame ──> Sou
 - the same version is never played twice in a row
 - a file that does not exist gives one warning and the game goes on
 - `seek(3)` gives the same with sound on and off
+
+**Built.** `tools/checks/sound.mjs`, on the real page with real clicks and keys. One event takes about .03 ms. What turned out differently:
+
+- **The originals that are used are in the repository** (1.6 MB in `assets-src/sounds/`), so the script downloads nothing. It only cuts, levels and packs, and gives the same files every time. New originals are added by hand: put them into the folder of their author, and list the author in `SOURCES`.
+- `src/sound/files.json` is written by the script. It says when each file is loudest, so that a sound can be started early enough to be loudest on time.
+- Files are unpacked before the first click, by an `OfflineAudioContext`. An ordinary one may not exist before that without a warning.
+- M also works while the volume slider was used last: the slider gives the focus back.
+- The class is called `Mixer`, because `Sound` is an entry in the table.
+- The script must not empty its folder first. A running dev server then stops serving the files until it is restarted.
 
 ## Step 2: blades and hits
 
@@ -149,6 +157,16 @@ The most important step. A blow is **three layers**: the blade through the air, 
 | `hurt` | A thud on leather, and her breath |
 
 **Done when** each of them plays exactly once per event, the loudest moment of each swing is within 10 ms of its hit, `sever` measures louder than `slash` and `slash` louder than `swing`, and gore on Off plays neither wet sounds nor bones.
+
+**Built.** `tools/checks/blades.mjs` writes the mix to memory and measures it. 192 kB for 59 files. What turned out differently:
+
+- **The blade through the air is made in code.** One of the two packs was a hum at 250 Hz, the other scraping metal. Noise through a moving filter can also be loudest exactly on the hit. Each blow is deeper than the last: 2.4, 1.7 and 1.1 kHz.
+- `ripping-into-meat` hisses all the way through and is not used.
+- Long recordings cut short were blocks of noise. They now die away within a tenth of a second (`DIES` in the script), which is what makes them a hit.
+- `claw` comes when he begins, long before his arm moves. The sound has an event of its own, `swipe`, .16 s before his hand arrives. A blow that stops him also stops the sound.
+- A roll or a fall silences a blow that has not been struck yet.
+- `sever` only exists with gore on Full, because otherwise nothing is cut. With less, a killing blow sounds like a very hard hit.
+- Impale's cut and the cuts of Thousand Cuts can be heard already, since they send the same events. The rest of the skills is step 5.
 
 **Listen for:** does the third blow feel heavier than the first? Is a miss clearly different from a hit with closed eyes? Is it still pleasant after a minute of holding the button?
 

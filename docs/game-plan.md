@@ -66,6 +66,7 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `src/anim/pose.ts`, `Rig.ts` | Sampling and blending clips, smoothing changes (`Inertializer`), inverse kinematics |
 | `src/gore/` | Slicing, wounds, loose pieces, physics, blood |
 | `src/fx/` | Particles, weapon trails, cloak, outline, materials |
+| `src/sound/` | What can be heard: `sounds.ts` is the table to tune, `Sound.ts` plays it |
 | `src/quality.ts` | What each quality level may cost |
 | `tools/checks/` | One file per subject. Add your own file; the format is at the top of `tools/check.mjs` |
 
@@ -445,7 +446,7 @@ Hits add up per limb: he loses an arm and strikes with the other, loses a leg an
 
 These need decisions from the owner first.
 
-- **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). All but its last step can start.
+- **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first two steps are built, all but the last can start.
 
 ## For the owner: how to hand this out
 

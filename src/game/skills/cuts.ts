@@ -177,7 +177,7 @@ class Flurry implements Act {
         w.flash.position.copy(p.at);
         w.flash.color.set(0xbfd4ff);
         w.flash.intensity = 5;
-        w.onEvent('flash');
+        w.onEvent('flash', p.at, 1);
       } else if (!seen && h.u.dissolve.value < 0.5) this.fx.leave();
       h.u.dissolve.value = seen ? 0 : 1.05;
       return true;
@@ -187,7 +187,7 @@ class Flurry implements Act {
       this.i = this.way.length;
       h.jump(this.land, this.yaw);
       this.plan();
-      w.onEvent('land');
+      w.onEvent('land', h.pos, 1);
     }
     h.enter('land', 0.05);
     h.vel.set(0, 0, 0);
@@ -220,7 +220,7 @@ class Flurry implements Act {
             const cut = within(plane(p.at, p.n), p.at, p.along, 1.6, 1.6),
               push = p.d.clone().multiplyScalar(C.push),
               top = e.loose.length ? e.loose.reduce((a, b) => (b.body.mat.length > a.body.mat.length ? b : a)) : undefined;
-            if ((top && P.cutLoose(top, cut, push)) || P.cut(e, cut, push)) w.onEvent('sever');
+            if ((top && P.cutLoose(top, cut, push)) || P.cut(e, cut, push)) w.onEvent('sever', p.at, 1);
           });
         }
   }
@@ -250,7 +250,7 @@ class Flurry implements Act {
     }
     this.fx.burn();
     w.shake += C.shake;
-    w.onEvent('apart');
+    w.onEvent('apart', w.hero.pos, 1);
   }
   end(h: Assassin) {
     h.u.dissolve.value = 0;
@@ -333,7 +333,7 @@ export class Cuts implements Slot {
     if (!this.can(w)) return false;
     w.hero.lay();
     this.flurry.start(w.hero, this.prey(w));
-    w.onEvent('cuts');
+    w.onEvent('cuts', w.hero.pos, 1);
     return true;
   }
   /** An echo of her stays where she is. */

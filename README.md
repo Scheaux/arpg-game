@@ -12,6 +12,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - **Falling bodies**: segments, joints and how far they bend in `src/gore/joints.ts`, how they go limp in `src/gore/Pieces.ts`. How many at once is `bodies` in `src/quality.ts`
 - **Thralls fight back** in Free play: they notice her, walk up and strike. The red globe is her health; it refills after 4 seconds without a scratch, and at zero she falls and gets up again. Step aside, roll, or stop a strike with a blow. "Stand still" in the bottom bar turns it off. Numbers in `src/game/fight.ts` and `src/game/fall.ts`
 - **Limbs**: with gore on Full, a thrall that is hit often enough in one place loses that arm and strikes with the other, or loses a leg and crawls. How much each holds is in `src/game/limbs.ts`
+- **Sound** begins with the first click. Volume in the bottom bar, M turns it off. Listen to every single sound at http://localhost:5173/sounds.html and tick what you do not like. How loud and how deep each one is: `src/sound/sounds.ts`. `node tools/build-sounds.mjs` (needs ffmpeg) cuts and packs them from `assets-src/sounds/`
 - **Skills** are one file each in `src/game/skills/`, listed in its `index.ts`. Pick the one the Timeline shows with its buttons or `?skill=impale`
 - **Gore**: Full, Blood only or Off in the bottom bar. Blood on the floor is in `src/gore/Stains.ts`, everything that bleeds in `src/gore/Bleed.ts`
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`
@@ -33,4 +34,4 @@ Plans: [what comes next](docs/game-plan.md), written so that cloud agents can bu
 
 The checks and capture tools (`tools/browser.mjs`) start the dev server themselves if none is running and expose only the discrete GPU (`GPU=1002:73df!`); change `GPU` on another machine, or set `SOFT=1` to draw with the processor.
 
-Ground, stone and scanned props: CC0 by Poly Haven (polyhaven.com). Characters and animation, all CC0 by Quaternius (licences in `assets-src/quaternius/`): Universal Animation Library 1 and 2, Modular Character Outfits - Fantasy, Universal Base Characters.
+Ground, stone and scanned props: CC0 by Poly Haven (polyhaven.com). Sounds: CC0 from OpenGameArt, listed in `assets-src/sounds/SOURCES.md`. Characters and animation, all CC0 by Quaternius (licences in `assets-src/quaternius/`): Universal Animation Library 1 and 2, Modular Character Outfits - Fantasy, Universal Base Characters.

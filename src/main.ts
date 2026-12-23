@@ -66,6 +66,8 @@ import { IMPALE } from './game/impale';
 import { CutMode } from './CutMode';
 import { Lab } from './Lab';
 import { SkillBar } from './SkillBar';
+import { Mixer } from './sound/Sound';
+import { heard } from './sound/sounds';
 import { Impale } from './game/skills/impale';
 import type { Aim, Slot } from './game/skills/slot';
 import { Pieces, plane, within } from './gore/Pieces';
@@ -321,6 +323,7 @@ const lab = new Lab({
     },
     reset: resetAll,
     mode: m => {
+      sound.hush();
       const on = m === 'cut';
       world.fight.on = m === 'play' && fights;
       hero.group.visible = !on;
@@ -411,6 +414,15 @@ function advance() {
   world.step();
   aimCamera(DT);
 }
+// What can be heard. The game only says what happens; nothing of this reaches back into it
+const sound = new Mixer(),
+  news: { name: string; until: number; at: Vector3; power: number }[] = [];
+let live = false; // the game is played, and not wound to some moment
+world.onEvent = (n, at, power) => {
+  if (!live || !sound.running) return;
+  const [name, until] = heard(n, world);
+  news.push({ name, until, at: at.clone(), power });
+};
 /** Plays the timeline once, unseen, to find out when things happen. */
 function record() {
   const marks: [string, number][] = [],
@@ -575,6 +587,43 @@ for (const [id, name] of [
   box.append(b);
   if ((localStorage.getItem('thralls') ?? (params.has('test') ? 'still' : 'fight')) === id) set();
 }
+{
+  // Volume, remembered. M turns it off and on
+  const slider = document.getElementById('loud') as HTMLInputElement,
+    button = document.getElementById('mute')!;
+  let mute = localStorage.getItem('mute') === '1';
+  slider.value = localStorage.getItem('volume') ?? '0.7';
+  const set = () => {
+    sound.volume = mute ? 0 : +slider.value;
+    button.setAttribute('aria-pressed', String(!mute && +slider.value > 0));
+  };
+  slider.oninput = () => {
+    mute = false;
+    localStorage.setItem('volume', slider.value);
+    localStorage.setItem('mute', '0');
+    set();
+  };
+  slider.onchange = () => slider.blur();
+  button.onclick = () => {
+    mute = !mute;
+    localStorage.setItem('mute', mute ? '1' : '0');
+    set();
+    button.blur();
+  };
+  addEventListener('keydown', e => {
+    if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) button.click();
+  });
+  set();
+  // Browsers allow sound only from a click or a key on
+  const wake = () => {
+    sound.start();
+    if (sound.running) for (const k of ['pointerdown', 'pointerup', 'keydown']) removeEventListener(k, wake, true);
+  };
+  for (const k of ['pointerdown', 'pointerup', 'keydown']) addEventListener(k, wake, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) sound.hush();
+  });
+}
 if (mood) mood.panel(document.getElementById('mood')!);
 if (weak) {
   const n = document.getElementById('slow')!;
@@ -602,11 +651,13 @@ function frame(now: number) {
   world.vfx = lab.vfx;
   if (lab.playing) {
     acc += dt * lab.speed;
+    live = true;
     while (acc >= DT) {
       if (lab.mode === 'play') input();
       advance();
       acc -= DT;
     }
+    live = false;
     if (lab.mode === 'lab' && world.time > lab.length) {
       if (lab.loop) seek(0);
       else lab.pause();
@@ -617,12 +668,26 @@ function frame(now: number) {
     target.look(over ? ray.ray : null, enemies);
   } else target.clear();
   marking = dt;
+  listen();
   draw();
   if (!params.has('test')) scaler.frame(dtReal);
   if (lab.mode === 'play') bar.update();
   lab.update(fps, target.now ?? hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
 }
 let marking = 0;
+/** Hands what happened in this frame to the sound. Left and right are where it is on the screen, loudness is how far it is from her. */
+function listen() {
+  if (!lab.playing || cutter.active) sound.hush();
+  sound.speed = lab.speed;
+  sound.gore = world.gore;
+  for (const { name, until, at, power } of news) {
+    const far = at.distanceTo(hero.pos),
+      wall = far > 3 && !!look?.level && !look.level.clear(hero.pos, at.clone().lerp(hero.pos, 0.6 / far)), // not the wall he stands against
+      near = Math.max(0, 1 - Math.max(0, far - 3) / 15) ** 2;
+    sound.play(name, { side: Math.max(-0.7, Math.min(0.7, at.project(camera).x * 0.7)), near, dull: wall, power, until });
+  }
+  news.length = 0;
+}
 function draw() {
   aimCamera(0);
   pulse.value = world.shake + world.pain * 0.5 + 0.22 * Math.max(0, 1 - hero.hp / HURT.health / 0.35);
@@ -704,7 +769,10 @@ await (renderer.backend as any).device?.queue.onSubmittedWorkDone();
 await nextFrame();
 outline.clear();
 seek(0);
-if (!params.has('test')) renderer.setAnimationLoop(frame);
+if (!params.has('test')) {
+  renderer.setAnimationLoop(frame);
+  void sound.load();
+}
 Object.assign(window, {
   lab: {
     cutter,
@@ -723,6 +791,7 @@ Object.assign(window, {
     hero,
     enemies,
     ui: lab,
+    sound,
     mood,
     level: look?.level,
     camera,

@@ -30,7 +30,7 @@ export class Fall implements Act {
     this.free = this.up = false;
     h.lay();
     h.perform(this);
-    this.world.onEvent('fall');
+    this.world.onEvent('fall', h.pos, 1);
   }
   step(h: Assassin, dt: number) {
     const t = (this.t += dt),

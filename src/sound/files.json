@@ -1,0 +1,87 @@
+{
+  "slice": [
+    { "file": "slice1.ogg", "long": 0.193, "peak": 0.025 },
+    { "file": "slice2.ogg", "long": 0.22, "peak": 0.035 },
+    { "file": "slice3.ogg", "long": 0.22, "peak": 0.029 },
+    { "file": "slice4.ogg", "long": 0.21, "peak": 0.037 },
+    { "file": "slice5.ogg", "long": 0.19, "peak": 0.069 }
+  ],
+  "meat": [
+    { "file": "meat1.ogg", "long": 0.25, "peak": 0.035 },
+    { "file": "meat2.ogg", "long": 0.235, "peak": 0.025 },
+    { "file": "meat3.ogg", "long": 0.259, "peak": 0.025 },
+    { "file": "meat4.ogg", "long": 0.245, "peak": 0.025 },
+    { "file": "meat5.ogg", "long": 0.263, "peak": 0.025 },
+    { "file": "meat6.ogg", "long": 0.19, "peak": 0.033 }
+  ],
+  "wet": [
+    { "file": "wet1.ogg", "long": 0.393, "peak": 0.027 },
+    { "file": "wet2.ogg", "long": 0.39, "peak": 0.029 },
+    { "file": "wet3.ogg", "long": 0.399, "peak": 0.027 },
+    { "file": "wet4.ogg", "long": 0.394, "peak": 0.033 },
+    { "file": "wet5.ogg", "long": 0.327, "peak": 0.035 }
+  ],
+  "crack": [
+    { "file": "crack1.ogg", "long": 0.442, "peak": 0.041 },
+    { "file": "crack2.ogg", "long": 0.311, "peak": 0.045 },
+    { "file": "crack3.ogg", "long": 0.51, "peak": 0.045 },
+    { "file": "crack4.ogg", "long": 0.48, "peak": 0.045 },
+    { "file": "crack5.ogg", "long": 0.345, "peak": 0.037 },
+    { "file": "crack6.ogg", "long": 0.44, "peak": 0.041 },
+    { "file": "crack7.ogg", "long": 0.47, "peak": 0.037 }
+  ],
+  "clink": [
+    { "file": "clink1.ogg", "long": 0.349, "peak": 0.027 },
+    { "file": "clink2.ogg", "long": 0.268, "peak": 0.025 },
+    { "file": "clink3.ogg", "long": 0.337, "peak": 0.031 },
+    { "file": "clink4.ogg", "long": 0.4, "peak": 0.025 },
+    { "file": "clink5.ogg", "long": 0.261, "peak": 0.031 }
+  ],
+  "thud": [
+    { "file": "thud1.ogg", "long": 0.273, "peak": 0.025 },
+    { "file": "thud2.ogg", "long": 0.324, "peak": 0.027 },
+    { "file": "thud3.ogg", "long": 0.334, "peak": 0.029 },
+    { "file": "thud4.ogg", "long": 0.268, "peak": 0.045 },
+    { "file": "thud5.ogg", "long": 0.28, "peak": 0.087 }
+  ],
+  "breath": [
+    { "file": "breath1.ogg", "long": 0.45, "peak": 0.043 },
+    { "file": "breath2.ogg", "long": 0.356, "peak": 0.051 },
+    { "file": "breath3.ogg", "long": 0.37, "peak": 0.077 },
+    { "file": "breath4.ogg", "long": 0.271, "peak": 0.073 }
+  ],
+  "quick": [
+    { "file": "quick1.ogg", "long": 0.228, "peak": 0.089 },
+    { "file": "quick2.ogg", "long": 0.229, "peak": 0.085 },
+    { "file": "quick3.ogg", "long": 0.229, "peak": 0.089 },
+    { "file": "quick4.ogg", "long": 0.229, "peak": 0.087 }
+  ],
+  "flat": [
+    { "file": "flat1.ogg", "long": 0.291, "peak": 0.103 },
+    { "file": "flat2.ogg", "long": 0.292, "peak": 0.103 },
+    { "file": "flat3.ogg", "long": 0.292, "peak": 0.107 },
+    { "file": "flat4.ogg", "long": 0.292, "peak": 0.107 }
+  ],
+  "heavy": [
+    { "file": "heavy1.ogg", "long": 0.439, "peak": 0.167 },
+    { "file": "heavy2.ogg", "long": 0.441, "peak": 0.175 },
+    { "file": "heavy3.ogg", "long": 0.442, "peak": 0.179 },
+    { "file": "heavy4.ogg", "long": 0.44, "peak": 0.165 }
+  ],
+  "arm": [
+    { "file": "arm1.ogg", "long": 0.416, "peak": 0.133 },
+    { "file": "arm2.ogg", "long": 0.417, "peak": 0.135 },
+    { "file": "arm3.ogg", "long": 0.414, "peak": 0.141 },
+    { "file": "arm4.ogg", "long": 0.415, "peak": 0.135 }
+  ],
+  "thump": [
+    { "file": "thump1.ogg", "long": 0.275, "peak": 0.025 },
+    { "file": "thump2.ogg", "long": 0.275, "peak": 0.025 },
+    { "file": "thump3.ogg", "long": 0.275, "peak": 0.025 }
+  ],
+  "boom": [
+    { "file": "boom1.ogg", "long": 0.65, "peak": 0.035 },
+    { "file": "boom2.ogg", "long": 0.65, "peak": 0.027 },
+    { "file": "boom3.ogg", "long": 0.65, "peak": 0.025 }
+  ]
+}

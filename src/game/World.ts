@@ -6,7 +6,7 @@ import { BodyU, ghostMaterial } from '../fx/materials';
 import { Assassin, RUN } from './Assassin';
 import { Enemy } from './Enemy';
 import { Fall, HURT } from './fall';
-import { Fight } from './fight';
+import { FIGHT, Fight } from './fight';
 import type { Level } from './Level';
 import { holds, met, sever } from './limbs';
 import { Skill } from './skill';
@@ -57,7 +57,8 @@ export class World {
   private seed = 1;
   private drip = 0;
   vfx = true;
-  onEvent = (_: string) => {};
+  /** Something happened: what, where, and how hard from 0 to 1. For the marks on the Timeline, the sound and the checks. The place is only good until the call returns */
+  onEvent = (_name: string, _at: Vector3, _power: number) => {};
   /** A skill has made somebody her target */ onTake = (_: Enemy) => {};
   readonly skills: Slot[] = makeSkills();
   /** The key press that is still waiting */ private want?: { slot: Slot; aim: Aim; left: number };
@@ -241,10 +242,10 @@ export class World {
     }
     return { e, yaw };
   }
-  private once(n: string, at: number | undefined, t: number) {
+  private once(n: string, at: number | undefined, t: number, where = this.hero.pos) {
     if (at !== undefined && t >= at && !this.fired.has(n)) {
       this.fired.add(n);
-      this.onEvent(n);
+      this.onEvent(n, where, 1);
       return true;
     }
     return false;
@@ -266,7 +267,7 @@ export class World {
       this.puff(h.pos, 12);
       h.teleport(p => this.level?.solve(p));
       this.fired.add('teleport');
-      this.onEvent('teleport');
+      this.onEvent('teleport', h.pos, 1);
       this.puff(h.pos, 26);
       this.slash.clear();
       h.hasRight = true;
@@ -325,7 +326,7 @@ export class World {
     this.pain = Math.min(1, this.pain + 0.55);
     this.kick.addScaledVector(dir, HURT.shake * 0.8);
     this.bleed(at, dir, 14, 2.2);
-    this.onEvent('hurt');
+    this.onEvent('hurt', at, Math.min(1, damage / FIGHT.damage));
     if (h.hurt(dir, damage, by.crawls ? 'Hit_Chest' : 'Hit_Head')) {
       this.chase = this.want = undefined;
       this.fall.start(h);
@@ -349,7 +350,7 @@ export class World {
           flash: 0.3,
         });
     }
-    this.onEvent('rise');
+    this.onEvent('rise', h.pos, 1);
   }
   /** Damage to one of his limbs, which comes off once it has had enough. at and n: where the blade goes through him. */
   maim(e: Enemy, i: number, damage: number, at: Vector3, n: Vector3, push: Vector3) {
@@ -359,7 +360,7 @@ export class World {
     this.stop = Math.max(this.stop, 0.05);
     this.cuts.push(() => {
       if (!e.alive || e.lost[i] || !sever(this.parts!, e, i, at, n, push)) return;
-      this.onEvent('limb');
+      this.onEvent('limb', at, 1);
       if (e.helpless) e.hit({ dir: push.clone().setY(0).normalize(), damage: e.maxHp, knock: 0.3, bend: 0.5, clip: 'Hit_Chest' });
     });
   }
@@ -375,7 +376,7 @@ export class World {
     if (this.blowAt < 0 || t < this.blowAt) {
       this.landed = false;
       this.slash.clear();
-      this.onEvent('swing');
+      this.onEvent('swing', h.pos, 1);
     }
     this.blowAt = t;
     if (t >= s.trail[0] && t <= s.trail[1]) this.slash.push(h.tip(v, 0.1), h.tip(w, 0.345));
@@ -384,7 +385,8 @@ export class World {
     const f = h.forward(new Vector3()),
       way = fast.clone().normalize(),
       n = new Vector3().crossVectors(tip.clone().sub(hand), way).normalize();
-    let hits = 0;
+    let hits = 0,
+      worst = 0;
     for (const e of this.enemies) {
       const d = e.pos.clone().sub(h.pos).setY(0),
         l = d.length();
@@ -404,6 +406,7 @@ export class World {
       this.bleed(at.clone().addScaledVector(d, -0.12), way.clone().addScaledVector(d, 0.35), dead ? 80 : 26, dead ? 4.4 : 3.2);
       this.sparks(at.clone().addScaledVector(d, -0.15), 5);
       if (this.gore) this.parts?.bleed?.spray(at, way.clone().addScaledVector(d, 0.8), dead ? 12 : 3, dead ? 0.55 : 0.3);
+      worst = Math.max(worst, dead ? 1 : Math.min(1, s.damage / 100));
       if (dead) {
         const push = way.clone().multiplyScalar(s.drag).addScaledVector(d, 0.9);
         push.y = Math.max(push.y, -0.4);
@@ -411,7 +414,7 @@ export class World {
         if (this.gore > 1)
           this.cuts.push(() => {
             this.parts?.cut(e, cut, push);
-            this.onEvent('sever');
+            this.onEvent('sever', at, 1);
           });
         this.stop = s.stop + SEVER;
       } else this.maim(e, met(e, way), s.damage, at, n, way.clone().multiplyScalar(s.drag).addScaledVector(d, 0.9));
@@ -423,7 +426,7 @@ export class World {
         .copy(way)
         .setY(0)
         .multiplyScalar(s.shake * 0.9);
-      this.onEvent('slash');
+      this.onEvent('slash', tip, worst);
       this.flash.position.copy(tip).addScaledVector(f, -0.2);
       this.flash.color.set(0xffb38a);
       this.flash.intensity = s.shake * 11;
@@ -440,7 +443,7 @@ export class World {
       this.knife.visible = true;
       this.throwTrail.clear();
     }
-    if (this.once('dagger', S.events.release + S.flight, t)) {
+    if (this.once('dagger', S.events.release + S.flight, t, e.pos)) {
       this.stuck = true;
       e.hit({ dir, damage: S.damage, knock: 1.1, bend: S.flinch, clip: 'Hit_Chest', flash: 0.8, open: [S.debuff, S.exposed] });
       this.stop = S.hitstop;

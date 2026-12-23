@@ -19,6 +19,7 @@ export const FIGHT = {
   damage: 14,
   weak: 8, // without arms he only has his head, and on the ground only one hand
   pause: [0.7, 1.5], // between two strikes of the same one
+  swipe: 0.16, // s before his hand gets there it can be heard. By then a blow has stopped him if it is going to
   apart: 0.4, // between two of any of them, so that she can tell them apart
   long: 0.35, // all of this is so much more for one on the ground: he reaches out in front of his hips
   room: 0.8, // between two of them
@@ -83,7 +84,7 @@ export class Fight {
       else if (m.wake >= 0 && (m.wake -= dt) < 0) {
         m.after = true;
         m.wait = 0.2;
-        w.onEvent('notice');
+        w.onEvent('notice', e.pos, 1);
       }
     } else if (d > F.lose) m.after = false;
     e.hurt = false;
@@ -104,7 +105,7 @@ export class Fight {
     if (m.after && d < F.strike + long && Math.abs(off) < 0.45 && m.wait <= 0 && this.gap <= 0 && !e.reels) {
       e.begin(d - F.close - long);
       this.gap = F.apart;
-      w.onEvent('claw');
+      w.onEvent('claw', e.pos, 1);
     }
   }
   private strike(w: World, e: Enemy, d: number, off: number, dt: number) {
@@ -112,6 +113,7 @@ export class Fight {
       h = w.hero,
       was = e.strike - dt;
     e.go.set(0, 0, 0);
+    if (was < S.hit - F.swipe && e.strike >= S.hit - F.swipe) w.onEvent('swipe', e.pos, e.crawls || !e.arm ? 0.6 : 1);
     if (e.strike < S.aim) e.yaw += off * (1 - Math.exp(-6 * dt)); // from then on she can step aside
     if (e.strike >= S.end) {
       e.strike = -1;

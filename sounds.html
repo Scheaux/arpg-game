@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sounds</title><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--ink:#d8d2c4;--dim:#948d80;--line:#3a352d;--gold:#c9a567;--red:#b3402f}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1080px;padding:28px 20px 200px;background:#0c0b0a;color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+h1{font:500 24px Georgia,serif;margin:0 0 6px}p{color:var(--dim);margin:0 0 14px;max-width:70ch}
+button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:3px;padding:5px 11px;cursor:pointer}button:hover{border-color:var(--gold)}:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+section{border-top:1px solid var(--line);padding:16px 0}section>header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}h2{font:500 17px Georgia,serif;margin:0;min-width:84px}header span{color:var(--dim);flex:1 1 260px}
+.layer{display:grid;grid-template-columns:130px 1fr;gap:4px 14px;margin-top:10px}.layer>div:first-child{color:var(--dim);font-variant-numeric:tabular-nums}.takes{display:flex;flex-wrap:wrap;gap:8px}
+.take{display:flex;flex-direction:column;gap:3px}.take button{padding:3px;line-height:0}.take canvas{width:104px;height:30px;display:block}.take label{display:flex;gap:5px;align-items:center;font-size:12px;color:var(--dim);cursor:pointer}.take input{accent-color:var(--red)}.take:has(input:checked) canvas{opacity:.25}
+footer{position:fixed;left:0;right:0;bottom:0;background:#12100e;border-top:1px solid var(--line);padding:12px 20px}footer div{max-width:1040px;margin:auto;display:flex;gap:12px;align-items:flex-start}textarea{flex:1;height:62px;background:#0c0b0a;color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:7px;font:13px/1.4 system-ui,sans-serif;resize:vertical}
+@media(max-width:640px){.layer{grid-template-columns:1fr}}
+</style></head><body>
+<h1>Sounds</h1><p>Everything the game can play. The big buttons play it mixed as in the game, a different version each time. Below them is every single recording it is made of: click one to hear it alone, and tick it if you do not want it.</p>
+<main></main>
+<footer><div><textarea id="out" aria-label="What you do not want, to copy" placeholder="Ticks appear here. Add what you think in your own words, then copy it into a session."></textarea><button id="copy">Copy</button></div></footer>
+<script type="module" src="/src/sound/page.ts"></script></body></html>

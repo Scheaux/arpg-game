@@ -123,7 +123,7 @@ class Roll implements Act {
       e.mark(this.dir);
       e.hit({ dir: this.dir, damage: 0, knock: 0.4, bend: 0.6, clip: 'Hit_Chest', flash: 0.6, open: S.open });
       w.bleed(e.wound(new Vector3()), v.copy(this.dir).setY(0.15), 7, 2.1);
-      w.onEvent('through');
+      w.onEvent('through', e.pos, 1);
     }
     return true;
   }
@@ -182,7 +182,7 @@ export class Shadow implements Slot {
     w.puff(h.pos, 12);
     h.lay();
     this.roll.start(h, aim.who);
-    w.onEvent('roll');
+    w.onEvent('roll', h.pos, 1);
     return true;
   }
   step(_: World, dt: number) {
