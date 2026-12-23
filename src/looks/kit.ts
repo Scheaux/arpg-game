@@ -2,6 +2,7 @@ import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Catmull
 import { abs, bool, cameraPosition, clamp, float, hash, instanceIndex, interleavedGradientNoise, materialColor, materialRoughness, max, mix, mx_fractal_noise_float, mx_noise_float, normalMap, normalWorldGeometry, positionLocal, positionWorld, reflector, screenCoordinate, smoothstep, texture, time, transformNormalToView, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Q } from '../quality';
+import { bloody } from '../gore/Stains';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Building blocks shared by every look: scanned surfaces, stonework, plants, fire, water and mist. */
@@ -46,14 +47,15 @@ export function groundMaterial(g: Ground) {
   const A = read(g.base); let c: any = A.c, n: any = A.n.rg, h: any = A.n.b, ao: any = A.a.r, r: any = A.a.g.mul(A.r);
   if (g.over) { const B = read(g.over), where = cloud1(p.mul(g.patch ?? .33).add(3)), w = smoothstep(-.12, .12, where.add(g.paint ? g.paint(p) : float(0)).sub(1 - (g.cover ?? .5)).mul(2.4).add(B.n.b.sub(A.n.b).mul(.55))); c = mix(c, B.c, w); n = mix(n, B.n.rg, w); h = mix(h, B.n.b, w); ao = mix(ao, B.a.r, w); r = mix(r, B.a.g.mul(B.r), w); }
   c = c.mul(mix(float(.55), float(1.18), cloud1(p.mul(.6)))).mul(mix(float(.62), float(1), smoothstep(0, .3, h))); // broad stains, dark joints
-  let nx: any = n.mul(2).sub(1);
+  let nx: any = n.mul(2).sub(1), shine: any;
   if (g.water) {
     const dip = cloud1(p.mul(.36).add(5)), low = smoothstep(.02, .1, float(g.water).sub(dip).mul(1.6).add(float(.45).sub(h).mul(.3))), damp = smoothstep(-.22, .05, float(g.water).sub(dip).mul(1.6).add(float(.45).sub(h).mul(.3)));
     const t = time.mul(g.flow ?? .25), rip = cloud2(p.mul(2.1).add(vec2(t, t.mul(.7)))).add(cloud2(p.mul(3.3).sub(vec2(t.mul(.8), t.mul(1.1))))).sub(1).mul(.11);
-    c = mix(c.mul(mix(float(1), float(.5), damp)), mix(c.mul(.22), vec3(...(g.waterTint ?? [.01, .012, .014])), .6), low); r = mix(mix(r, r.mul(.55), damp), float(.045), low); nx = mix(nx, rip, low); ao = mix(ao, float(1), low);
-    if (g.mirror && Q.mirror) { const R = reflector({ resolutionScale: .4, bounces: false }); R.target.rotateX(-Math.PI / 2); (m as any).mirror = R.target; R.uvNode = (R.uvNode as any).add(rip.mul(.35)); const view = cameraPosition.sub(positionWorld).normalize(), fres = float(1).sub(abs(view.y)).pow(3).mul(.85).add(.09); m.emissiveNode = R.rgb.mul(low).mul(fres); }
+    c = mix(c.mul(mix(float(1), float(.5), damp)), mix(c.mul(.22), vec3(...(g.waterTint ?? [.01, .012, .014])), .6), low); r = mix(mix(r, r.mul(.55), damp), float(.07), low); nx = mix(nx, rip, low); ao = mix(ao, float(1), low);
+    if (g.mirror && Q.mirror) { const R = reflector({ resolutionScale: .4, bounces: false }); R.target.rotateX(-Math.PI / 2); (m as any).mirror = R.target; R.uvNode = (R.uvNode as any).add(rip.mul(.35)); const view = cameraPosition.sub(positionWorld).normalize(), fres = float(1).sub(abs(view.y)).pow(3).mul(.85).add(.09); shine = R.rgb.mul(low).mul(fres); }
   }
-  const N = normalWorldGeometry; if (g.cliff) { const L = g.cliff, q = vec2(p.x.add(p.y), positionWorld.y).mul(L.scale), w = smoothstep(.86, .66, N.y); c = mix(c, tone(texture(L.s.c, q).rgb, L.tint, L.sat).mul(smoothstep(-9, .5, positionWorld.y)), w); r = mix(r, float(.85), w); nx = mix(nx, texture(L.s.n, q).rg.mul(2).sub(1), w); } m.colorNode = c; m.roughnessNode = clamp(r, .04, 1); m.aoNode = ao;
+  const N = normalWorldGeometry; if (g.cliff) { const L = g.cliff, q = vec2(p.x.add(p.y), positionWorld.y).mul(L.scale), w = smoothstep(.86, .66, N.y); c = mix(c, tone(texture(L.s.c, q).rgb, L.tint, L.sat).mul(smoothstep(-9, .5, positionWorld.y)), w); r = mix(r, float(.85), w); nx = mix(nx, texture(L.s.n, q).rg.mul(2).sub(1), w); } const B = bloody(c, r, h); c = B.c; r = B.r; ao = B.ao.mul(ao); nx = mix(nx, vec2(0), B.wet.mul(.8)); if (shine) m.emissiveNode = shine.mul(float(1).sub(B.wet.mul(.7)));
+  m.colorNode = c; m.roughnessNode = clamp(r, .04, 1); m.aoNode = ao;
   m.normalNode = transformNormalToView(vec3(N.x.add(nx.x), N.y.mul(max(float(1).sub(nx.dot(nx)), .1).sqrt()), N.z.sub(nx.y)).normalize());
   return m;
 }
@@ -70,7 +72,7 @@ export function solid(l: Layer, cap?: Cap, see = false) {
   let c: any = tone(texture(l.s.c, t).rgb, l.tint, l.sat).mul(mix(float(.6), float(1.2), st)).mul(smoothstep(-.35, .7, positionWorld.y).mul(.5).add(.5)), r: any = a.g.mul(l.rough ?? 1);
   if (cap) [c, r] = settle(c, r, cap, nr.b);
   if (see) { const h = heroAt.add(vec3(0, 1, 0)), ray = h.sub(cameraPosition), L = ray.length(), dir = ray.div(L), v = positionWorld.sub(cameraPosition), along = v.dot(dir), off = v.sub(dir.mul(along)).length(), gap = smoothstep(.95, 1.55, off).add(smoothstep(L.sub(1), L.sub(.5), along)); m.maskNode = gap.greaterThan(interleavedGradientNoise(screenCoordinate.xy).mul(.96).add(.02)); (m as any).maskShadowNode = bool(true); }
-  m.colorNode = c; m.roughnessNode = clamp(r, .05, 1); m.aoNode = a.r; m.normalNode = normalMap(vec3(xy.mul(.5).add(.5), max(float(1).sub(xy.dot(xy)), .05).sqrt().mul(.5).add(.5)), vec2(1.1, -1.1)); return m;
+  const B = bloody(c, r, st.mul(.5).add(nr.b.mul(.5))); m.colorNode = B.c; m.roughnessNode = clamp(B.r, .05, 1); m.aoNode = B.ao.mul(a.r); m.normalNode = normalMap(vec3(xy.mul(.5).add(.5), max(float(1).sub(xy.dot(xy)), .05).sqrt().mul(.5).add(.5)), vec2(1.1, -1.1)); return m;
 }
 function settle(c: any, r: any, cap: Cap, h: any = float(.5)): [any, any] { const w = smoothstep(.45, .7, normalWorldGeometry.y.mul(.55).add(fbm(positionWorld.mul(2.1), 4).mul(.7)).add(h.mul(.18)).sub(1 - cap.amount)), k = cap.s ? tone(texture(cap.s.c, positionWorld.xz.mul(cap.scale ?? .6)).rgb, cap.tint) : vec3(...cap.tint).mul(fbm(positionWorld.mul(9), 2).mul(.6).add(.7)); return [mix(c, k, w), mix(r, float(cap.rough ?? .95), w)]; }
 

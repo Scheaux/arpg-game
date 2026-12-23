@@ -9,7 +9,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export class CutMode {
   /** What the camera looks at. */ spot = new Vector3(); active = false; private yaw = 0; private pitch = .4; private dist = 5; private spread = .16;
   private from?: Vector2; private turning = false; private line = document.createElementNS(SVG, 'line'); private jobs: (() => number)[] = []; private came = 0; private ms = 0; private hang = false; private acc = 0;
-  constructor(canvas: HTMLCanvasElement, private camera: PerspectiveCamera, private enemies: Enemy[], private pieces: Pieces) {
+  constructor(canvas: HTMLCanvasElement, private camera: PerspectiveCamera, private enemies: Enemy[], private pieces: Pieces, /** what still moves while the thralls are paused */ private tick: (dt: number) => void) {
     const svg = document.createElementNS(SVG, 'svg'); svg.id = 'cutline'; svg.append(this.line); document.body.append(svg);
     canvas.addEventListener('contextmenu', e => { if (this.active) e.preventDefault(); });
     canvas.addEventListener('pointerdown', e => { if (!this.active) return; canvas.setPointerCapture(e.pointerId); if (e.button === 0 && !e.shiftKey) { this.from = new Vector2(e.clientX, e.clientY); this.draw(e.clientX, e.clientY); } else this.turning = true; });
@@ -27,7 +27,7 @@ export class CutMode {
   view(off: Vector3) { const l = off.length(); this.yaw = Math.atan2(off.x, off.z); this.pitch = Math.asin((off.y - (l < 9 ? .9 : 0)) / l); this.dist = Math.min(5.2, l); }
   aim() { const c = this.camera, q = Math.cos(this.pitch) * this.dist; c.fov = 30 * (innerWidth / innerHeight < 1.2 ? 1.3 : 1); c.position.set(this.spot.x + Math.sin(this.yaw) * q, Math.max(.12, 1 + Math.sin(this.pitch) * this.dist), this.spot.z + Math.cos(this.yaw) * q); c.lookAt(this.spot.x, .95, this.spot.z); c.setViewOffset(innerWidth, innerHeight, 0, $('panel').offsetHeight / 2, innerWidth, innerHeight); /* centred above the panel */ c.updateProjectionMatrix(); c.updateMatrixWorld(true); }
   /** Once per drawn frame: at most one cut. The parts fall even while the thralls are paused; running: the world is moving them already. */
-  frame(dt: number, running = false) { const j = this.jobs.shift(); if (j) { this.came += j(); if (!this.jobs.length) this.report(); } if (this.hang) this.pieces.spread(this.spread, dt); else if (!running) for (this.acc += dt; this.acc >= DT; this.acc -= DT) this.pieces.step(DT); }
+  frame(dt: number, running = false) { const j = this.jobs.shift(); if (j) { this.came += j(); if (!this.jobs.length) this.report(); } if (this.hang) this.pieces.spread(this.spread, dt); else if (!running) for (this.acc += dt; this.acc >= DT; this.acc -= DT) this.tick(DT); }
   /** Cuts everything a line on the screen passes over. */
   slash(a: Vector2, b: Vector2) {
     this.camera.updateMatrixWorld(true); const eye = this.camera.position, ray = (p: Vector2) => new Vector3(p.x / innerWidth * 2 - 1, 1 - p.y / innerHeight * 2, .5).unproject(this.camera).sub(eye).normalize(), u = ray(a), v = ray(b), n = new Vector3().crossVectors(u, v); if (n.length() < 1e-4) return; n.normalize();
@@ -38,7 +38,7 @@ export class CutMode {
     if (!this.jobs.length) this.report();
   }
   private report() { const n = this.enemies.reduce((s, e) => s + (e.main ? (e.down ? 0 : 1) + e.loose.length : 0), 0); this.say(this.came ? `${n} pieces · slowest cut ${this.ms.toFixed(1)} ms` : 'Nothing came apart. Draw the line all the way across a body part.'); }
-  private mend() { for (const e of this.enemies) this.pieces.restore(e); this.jobs = []; this.say(''); }
+  private mend() { this.pieces.reset(); this.jobs = []; this.say(''); }
   private look(p: Vector2) { let best = 140, to: Enemy | undefined; for (const e of this.enemies) { const s = e.pos.clone().setY(1).project(this.camera); if (s.z > 1) continue; const d = Math.hypot((s.x + 1) / 2 * innerWidth - p.x, (1 - s.y) / 2 * innerHeight - p.y); if (d < best) { best = d; to = e; } } if (to) this.spot.copy(to.pos); }
   private say(s: string) { $('cutinfo').textContent = s; }
   private draw(x: number, y: number) { const a = this.from!, l = this.line; l.setAttribute('x1', String(a.x)); l.setAttribute('y1', String(a.y)); l.setAttribute('x2', String(x)); l.setAttribute('y2', String(y)); l.style.opacity = '1'; }

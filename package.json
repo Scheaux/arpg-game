@@ -4,8 +4,8 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
+    "start": "node tools/start.mjs",
     "dev": "vite",
-    "play": "node tools/play.mjs",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "check": "node tools/check-slice.mjs && node tools/check.mjs",

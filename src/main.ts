@@ -1,5 +1,5 @@
 import { ACESFilmicToneMapping, Color, Frustum, Group, Matrix4, DirectionalLight, FogExp2, HemisphereLight, Mesh, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, PointLight, Raycaster, RenderPipeline, Scene, SkeletonHelper, SpotLight, Vector2, Vector3, WebGPURenderer } from 'three/webgpu';
-import { builtinAOContext, exp, float, fog, max, mix, mrt, normalView, pass, positionView, positionWorld, screenUV, smoothstep, time, uniform, vec3 } from 'three/tsl';
+import { builtinAOContext, exp, float, fog, max, min, mix, mrt, normalView, pass, positionView, positionWorld, screenUV, smoothstep, time, uniform, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -13,12 +13,16 @@ import { assassinMaterials, loadCharTextures, thrallMaterials } from './fx/chara
 import { floorMaterial, sharedUniforms } from './fx/materials';
 import { Assassin, RUN } from './game/Assassin';
 import { Enemy } from './game/Enemy';
+import { Target } from './game/Target';
+import { Outline } from './fx/Outline';
 import { DT, World, bindMaterials } from './game/World';
 import { IMPALE } from './game/impale';
 import { CutMode } from './CutMode';
 import { Lab } from './Lab';
 import { Pieces, plane, within } from './gore/Pieces';
 import { Physics, loadPhysics } from './gore/physics';
+import { Bleed } from './gore/Bleed';
+import { Stains } from './gore/Stains';
 import { cloud1, heroAt } from './looks/kit';
 import { LOOKS, envScene } from './looks/looks';
 import { Mood } from './looks/mood';
@@ -60,7 +64,8 @@ const enemies = [[0, 0, 0], [3.4, -2.2, .5], [-3.6, -1.8, -.4], ...(look?.level?
   const root = clone(thrallG.scene), e = new Enemy(bank, root); e.home.set(x, 0, z); e.homeYaw = yaw; e.look = thrallLook; bindMaterials(root, thrallLook, e.u); return e;
 });
 const world = new World(scene, hero, enemies, steel.clone(), ghostSrc, look?.level), START = new Vector3(-4.3, 0, 2.7), AXIS = Math.atan2(START.x, START.z);
-const pieces = new Pieces(scene, thrallG.scene, enemies, new Physics(scene, DT)); world.parts = pieces; for (const e of enemies) e.onReset = () => pieces.restore(e, true);
+const solid = new Physics(scene, DT), pieces = new Pieces(scene, thrallG.scene, enemies, solid), rooms = look?.level?.floor ?? [[-10, 10, -10, 10]], stains = new Stains([0, 1, 2, 3].map(k => (k % 2 ? Math.max : Math.min)(...rooms.map(f => f[k])) + (k % 2 ? 1.2 : -1.2)) as [number, number, number, number]); scene.add(stains.walls);
+pieces.bleed = new Bleed(stains, world.blood, solid, (x, z) => rooms.some(([a, b, c, d]) => x > a - .6 && x < b + .6 && z > c - .6 && z < d + .6)); world.parts = pieces; for (const e of enemies) e.onReset = () => pieces.restore(e, true);
 { const f = new Frustum(), m = new Matrix4(); pieces.seen = p => f.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).containsPoint(p); }
 enemies[0].homeYaw = AXIS;
 function resetAll() { hero.pos.copy(START); hero.yaw = AXIS + Math.PI; world.reset(); }
@@ -77,14 +82,14 @@ if (look?.rays && sun && Q.rays) { const R = godrays(depth as any, camera, sun a
 if (G.contrast !== 1) lit = lit.div(.18).max(1e-5).pow(G.contrast).mul(.18);
 const gl = lit.dot(vec3(.2126, .7152, .0722)), graded = mix(vec3(gl), lit, mood ? mood.sat : float(G.sat)).mul(mix(mood ? mood.shadow as any : vec3(...G.shadow as [number, number, number]), mood ? mood.high as any : vec3(...G.high as [number, number, number]), smoothstep(0, .5, gl)));
 const vig = smoothstep(1.05, .3, screenUV.sub(.5).length().mul(1.25)).mul(G.vignette).add(1 - G.vignette);
-const pipe = new RenderPipeline(renderer); pipe.outputNode = graded.add(bloom(col, G.bloom, .55, .85).rgb).mul(vig).add(vec3(.3, .01, .006).mul(pulse).mul(float(1).sub(vig)));
+const pipe = new RenderPipeline(renderer); const outline = new Outline(); pipe.outputNode = outline.over(graded.add(bloom(min(col, 3) /* the moon in a puddle is hundreds of times brighter than white and would fog the whole screen */, G.bloom, .55, .85).rgb).mul(vig).add(vec3(.3, .01, .006).mul(pulse).mul(float(1).sub(vig))));
 
 // Camera
 const focus = new Vector3(0, 0, 2.4), cams: Record<string, { off: Vector3; fov: number; y: number; on?: 'hero' | 'enemy' }> = {
   game: { off: new Vector3(0, 9.4, 7.6), fov: 27, y: .8 }, close: { off: new Vector3(4.6, 2.5, 3.4), fov: 30, y: 1 }, side: { off: new Vector3(7.2, 1.5, .3), fov: 34, y: .9 }, back: { off: new Vector3(-2.7, 2, -3.7), fov: 30, y: 1.05, on: 'enemy' },
 };
-const lab = new Lab(IMPALE, { seek, setView: () => { if (lab.mode === 'cut') cutter.view(cams[lab.view].off); else snap(); }, reset: resetAll, mode: m => { const on = m === 'cut'; hero.group.visible = !on; if (on) cutter.enter(cams[lab.view].off); else { cutter.leave(); snap(); } }, world }), cutter = new CutMode(renderer.domElement, camera, enemies, pieces), want = new Vector3();
-function goal() { const c = cams[lab.view], f = hero.target ?? enemies[0]; if (lab.mode === 'play' && !c.on) return want.copy(hero.pos).setY(0); return c.on === 'enemy' ? want.copy(f.pos).setY(0) : lab.view === 'close' ? want.lerpVectors(hero.pos, f.pos, !hero.casting ? (world.time > .5 ? .1 : .12) : hero.t > hero.skill.events.rip ? .1 : hero.t > .24 ? .85 : .12).setY(0) : want.lerpVectors(hero.pos, f.pos, .5).setY(0); }
+const lab = new Lab(IMPALE, { seek, setView: () => { if (lab.mode === 'cut') cutter.view(cams[lab.view].off); else snap(); }, reset: resetAll, mode: m => { const on = m === 'cut'; hero.group.visible = !on; if (on) cutter.enter(cams[lab.view].off); else { cutter.leave(); snap(); } }, combo: () => { record(); seek(0); }, world }), cutter = new CutMode(renderer.domElement, camera, enemies, pieces, dt => { pieces.step(dt); world.blood.step(dt); }), want = new Vector3();
+function goal() { const c = cams[lab.view], f = hero.target ?? enemies[0]; if (lab.mode === 'play' && !c.on) return want.copy(hero.pos).setY(0); return c.on === 'enemy' ? want.copy(f.pos).setY(0) : lab.view === 'close' ? want.lerpVectors(hero.pos, f.pos, hero.casting ? (hero.t > .24 ? .85 : .12) : hero.swing || world.time > .5 ? .5 : .12).setY(0) : want.lerpVectors(hero.pos, f.pos, .5).setY(0); }
 for (const k of ['close', 'side', 'back']) cams[k].off.applyAxisAngle(new Vector3(0, 1, 0), AXIS); // these three are framed relative to the attack line
 function snap() { focus.copy(goal()); }
 function aimCamera(dt: number) {
@@ -94,38 +99,54 @@ function aimCamera(dt: number) {
   if (sun) { sun.target.position.set(Math.round(focus.x), 0, Math.round(focus.z)); sun.position.set(...look.key.from).normalize().multiplyScalar(22).add(sun.target.position); }
 }
 /** Replays the skill from zero to t, so scrubbing backwards is exact. */
-function seek(t: number) { resetAll(); snap(); for (let i = 0; i < 40; i++) hero.cloak.step(DT, hero.yaw); world.cast(enemies[0], lab.skill); const n = Math.round(t / DT); for (let i = 0; i < n; i++) { world.step(); aimCamera(DT); } acc = 0; }
+function seek(t: number) { resetAll(); snap(); for (let i = 0; i < 40; i++) hero.cloak.step(DT, hero.yaw); world.cast(enemies[0], lab.skill); const n = Math.round(t / DT); for (let i = 0; i < n; i++) advance(); acc = 0; }
+/** One step of the world. On the timeline the skill is followed by the basic attack until he is dead. */
+function advance() { if (lab.mode === 'lab' && lab.combo && !hero.casting && enemies[0].alive && world.time > .1) world.attack(enemies[0].pos); world.step(); aimCamera(DT); }
+/** Plays the timeline once, unseen, to find out when things happen. */
+function record() {
+  const marks: [string, number][] = [], names: Record<string, string> = { release: 'Release', vanish: 'Vanish', dagger: 'Dagger hits', teleport: 'Teleport' }, was = world.onEvent;
+  world.onEvent = n => { const s = n === 'slash' ? hero.swing!.name : names[n]; if (s) marks.push([s, world.time]); }; seek(3); world.onEvent = was; lab.marks(marks, marks.at(-1)![1] + (lab.combo ? 1.6 : .9));
+}
 
 // Input
 const keys = new Set<string>(), mouse = new Vector2(), ray = new Raycaster(), ground = new Plane(new Vector3(0, 1, 0), 0), cursor = new Vector3();
-addEventListener('pointermove', e => mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2));
+const target = new Target(); let over = false; // the cursor is over the game, not over the panel or outside
+addEventListener('pointermove', e => { mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); over = e.target === renderer.domElement; }); document.documentElement.addEventListener('pointerleave', () => { over = false; });
 addEventListener('blur', () => keys.clear()); addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (/^Key[WASDQ]$/.test(e.code)) { if (lab.mode !== 'play') lab.setMode('play'); if (e.code === 'KeyQ') castAtCursor(); } });
 let held = false, click = false; const aim = () => { ray.setFromCamera(mouse, camera); return !!ray.ray.intersectPlane(ground, cursor); };
-renderer.domElement.addEventListener('pointerdown', e => { if (e.button === 0 && lab.mode === 'play') held = click = true; }); addEventListener('pointerup', () => { held = false; }); addEventListener('blur', () => { held = false; });
-function castAtCursor() { aim(); const e = enemies.filter(x => x.alive).sort((a, b) => a.pos.distanceTo(cursor) - b.pos.distanceTo(cursor))[0]; if (e) world.cast(e, IMPALE); }
+renderer.domElement.addEventListener('pointerdown', e => { if (e.button === 0 && lab.mode === 'play') held = click = true; }); const letGo = () => { held = false; target.release(); }; addEventListener('pointerup', letGo); addEventListener('blur', letGo);
+function castAtCursor() { aim(); const e = target.now ?? enemies.filter(x => x.alive).sort((a, b) => a.pos.distanceTo(cursor) - b.pos.distanceTo(cursor))[0]; if (e && world.cast(e, IMPALE)) target.take(e, true); }
 function input() {
-  if (held || click) { click = false; if (aim()) world.attack(cursor); }
+  target.step(hero); if (held || click) { click = false; if (aim() || target.now) { const e = world.attack(cursor, target.now); if (e && held) target.take(e); } }
   hero.wish.set((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), 0, (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0)); if (hero.wish.lengthSq()) hero.wish.normalize().multiplyScalar(RUN);
   for (const e of enemies) if (e.alive && e.debuff < 4.6 && !hero.casting && e.pos.distanceTo(hero.pos) < 11) e.turn(Math.atan2(hero.pos.x - e.pos.x, hero.pos.z - e.pos.z), 1.6, DT);
 }
 
 for (const [id, name] of [...Object.entries(LOOKS).map(([k, l]) => [k, l.name]), ['room', 'Test room']]) { const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', String(id === (look ? lookId : 'room'))); b.onclick = () => { const q = new URLSearchParams(location.search); q.set('look', id); location.search = q.toString(); }; document.getElementById('look')!.append(b); }
 for (const id of ['auto', 'low', 'medium', 'high']) { const b = document.createElement('button'); b.textContent = id[0].toUpperCase() + id.slice(1); b.title = id === 'auto' ? `Now using ${tierName}` : ''; b.setAttribute('aria-pressed', String(id === (['low', 'medium', 'high'].includes(choice) ? choice : 'auto'))); b.onclick = () => { localStorage.setItem('quality', id); const q = new URLSearchParams(location.search); q.delete('q'); location.search = q.toString(); }; document.getElementById('quality')!.append(b); }
+for (const [id, name, level] of [['full', 'Full', 2], ['blood', 'Blood only', 1], ['off', 'Off', 0]] as const) { const b = document.createElement('button'), box = document.getElementById('gore')!; b.textContent = name; b.dataset.v = id; const set = () => { world.gore = level; box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }; b.onclick = () => { localStorage.setItem('gore', id); set(); b.blur(); }; box.append(b); if ((localStorage.getItem('gore') ?? 'full') === id) set(); }
 if (mood) mood.panel(document.getElementById('mood')!);
 if (weak) { const n = document.getElementById('slow')!; n.hidden = false; n.title = gpuName; }
 const skel = [hero, ...enemies].map(a => { const s = new SkeletonHelper(a.group as Object3D); s.visible = false; scene.add(s); return s; });
 let last = performance.now(), acc = 0, fps = 60;
 function frame(now: number) {
   const dtReal = now - last, dt = Math.min(.05, dtReal / 1000); last = now; fps += (1 / Math.max(dt, .001) - fps) * .05; skel.forEach(s => s.visible = lab.skeleton); hero.cloak.mesh.visible = lab.cloak && !cutter.active; if (cutter.active) cutter.frame(dt * lab.speed, lab.playing); world.vfx = lab.vfx;
-  if (lab.playing) { acc += dt * lab.speed; while (acc >= DT) { if (lab.mode === 'play') input(); world.step(); aimCamera(DT); acc -= DT; } if (lab.mode === 'lab' && world.time > lab.length) { if (lab.loop) seek(0); else lab.pause(); } }
-  draw(); if (!params.has('test')) scaler.frame(dtReal); lab.update(fps, hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
+  if (lab.playing) { acc += dt * lab.speed; while (acc >= DT) { if (lab.mode === 'play') input(); advance(); acc -= DT; } if (lab.mode === 'lab' && world.time > lab.length) { if (lab.loop) seek(0); else lab.pause(); } }
+  if (lab.mode === 'play') { if (over) aim(); target.look(over ? ray.ray : null, enemies); } else target.clear();
+  marking = dt; draw(); if (!params.has('test')) scaler.frame(dtReal); lab.update(fps, target.now ?? hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
 }
-function draw() { aimCamera(0); pulse.value = world.shake; tick(world.time, focus); if (sun) sun.shadow.needsUpdate = true; world.sync(); pieces.sync(renderer); pipe.render(); }
+let marking = 0;
+function draw() { aimCamera(0); pulse.value = world.shake; tick(world.time, focus); if (sun) sun.shadow.needsUpdate = true; world.sync(); pieces.sync(renderer); stains.sync(renderer); outline.sync(renderer, camera, marking, target.now?.group ?? null, [hero.group, hero.cloak.mesh]); pipe.render(); }
 const scaler = new Scaler(px => { renderer.setPixelRatio(px); }, params.has('test') ? 1.5 : devicePixelRatio);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; renderer.setSize(innerWidth, innerHeight); });
 // The first cut would otherwise stall while its shaders are built and the browser still runs the slicer unoptimised: practise on one thrall and draw him once, unseen.
 seek(0); { const e = enemies[1], p = new Vector3(), n = new Vector3(); for (let i = 0; i < 16; i++) { pieces.restore(e); e.rig.pos(['spine_02', 'neck_01', 'calf_l', 'lowerarm_r', 'spine_03'][i % 5], p); n.set(Math.sin(i * 2.4) * .8, i % 3 ? 1 : .2, Math.cos(i * 1.7) * .6); const c = plane(p, n); pieces.cut(e, i % 2 ? c : within(c, p, new Vector3(1, .1, .3), .4, .3)); for (let k = 0; k < 6; k++) pieces.step(DT); } pieces.restore(e); e.rig.pos('spine_02', p); pieces.cut(e, plane(p, n.set(.2, 1, .1))); focus.copy(e.pos).setY(0); await renderer.compileAsync(scene, camera); draw(); pieces.restore(e); }
+record();
+// The same for everything that is not on screen yet, or only during the skill: one unseen picture of the whole level with nothing left out.
+const nextFrame = () => Promise.race([new Promise(requestAnimationFrame), new Promise(r => setTimeout(r, 120))]); // three draws the scene once per browser frame at most; a hidden tab has none
+await nextFrame(); seek(.3); stains.splash(enemies[0].pos.clone().setY(1), new Vector3(0, 0, 1), .3, 1); world.sync(); stains.sync(renderer); outline.sync(renderer, camera, 1, enemies[0].group, [hero.group, hero.cloak.mesh]); tick(world.time, focus); { const hidden: Object3D[] = [], culled: Object3D[] = []; scene.traverse(o => { if ((o as any).isLight || (o as any).isLine) return; if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } }); if (sun) sun.shadow.needsUpdate = true; pipe.render(); for (const o of hidden) o.visible = false; for (const o of culled) o.frustumCulled = true; }
+await (renderer.backend as any).device?.queue.onSubmittedWorkDone(); await nextFrame();
 seek(0);
 if (!params.has('test')) renderer.setAnimationLoop(frame);
-Object.assign(window, { lab: { cutter, pieces, plane, within, cams, focus, IMPALE, seek, draw, world, hero, enemies, ui: lab, mood, level: look?.level, camera, renderer, step: (n: number) => { for (let i = 0; i < n; i++) { world.step(); aimCamera(DT); } } }, ready: true });
+Object.assign(window, { lab: { cutter, pieces, stains, target, outline, plane, within, cams, focus, IMPALE, seek, draw, world, hero, enemies, ui: lab, mood, level: look?.level, camera, renderer, step: (n: number) => { for (let i = 0; i < n; i++) advance(); } }, ready: true });

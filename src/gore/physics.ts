@@ -49,7 +49,7 @@ export class Physics {
       else { ground = true; field(s.ground).forEach(put); }
     } });
     if (!ground) put(R.ColliderDesc.cuboid(40, 1, 40).setTranslation(0, -1, 0)); // the plain test room
-    this.fresh = w.takeSnapshot(); w.free(); this.world = R.World.restoreSnapshot(this.fresh);
+    w.step(); /* so that rays find things */ this.fresh = w.takeSnapshot(); w.free(); this.world = R.World.restoreSnapshot(this.fresh);
   }
   reset() { if (!this.used) return; this.world.free(); this.world = R.World.restoreSnapshot(this.fresh); this.used = false; }
   /** A loose part. It starts where p and q put it, moving at v and turning at w. */
@@ -65,6 +65,8 @@ export class Physics {
     const a = [1e9, 1e9, 1e9], z = [-1e9, -1e9, -1e9]; for (let i = 0; i < h.length; i++) { a[i % 3] = Math.min(a[i % 3], h[i]); z[i % 3] = Math.max(z[i % 3], h[i]); } const half = (k: number) => Math.max(.008, (z[k] - a[k]) / 2);
     this.world.createCollider(set(R.ColliderDesc.cuboid(half(0), half(1), half(2)).setTranslation((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, (a[2] + z[2]) / 2)), b);
   }
+  /** The first thing of the level in the way. */
+  ray(from: Vector3, way: Vector3, far: number) { const h = this.world.castRayAndGetNormal(new R.Ray(from, way), far, true, undefined, touch(PART, LEVEL)); return h && { p: from.clone().addScaledVector(way, h.timeOfImpact), n: new Vector3().copy(h.normal as Vector3) }; }
   remove(b: RigidBody) { this.world.removeRigidBody(b); }
   step() { if (this.used) this.world.step(); }
 }

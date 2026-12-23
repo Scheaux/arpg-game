@@ -21,12 +21,6 @@ export class Rig {
   rotateWorld(bone: string, r: Quaternion) {
     const b = this.map[bone]; b.parent!.getWorldQuaternion(q1); q2.copy(q1).invert(); b.quaternion.premultiply(q2.multiply(r).multiply(q1)); b.updateMatrixWorld(true);
   }
-  /** Swings the middle joint (elbow, knee) around the line between the end joints until it points along dir. The end joint does not move. */
-  pole(a: string, b: string, c: string, dir: Vector3, w: number) {
-    if (w <= 0) return; const A = this.pos(a, v1), axis = this.pos(c, v3).sub(A).normalize(), flat = (v: Vector3) => v.addScaledVector(axis, -v.dot(axis)), cur = flat(this.pos(b, v2).sub(A)), want = flat(v4.copy(dir));
-    if (cur.lengthSq() < 1e-6 || want.lengthSq() < 1e-6) return; const end = this.map[c].getWorldQuaternion(new Quaternion()), ang = Math.atan2(v5.crossVectors(cur, want).dot(axis), cur.dot(want));
-    this.rotateWorld(a, new Quaternion().setFromAxisAngle(axis, ang * w)); const e = this.map[c]; e.parent!.getWorldQuaternion(q1).invert(); e.quaternion.copy(q1.multiply(end)); e.updateMatrixWorld(true);
-  }
   /** Two-bone IK: moves the end joint to target, keeping the current bend plane. */
   ik(a: string, b: string, c: string, target: Vector3, w: number, keepEnd = true) {
     if (w <= 0) return;

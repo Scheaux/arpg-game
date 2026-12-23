@@ -81,9 +81,9 @@ export function fleshMaterial(u: BodyU) {
   const hard = float(1).sub(step(bone, 0, .0005)), core = float(1).sub(step(bone, mix(float(-.0022), float(-.0042), clot), .001)), pores = mx_worley_noise_float(p.mul(300)), marrow = mix(vec3(.05, .006, .004), vec3(.19, .07, .038), smoothstep(.2, .6, pores).mul(sharp).mul(.6).add(clot.mul(.4))), halo = smoothstep(.006, .0004, bone).mul(float(1).sub(hard));
   col = col.mul(mix(float(1), float(.35), halo)); col = mix(col, mix(vec3(.41, .325, .205).mul(clot.mul(.75).add(.5)), marrow, core), hard); rough = mix(rough, mix(float(.46), float(.55), core), hard); high = mix(high, float(.007).sub(core.mul(pores.mul(.0012).add(.0014))), hard);
   // A film of blood over all of it, thicker in places
-  const film = smoothstep(.44, .7, fbm(15, 4).add(n2(60).mul(.06))).mul(mix(float(1), float(.55), hard)); col = mix(col, vec3(.062, .0022, .0018), film.mul(.8)); rough = mix(rough, float(.15), film.mul(.85)); high = mix(high, high.mul(.4).add(.002), film.mul(.7));
+  const film = smoothstep(.44, .7, fbm(15, 4).add(n2(60).mul(.06))).mul(mix(float(1), float(.55), hard)); col = mix(col, vec3(.062, .0022, .0018), film.mul(.8)); rough = mix(rough, float(.25), film.mul(.85)); high = mix(high, high.mul(.4).add(.002), film.mul(.7));
   // Drying: darker, browner, dull
-  col = mix(col, col.mul(vec3(.4, .27, .2)).add(vec3(.006, .002, .001)), u.dry); m.colorNode = col; m.roughnessNode = clamp(rough.add(u.dry.mul(.34)), .1, 1);
+  col = mix(col, col.mul(vec3(.4, .27, .2)).add(vec3(.006, .002, .001)), u.dry); m.colorNode = col; m.roughnessNode = clamp(rough.add(u.dry.mul(.34)), .2, 1);
   // Bumps from the height above, by comparing neighbouring points on screen
   const N = normalView, h = high.mul(smoothstep(.009, .003, px)), dx = positionView.dFdx(), dy = positionView.dFdy(), r1 = dy.cross(N), r2 = N.cross(dx), det = dx.dot(r1).mul(faceDirection); m.normalNode = abs(det).mul(N).sub(r1.mul(h.dFdx()).add(r2.mul(h.dFdy())).mul(det.sign()).mul(.8)).normalize();
   return effects(m, u);

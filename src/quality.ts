@@ -1,9 +1,9 @@
 /** Picks how much to render. Weak graphics chips start low; everyone gets live resolution scaling on top (see Scaler). */
-export interface Tier { px: number; min: number; msaa: number; ao: boolean; rays: boolean; mirror: boolean; shadow: number; grass: number; mist: number; lights: number; /** loose body parts, and seconds until they fade */ parts: number; fade: number }
+export interface Tier { px: number; min: number; msaa: number; ao: boolean; rays: boolean; mirror: boolean; shadow: number; grass: number; mist: number; lights: number; /** loose body parts, and seconds until they fade */ parts: number; fade: number; /** blood: points per metre of floor, and splashes on walls */ stain: number; splashes: number }
 const TIERS: Record<string, Tier> = {
-  high: { px: 1.5, min: .75, msaa: 4, ao: true, rays: true, mirror: true, shadow: 4096, grass: 1, mist: 3, lights: 6, parts: 24, fade: 60 },
-  medium: { px: 1, min: .6, msaa: 4, ao: true, rays: false, mirror: false, shadow: 2048, grass: .7, mist: 2, lights: 4, parts: 14, fade: 40 },
-  low: { px: .75, min: .45, msaa: 0, ao: false, rays: false, mirror: false, shadow: 1536, grass: .4, mist: 1, lights: 3, parts: 8, fade: 20 },
+  high: { px: 1.5, min: .75, msaa: 4, ao: true, rays: true, mirror: true, shadow: 4096, grass: 1, mist: 3, lights: 6, parts: 24, fade: 60, stain: 50, splashes: 96 },
+  medium: { px: 1, min: .6, msaa: 4, ao: true, rays: false, mirror: false, shadow: 2048, grass: .7, mist: 2, lights: 4, parts: 14, fade: 40, stain: 40, splashes: 48 },
+  low: { px: .75, min: .45, msaa: 0, ao: false, rays: false, mirror: false, shadow: 1536, grass: .4, mist: 1, lights: 3, parts: 8, fade: 20, stain: 28, splashes: 20 },
 };
 const params = new URLSearchParams(location.search), gpu = (navigator as any).gpu, adapter = params.has('webgl') ? null : await gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
 const soft = !!adapter && (adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter || /google|swiftshader/i.test(`${adapter.info?.vendor} ${adapter.info?.architecture}`)); // software WebGPU is far slower than hardware WebGL
@@ -11,7 +11,7 @@ export const useWebGL = !adapter || soft;
 function glName() { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'), n = g ? String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)) : 'none'; g?.getExtension('WEBGL_lose_context')?.loseContext(); return n; }
 export const gpuName = glName().replace(/^ANGLE \(|\)$/g, '');
 /** Built-in or software graphics. */
-export const weak = /intel|renoir|cezanne|lucienne|barcelo|vega \d|radeon graphics|\buhd\b|iris|llvmpipe|swiftshader|mali|adreno|powervr/i.test(gpuName) || /^(gcn-5|gen-)/i.test(adapter?.info?.architecture ?? '');
+export const weak = /intel|renoir|cezanne|lucienne|barcelo|vega \d|radeon graphics|\buhd\b|iris|llvmpipe|swiftshader|mali|adreno|powervr|hd 3200/i.test(gpuName) /* Firefox hides real names: this is what it calls built-in AMD chips */ || /^(gcn-5|gen-)/i.test(adapter?.info?.architecture ?? '');
 export const choice = params.get('q') ?? localStorage.getItem('quality') ?? 'auto';
 export const tierName = choice in TIERS ? choice : params.has('test') ? 'high' : weak ? 'low' : 'high';
 export const Q = TIERS[tierName];

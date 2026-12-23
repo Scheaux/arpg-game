@@ -3,14 +3,11 @@ export type Ease = 'linear' | 'in' | 'out' | 'inOut';
 export interface Segment { at: number; to: number; clip: string; from: number; until: number; ease: Ease; /** inertial blend half-life when this segment switches motion */ blend?: number }
 export type Track = [time: number, value: number][];
 
+/** A throw that ends in a teleport. What follows is a blow like any other, so from there she is free. */
 export interface Skill {
-  name: string; length: number; range: number; segments: Segment[];
-  events: { release: number; vanish: number; teleport: number; contact: number; twist?: number; rip: number; flick: number; cancel: number; end: number };
-  flight: number; behind: number; vanishDash: number;
-  advance?: { from: number; to: number; dist: number }; plant?: { foot: string; from: number; until: number; land: number; lift: number };
-  dissolve: Track; pelvisLift: Track; spineLift: Track; spineYaw?: Track; /** degrees, raises the head */ headLift?: Track; /** keeps both elbows low and wide, clear of her own head */ elbows?: Track; /** metres [left, up] the off hand swings around on its way to the shoulder */ offArc?: [number, number]; /** the same on its way back: metres [left, up, back] */ offAway?: [number, number, number]; /** how firmly that dagger is kept pointing past his neck */ offAim?: Track; /** metres of pull after which the hand turns down and out, and how gradually */ pullOut?: [number, number]; armAim: Track; /** wrist aim, when it should outlast the arm's */ point?: Track; /** how far that aim sinks towards the floor */ lower?: Track; pull?: Track; twist?: Track; offHand?: Track; spin?: Track; flick: Track; hold?: Track;
-  hitstop: { contact: number; dagger: number; twist?: number; /** seconds the blade sinks in before the freeze */ sink?: number }; shake: { contact: number; dagger: number }; damage: { dagger: number; backstab: number; twist?: number };
-  enemy: { flinch: number; arch: number; stumble: number; /** pulled back towards her on the twist */ drag?: number; rip: number }; debuff: number;
+  name: string; range: number; segments: Segment[]; events: { release: number; vanish: number; teleport: number };
+  flight: number; behind: number; vanishDash: number; dissolve: Track; /** seconds until she is solid again */ appear: number;
+  hitstop: number; shake: number; damage: number; flinch: number; /** seconds the wound stays open, and how much harder blows hit him meanwhile */ debuff: number; exposed: number;
 }
 
 export const ease = (k: number, e: Ease) => e === 'in' ? k * k : e === 'out' ? 1 - (1 - k) ** 2.4 : e === 'inOut' ? k * k * (3 - 2 * k) : k;

@@ -3,6 +3,7 @@ import type { Enemy } from '../game/Enemy';
 import { BodyU, bodyUniforms } from '../fx/materials';
 import { Q } from '../quality';
 import { painter, sendWounds } from './flesh';
+import type { Bleed } from './Bleed';
 import { Physics, RigidBody, Shape, shapeOf } from './physics';
 import { Carcass, Cut, Part, Piece, SEAL, Wound, prepare, slice } from './slice';
 
@@ -21,6 +22,7 @@ const one = new Vector3(1, 1, 1), spin = new Quaternion(), mid = new Vector3();
 export class Pieces {
   private whole: Carcass; private joint: Map<string, number>; private pelvis: number; private limb: Uint8Array; private M = new Matrix4(); last = { slice: 0, paint: 0, build: 0 };
   /** Off: parts hang where they were cut, for Cut mode. */ fall = true; /** On: parts stay until he is put back together. Cut mode again. */ keep = false; /** Parts of thralls who have come back since. */ litter: Loose[] = [];
+  /** Blood, once there is any. */ bleed?: Bleed;
   /** Whether a place is on screen. */ seen = (_: Vector3) => true; private limbs = new Map<Enemy, Limb[]>();
   /** model: an untouched thrall, still with the material names from its file. */
   constructor(private scene: Scene, model: Object3D, private all: Enemy[], private physics: Physics) {
@@ -32,7 +34,7 @@ export class Pieces {
   cut(e: Enemy, cut: Cut, push?: Vector3) {
     if (e.down) return 0; const sk = e.rig.meshes[0].skeleton, bones = this.pose(e), R = this.run(e.body ?? this.whole, bones, cut); if (!R) return 0; const t1 = performance.now();
     this.clear(e.main); this.free(e); e.main = this.dress(e, R[0].body, sk, e.u); e.body = R[0].body; e.rig.root.add(e.main); for (const m of e.rig.meshes) m.visible = false;
-    const still = this.still(e); for (const p of R.slice(1)) this.release(e, e.loose, p, still, bones, push);
+    const still = this.still(e); for (const p of R.slice(1)) this.release(e, e.loose, p, still, bones, push); for (const w of R[0].wounds) this.bleed?.wound(e, w);
     e.u.dry.value = 0; this.last.build = performance.now() - t1; this.trim(e); return R.length - 1;
   }
   /** Cuts a part that already came off, where it is now. */
@@ -50,8 +52,8 @@ export class Pieces {
     for (const c of p.wounds) out.addScaledVector(new Vector3(...c.normal), -c.area); if (out.lengthSq()) out.normalize();
     if (was?.solid) { v.copy(was.solid.velocityAtPoint(at) as Vector3); w.copy(was.solid.angvel() as Vector3); }
     const drag = push ?? e.forward(new Vector3()).multiplyScalar(-.7), side = was ? p.side || 1 : 1; v.addScaledVector(out, .45).addScaledVector(drag, side > 0 ? 1 : .25); w.addScaledVector(new Vector3().crossVectors(drag, out), 1.7); // the blade drags at the wound, which tips the part over
-    const away = out.multiplyScalar(was ? .6 : 1); if (was) away.applyQuaternion(spin.copy(group.quaternion).invert()).add(was.away); u.wound.value = e.u.wound.value; u.dissolve.value = was?.u.dissolve.value ?? 0;
-    list.push({ group, body: p.body, wounds: p.wounds, side: p.side, skeleton, bones, away, of: e, u, age: 0, v, w, at, rest: false, look: 0 });
+    const away = out.multiplyScalar(was ? .6 : 1); if (was) away.applyQuaternion(spin.copy(group.quaternion).invert()).add(was.away); u.wound.value = e.u.wound.value; u.woundPos.value.copy(e.u.woundPos.value); u.dissolve.value = was?.u.dissolve.value ?? 0;
+    list.push({ group, body: p.body, wounds: p.wounds, side: p.side, skeleton, bones, away, of: e, u, age: 0, v, w, at, rest: false, look: 0 }); for (const c of p.wounds) this.bleed?.wound(e, c, list.at(-1));
   }
   /** Too many parts. While they are kept the smallest go first, otherwise the oldest out of sight. */
   private trim(e: Enemy) {
@@ -61,7 +63,7 @@ export class Pieces {
   /** Every loose part there is, always in the same order. */
   parts() { return [...this.litter, ...this.all.flatMap(e => e.loose)]; }
   private lose(l: Loose) { for (const a of [l.of.loose, this.litter]) { const i = a.indexOf(l); if (i >= 0) a.splice(i, 1); } this.drop(l); }
-  private drop(l: Loose) { this.clear(l.group); if (l.solid) this.physics.remove(l.solid); l.solid = undefined; }
+  private drop(l: Loose) { this.bleed?.close(l.of, l); this.clear(l.group); if (l.solid) this.physics.remove(l.solid); l.solid = undefined; }
 
   /** One fixed step of falling. */
   step(dt: number) {
@@ -72,12 +74,13 @@ export class Pieces {
       for (const l of L) { const b = l.solid!; if (l.rest = b.isSleeping()) continue; if (l.age > SETTLE) { b.setAngularDamping(4); b.setLinearDamping(1); if (l.age > l.look + .5) { const p = b.translation() as Vector3, q = b.rotation() as Quaternion; if (l.was && l.was.p.distanceTo(p) < .006 && l.was.q.angleTo(q) < .09) b.sleep(); l.was = { p: new Vector3().copy(p), q: new Quaternion().copy(q) }; l.look = l.age; } } /* round ones would rock for ages, thin ones shiver: whatever has gone nowhere in half a second is done */ l.at.copy(b.translation() as Vector3); l.group.quaternion.copy(b.rotation() as Quaternion); l.group.position.copy(l.shape!.center).applyQuaternion(l.group.quaternion).negate().add(l.at); if (l.at.y < GONE) this.lose(l); }
     }
     for (const l of this.parts()) { l.age += dt; l.u.dry.value = Math.min(1, l.u.dry.value + dt / 20); l.u.wound.value *= Math.exp(-3 * dt); if (!this.keep && l.age > Q.fade) { l.u.dissolve.value = (l.age - Q.fade) / FADE; if (l.age > Q.fade + FADE) this.lose(l); } }
+    this.bleed?.step(dt);
   }
   /** Whether both his feet are still on him. */
   private stands(e: Enemy) { const b = e.body!; let l = false, r = false; if (e.stands?.[0] === b) return e.stands[1]; for (let i = 0; i < b.joint.length && !(l && r); i += 4) { const k = this.limb[b.joint[i]]; if (k === 10) l = true; else if (k === 11) r = true; } e.stands = [b, l && r]; return l && r; }
   /** With a leg gone the rest of him falls too, stiff as he is until bodies can bend (step 7 of the plan). */
   private topple(e: Enemy) {
-    const body = e.body!, main = e.main!; this.free(e); e.down = true; const back = e.forward(new Vector3()).multiplyScalar(.25); this.release(e, e.loose, { body, wounds: [], side: 1 }, this.still(e), this.pose(e), back); this.clear(main); e.main = new Group(); const l = e.loose.at(-1)!; l.u.dry.value = e.u.dry.value; l.w.set(0, 0, 0);
+    const body = e.body!, main = e.main!; this.bleed?.close(e); this.free(e); e.down = true; const back = e.forward(new Vector3()).multiplyScalar(.25); this.release(e, e.loose, { body, wounds: [], side: 1 }, this.still(e), this.pose(e), back); this.clear(main); e.main = new Group(); const l = e.loose.at(-1)!; l.u.dry.value = e.u.dry.value; l.w.set(0, 0, 0);
   }
   /** What still stands stops falling parts: one solid per limb, moving with its bone. */
   private follow(e: Enemy) {
@@ -89,9 +92,9 @@ export class Pieces {
   /** Holds the parts a little apart so the wounds show, wherever they have fallen. */
   spread(far: number, dt: number) { const k = 1 - Math.exp(-9 * dt); for (const l of this.parts()) { if (l.solid) { this.physics.remove(l.solid); l.solid = undefined; } l.v.set(0, 0, 0); l.w.set(0, 0, 0); l.group.position.lerp(mid.copy(l.away).multiplyScalar(far), k); l.group.quaternion.slerp(spin.identity(), k); if (l.shape) l.at.copy(l.shape.center).applyQuaternion(l.group.quaternion).add(l.group.position); } }
   /** Makes a thrall whole again. leave: what came off him stays on the ground. */
-  restore(e: Enemy, leave = false) { if (!e.main) return; this.free(e); this.clear(e.main); if (leave) this.litter.push(...e.loose); else for (const l of e.loose) this.drop(l); e.loose = []; e.main = e.body = e.stands = undefined; e.down = false; e.u.dry.value = 0; for (const m of e.rig.meshes) m.visible = true; }
+  restore(e: Enemy, leave = false) { if (!e.main) return; this.bleed?.close(e); this.free(e); this.clear(e.main); if (leave) this.litter.push(...e.loose); else for (const l of e.loose) this.drop(l); e.loose = []; e.main = e.body = e.stands = undefined; e.down = false; e.u.dry.value = 0; for (const m of e.rig.meshes) m.visible = true; }
   /** Everyone whole, nothing on the ground, and the solid world as new. */
-  reset() { for (const e of this.all) this.restore(e); for (const l of this.litter) this.drop(l); this.litter = []; this.physics.reset(); }
+  reset() { for (const e of this.all) this.restore(e); for (const l of this.litter) this.drop(l); this.litter = []; this.physics.reset(); this.bleed?.clear(); }
   /** Call before drawing. */
   sync(renderer: WebGPURenderer) { sendWounds(renderer); }
   private clear(g?: Group) { if (!g) return; g.removeFromParent(); g.traverse(o => { const m = o as SkinnedMesh; if (m.isMesh) m.geometry.dispose(); }); }

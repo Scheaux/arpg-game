@@ -6,6 +6,7 @@ interface P { x: Vector3; v: Vector3; life: number; age: number; s0: number; s1:
 
 /** Camera-facing instanced quads. Blood and sparks stretch along their velocity. */
 export class Particles {
+  /** A drop reached the floor. True if it is gone, false if there is no floor here. */ land?: (p: P) => boolean;
   mesh: Mesh; list: P[] = []; private A: InstancedBufferAttribute; private B: InstancedBufferAttribute; private D: InstancedBufferAttribute;
   constructor(public kind: Kind, private max: number) {
     const g = new InstancedBufferGeometry(), q = new PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); g.setAttribute('normal', q.attributes.normal);
@@ -31,7 +32,7 @@ export class Particles {
     this.list.push({ age: 0, s0: .1, s1: .1, rot: 0, spin: 0, seed: 0, drag: 0, g: 0, alpha: 1, col: [1, 1, 1], ...p, x: p.x.clone(), v: p.v.clone() });
   }
   step(dt: number) {
-    for (const p of this.list) { p.age += dt; p.v.multiplyScalar(Math.exp(-p.drag * dt)); p.v.y -= p.g * dt; p.x.addScaledVector(p.v, dt); p.rot += p.spin * dt; if (p.g && p.x.y < .012) { p.x.y = .012; p.v.set(0, 0, 0); p.g = 0; p.s1 = p.s0 *= .8; p.life = p.age + 2.2; } }
+    for (const p of this.list) { p.age += dt; p.v.multiplyScalar(Math.exp(-p.drag * dt)); p.v.y -= p.g * dt; p.x.addScaledVector(p.v, dt); p.rot += p.spin * dt; if (p.g && p.x.y < .012 && this.land) { if (p.x.y > -.2 && this.land(p)) p.life = 0; } else if (p.g && p.x.y < .012) { p.x.y = .012; p.v.set(0, 0, 0); p.g = 0; p.s1 = p.s0 *= .8; p.life = p.age + 2.2; } }
     this.list = this.list.filter(p => p.age < p.life);
   }
   sync() {

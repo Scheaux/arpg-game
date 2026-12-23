@@ -1,6 +1,6 @@
 # Dismemberment plan
 
-Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces) and 5 (the slash) are built and checked. Next: step 6, blood.
+Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces), 5 (the slash) and 6 (blood) are built and checked: the first version is complete. Next: step 7, bodies that collapse.
 
 **Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
 
@@ -54,7 +54,8 @@ Things in the code this has to respect:
 | `src/gore/flesh.ts` | Paints wounds, and their material |
 | `src/gore/anatomy.ts` | Where bones and organs are |
 | `src/gore/Pieces.ts` | Loose pieces: physics bodies, limits, fading, clean-up |
-| `src/gore/Stains.ts` | Blood mask for floors |
+| `src/gore/Stains.ts` | Blood mask for floors, splashes on walls |
+| `src/gore/Bleed.ts` | Spurts, trails, pools: everything that bleeds |
 | `src/gore/physics.ts` | Rapier setup, level colliders, stepping, reset |
 | `src/game/slash.ts` | Timing and feel of the slash, like `impale.ts` |
 
@@ -111,7 +112,7 @@ Add Rapier, with one solid shape per piece built from its outline. Pieces hit th
 - **Speed:** one kill costs about 0.4 ms per frame while its pieces fall, twelve moving pieces about 1 ms. Loading takes 0.4 s longer, and the download grows by 1.7 MB.
 
 ### 5. The slash
-Start from the sword swings already in the clip library (`Sword_Regular_A`, `B`, `C`) and judge them in the test room before choosing. A killing blow cuts, with a short freeze as the blade passes through. Other hits stagger. Impale stays as it is.
+Start from the sword swings already in the clip library (`Sword_Regular_A`, `B`, `C`) and judge them in the test room before choosing. A killing blow cuts, with a short freeze as the blade passes through. Other hits stagger. Impale stays as it is (it was changed afterwards: she now comes out of the teleport with a quick cut that leads into these three blows).
 **Done when** the cut matches the visible blade within 5 cm and 5°, and her arms and blades clear her own body, as already checked for Impale.
 
 **Built** in `src/game/slash.ts` as the basic attack, on the left mouse button instead of E. Three blows (`Sword_Regular_A`, `B`, `C`) worth 300 damage together, one thrall's health. What turned out differently:
@@ -124,6 +125,16 @@ Start from the sword swings already in the clip library (`Sword_Regular_A`, `B`,
 ### 6. Blood
 Stumps spurt with a slowing heartbeat, and pieces trail blood. Drops paint the mask where they land, and pools grow under bodies. Two 2048-pixel masks, one per half of the level, give about 2 cm per pixel. Walls get a small, limited number of decals.
 **Done when** 200 kills cost no more per frame than one.
+
+**Built** in `src/gore/Stains.ts` and `Bleed.ts`. What turned out differently:
+
+- **One mask, not two.** It covers the walkable part of the level at 2 cm per point on High, and also notes when each drop landed, so blood darkens and dries over 40 s.
+- **Splats keep the larger value where they overlap,** so the order of painting does not matter and replays are exact.
+- **Stone near the floor reads the mask too,** or the bridge and steps would stay clean.
+- **Wall splashes are found with rays** through the physics world, and shrink until they fit on the wall.
+- **Speed:** no measurable difference in frame time from the version without blood.
+- **The gore setting is in the bottom bar:** Full, Blood only, Off.
+- **The bloom has an upper limit now.** The moon mirrored in puddles used to fog the screen in the graveyard.
 
 **First version ends here.**
 
@@ -140,8 +151,8 @@ Needs thralls that chase and attack first. Hits then add up per body region: los
 | Loose pieces | 24 | 14 | 8 |
 | Collapsing bodies at once (step 7) | 6 | 4 | 2 |
 | Pieces fade after | 60 s | 40 s | 20 s |
-| Wall stains | 128 | 64 | 24 |
-| Blood mask size | 2048 | 1024 | 1024 |
+| Wall splashes | 96 | 48 | 20 |
+| Blood mask, points per metre | 50 | 40 | 28 |
 
 Over the limit, the oldest piece off screen goes first.
 
@@ -163,8 +174,8 @@ Over the limit, the oldest piece off screen goes first.
 Work can start with the defaults.
 
 1. **When does the slash cut?** Default: killing blows only. Alternative: any strong hit, once step 8 exists.
-2. **Does Impale get its own finisher?** Default: no. Alternative: on a kill, she tears the blade out sideways through the ribs.
-3. **Is there a gore setting?** Default: yes, with Full, Blood only and Off.
+2. **Does Impale get its own finisher?** Settled: no. It leads into the basic attack, whose killing blow cuts.
+3. **Is there a gore setting?** Settled: yes, with Full, Blood only and Off.
 
 ## References
 
