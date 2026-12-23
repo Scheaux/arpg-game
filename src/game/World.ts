@@ -327,21 +327,7 @@ export class World {
       this.sparks(e.wound(new Vector3()), 7);
     }
     if (this.once('vanish', S.events.vanish, t)) {
-      this.ghost.position.copy(h.group.position);
-      this.ghost.quaternion.copy(h.group.quaternion);
-      const map: Record<string, Object3D> = {};
-      h.group.traverse(o => {
-        if ((o as any).isBone) map[o.name] = o;
-      });
-      this.ghost.traverse(o => {
-        const s = map[o.name];
-        if (s) {
-          o.position.copy(s.position);
-          o.quaternion.copy(s.quaternion);
-        }
-      });
-      this.ghost.updateMatrixWorld(true);
-      this.ghostFade.value = 1;
+      this.leaveGhost();
       this.puff(h.pos, 20);
     }
   }
@@ -359,7 +345,27 @@ export class World {
       this.throwTrail.push(p.position.clone().sub(s), p.position.clone().add(s));
     }
   }
-  private puff(at: Vector3, n: number) {
+  /** An echo of her stays where she is right now, and fades. */
+  leaveGhost() {
+    const h = this.hero;
+    this.ghost.position.copy(h.group.position);
+    this.ghost.quaternion.copy(h.group.quaternion);
+    const map: Record<string, Object3D> = {};
+    h.group.traverse(o => {
+      if ((o as any).isBone) map[o.name] = o;
+    });
+    this.ghost.traverse(o => {
+      const s = map[o.name];
+      if (s) {
+        o.position.copy(s.position);
+        o.quaternion.copy(s.quaternion);
+      }
+    });
+    this.ghost.updateMatrixWorld(true);
+    this.ghostFade.value = 1;
+  }
+  /** Smoke and blue sparks around a point on the ground. */
+  puff(at: Vector3, n: number) {
     if (!this.vfx) return;
     for (let i = 0; i < n; i++) {
       const a = this.r() * 6.283,

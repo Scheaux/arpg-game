@@ -192,6 +192,22 @@ export async function drive({ open, ok, fast, say, soft }) {
       `${some} left, ${back} a little later`,
     );
   }
+  {
+    // Space in Free play, with a direction
+    await live.evaluate(() => {
+      lab.world.reset();
+      window.rolls = 0;
+      lab.world.onEvent = n => n === 'roll' && window.rolls++;
+    });
+    await wait(200);
+    await live.keyboard.down('d');
+    await live.keyboard.press('Space');
+    await wait(150);
+    const [n, vx, playing] = await live.evaluate(() => [window.rolls, lab.hero.vel.x, lab.ui.playing]);
+    await live.keyboard.up('d');
+    ok('Space rolls where WASD points, and does not pause', n === 1 && vx > 5 && playing, `${vx.toFixed(1)} m/s`);
+    await wait(500);
+  }
   await live.click('#mode [data-v=cut]');
   await live.waitForTimeout(300);
   const mid = await live.evaluate(() => {

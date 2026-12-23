@@ -136,6 +136,7 @@ export class Assassin extends Actor {
   /** Begins an act. blow: which one of SLASH follows if there is a click meanwhile. */
   perform(act: Act, blow = 0) {
     this.stop();
+    this.ghost = 0;
     this.act = act;
     this.then = blow;
   }
@@ -271,7 +272,7 @@ export class Assassin extends Actor {
   private stepAct(dt: number) {
     const a = this.act;
     if (!a) return false;
-    if (!(a.free && this.wish.lengthSq() > 0.1) && a.step(this, dt)) return true;
+    if (!(a.free && (this.next || this.wish.lengthSq() > 0.1)) && a.step(this, dt)) return true;
     a.end?.(this);
     this.act = undefined;
     this.blows++;
@@ -316,7 +317,8 @@ export class Assassin extends Actor {
   /** Lifts any foot that a transition pushes into the floor, bending the knee instead of sinking. */
   private ground() {
     for (const s of ['l', 'r']) {
-      const low = Math.min(this.rig.pos('ball_' + s, v).y - 0.012, this.rig.pos('foot_' + s, w).y - 0.06);
+      const toe = Math.min(this.rig.pos('ball_' + s, v).y - 0.012, this.rig.pos(`ball_leaf_${s}`, v).y + 0.02),
+        low = Math.min(toe, this.rig.pos('foot_' + s, w).y - 0.06);
       if (low < 0) this.rig.ik('thigh_' + s, 'calf_' + s, 'foot_' + s, this.rig.pos('foot_' + s, new Vector3()).setY(w.y - low), 1);
     }
   }

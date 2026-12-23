@@ -6,7 +6,7 @@ Written for coding agents that start from a fresh clone, on a machine without a 
 |---|---|---|---|---|
 | 1 | [Foundation for skills](#task-1-foundation-for-skills) | nothing | nothing: do it alone | built |
 | 2 | [Knife throw](#task-2-knife-throw-right-mouse-button) | 1 | 3, 4, 5, 6 | built |
-| 3 | [Shadow Step](#task-3-shadow-step-space) | 1 | 2, 4, 5, 6 | open |
+| 3 | [Shadow Step](#task-3-shadow-step-space) | 1 | 2, 4, 5, 6 | built |
 | 4 | [Running to the target](#task-4-running-to-the-target) | 1 | 2, 3, 5, 6 | open |
 | 5 | [Bodies that collapse](#task-5-bodies-that-collapse) | 1 | 2, 3, 4, 6 | open |
 | 6 | [Thousand Cuts](#task-6-thousand-cuts-r) | 1 | 2, 3, 4, 5 | open |
@@ -268,6 +268,13 @@ In `Pieces.ts`, add `bone(of: Enemy | Loose, i: number, out: Matrix4)`: where bo
 - 100 rolls from random places in the castle never end outside the floor or in an obstacle.
 - Rolling through a thrall leaves her behind him with his wound open, and a click then lands the dash cut on him within .25 s.
 - No joint jumps between running, roll and running. Nothing of her is lower than -5 cm, cloak included. It works in the middle of each of the four blows.
+
+**Built.** `tools/checks/shadow.mjs`. What turned out differently:
+- **The clip runs slower between .58 and .70,** where she drops onto her back. At an even speed her hips stopped within one step, which looked like a slam.
+- **She turns round to him inside the smoke,** from .27 s on, while there is nothing of her to see. The three steps of her turn into the roll fall partly before that, so a roll backwards is the one place where joints do move further than usual.
+- **How far she comes out behind him** is counted from the moment a click or running may take over (.42 s), which is 94% of the way.
+- **The cloak needed nothing.** It is never lower than 2.5 cm and follows her round.
+- **Two older bugs came to light.** `Level.solve` could not get past a grave closer to the edge of the floor than she is wide, and left her standing in it. And her toes could dip 7 cm into the floor in a transition: `ground` only looked at the ball of the foot.
 
 ---
 
