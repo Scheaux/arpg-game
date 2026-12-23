@@ -1,0 +1,90 @@
+import { BufferGeometry, Mesh, Object3D, PlaneGeometry, Quaternion, Vector3 } from 'three/webgpu';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type { RigidBody, World } from '@dimforge/rapier3d-compat';
+import type { Solid } from '../looks/kit';
+import type { Carcass } from './slice';
+
+let R: typeof RAPIER;
+/** A megabyte and a half, so it loads beside the models. */
+export async function loadPhysics() { R = (await import('@dimforge/rapier3d-compat')).default; await R.init(); }
+
+/** Who touches whom: the level stops everything, parts also hit each other and the limbs of a thrall who is still standing. */
+const LEVEL = 1, PART = 2, LIMB = 4, touch = (is: number, hits: number) => (is << 16 | hits) >>> 0;
+/** Directions spread evenly over a ball. The furthest point along each gives the outline of a shape. */
+const fan = (n: number) => Float32Array.from({ length: n * 3 }, (_, i) => { const k = Math.floor(i / 3), y = 1 - (2 * k + 1) / n, r = Math.sqrt(1 - y * y), a = k * 2.399963; return [Math.cos(a) * r, y, Math.sin(a) * r][i % 3]; });
+const FINE = fan(96), COARSE = fan(30);
+/** The points of p that make up its outline. */
+function rim(p: ArrayLike<number>, dirs = FINE, of?: ArrayLike<number>) {
+  const n = of ? of.length : p.length / 3, got = new Set<number>(); if (n < 4) return null;
+  for (let d = 0; d < dirs.length; d += 3) { const x = dirs[d], y = dirs[d + 1], z = dirs[d + 2]; let best = -1e9, at = 0; for (let k = 0; k < n; k++) { const i = (of ? of[k] : k) * 3, s = p[i] * x + p[i + 1] * y + p[i + 2] * z; if (s > best) { best = s; at = i; } } got.add(at); }
+  const out = new Float32Array(got.size * 3); let o = 0; for (const i of got) { out[o++] = p[i]; out[o++] = p[i + 1]; out[o++] = p[i + 2]; } return out;
+}
+
+/** A part as solid shapes, one per limb segment, around its middle. */
+export interface Shape { center: Vector3; hulls: Float32Array[]; limbs: number[] }
+/** bones: 16 numbers per joint, rest pose to world. limb: which limb a joint belongs to. */
+export function shapeOf(b: Carcass, bones: Float32Array, limb: ArrayLike<number>): Shape {
+  const n = b.rep.length, at = new Float32Array(n * 3), of: number[][] = [], used = new Uint8Array(n); for (const v of b.tri) used[b.weld[v]] = 1;
+  for (let w = 0; w < n; w++) {
+    if (!used[w] || !b.body[w]) continue; const v = b.rep[w], X = b.pos[v * 3], Y = b.pos[v * 3 + 1], Z = b.pos[v * 3 + 2]; let x = 0, y = 0, z = 0, most = -1, j = 0;
+    for (let k = v * 4; k < v * 4 + 4; k++) { const g = b.weight[k]; if (!g) continue; const m = b.joint[k] * 16; if (g > most) { most = g; j = b.joint[k]; } x += g * (bones[m] * X + bones[m + 4] * Y + bones[m + 8] * Z + bones[m + 12]); y += g * (bones[m + 1] * X + bones[m + 5] * Y + bones[m + 9] * Z + bones[m + 13]); z += g * (bones[m + 2] * X + bones[m + 6] * Y + bones[m + 10] * Z + bones[m + 14]); }
+    at[w * 3] = x; at[w * 3 + 1] = y; at[w * 3 + 2] = z; (of[limb[j]] ??= []).push(w);
+  }
+  const center = new Vector3(), hulls: Float32Array[] = [], limbs: number[] = []; let c = 0;
+  of.forEach((l, i) => { const h = l && rim(at, COARSE, l); if (h) { hulls.push(h); limbs.push(i); } });
+  for (const h of hulls) for (let i = 0; i < h.length; i += 3) { center.x += h[i]; center.y += h[i + 1]; center.z += h[i + 2]; c++; } if (c) center.divideScalar(c);
+  for (const h of hulls) for (let i = 0; i < h.length; i += 3) { h[i] -= center.x; h[i + 1] -= center.y; h[i + 2] -= center.z; } return { center, hulls, limbs };
+}
+
+/** The solid world: the level never moves, body parts fall. Rebuilt from the same bytes on every reset, so the same cuts land the same way. */
+export class Physics {
+  private world: World; private fresh: Uint8Array; private used = false; /** Fixed shapes in the level */ solids = 0;
+  constructor(level: Object3D, dt: number) {
+    const w = new R.World({ x: 0, y: -9.81, z: 0 }); w.timestep = dt; w.integrationParameters.maxCcdSubsteps = 2; let ground = false; level.updateMatrixWorld(true);
+    const put = (d: RAPIER.ColliderDesc | null) => { if (!d) return; w.createCollider(d.setFriction(.85).setRestitution(.02).setCollisionGroups(touch(LEVEL, PART))); this.solids++; };
+    level.traverse(o => { for (const s of (o.userData.solids ?? []) as Solid[]) {
+      if ('box' in s) put(R.ColliderDesc.cuboid(s.box[0] / 2, s.box[1] / 2, s.box[2] / 2).setTranslation(s.p.x, s.p.y, s.p.z).setRotation(s.q));
+      else if ('lump' in s) { const h = rim((s.lump as Object3D).isObject3D ? points(s.lump as Object3D, s.up) : (s.lump as BufferGeometry).attributes.position.array); if (h) put(R.ColliderDesc.convexHull(h)); }
+      else if ('faces' in s) { const g = s.faces, p = g.attributes.position; put(R.ColliderDesc.trimesh(new Float32Array(p.array), g.index ? new Uint32Array(g.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i), R.TriMeshFlags.FIX_INTERNAL_EDGES)); }
+      else { ground = true; field(s.ground).forEach(put); }
+    } });
+    if (!ground) put(R.ColliderDesc.cuboid(40, 1, 40).setTranslation(0, -1, 0)); // the plain test room
+    this.fresh = w.takeSnapshot(); w.free(); this.world = R.World.restoreSnapshot(this.fresh);
+  }
+  reset() { if (!this.used) return; this.world.free(); this.world = R.World.restoreSnapshot(this.fresh); this.used = false; }
+  /** A loose part. It starts where p and q put it, moving at v and turning at w. */
+  part(s: Shape, p: Vector3, q: Quaternion, v: Vector3, w: Vector3) {
+    this.used = true; const b = this.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinvel(v.x, v.y, v.z).setAngvel(w).setCcdEnabled(true).setLinearDamping(.05).setAngularDamping(.6));
+    for (const h of s.hulls) this.solid(h, b, d => d.setDensity(1000).setFriction(.8).setRestitution(.02).setContactSkin(.002).setCollisionGroups(touch(PART, LEVEL | PART | LIMB))); if (!s.hulls.length) this.world.createCollider(R.ColliderDesc.ball(.025).setDensity(1000).setCollisionGroups(touch(PART, LEVEL)), b); return b;
+  }
+  /** A limb of a thrall who is still standing: it follows him, and parts slide off it. at: its bone, 16 numbers. */
+  limb(hull: Float32Array, at: Pose) { this.used = true; const b = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(at.p.x, at.p.y, at.p.z).setRotation(at.q)); this.solid(hull, b, d => d.setFriction(.3).setCollisionGroups(touch(LIMB, PART))); return b; }
+  /** The shape stretched around h. A sliver too thin to have a volume gets the box around it. */
+  private solid(h: Float32Array, b: RigidBody, set: (d: RAPIER.ColliderDesc) => RAPIER.ColliderDesc) {
+    try { const d = R.ColliderDesc.convexHull(h); if (d) { this.world.createCollider(set(d), b); return; } } catch { /* Rapier only notices here, before it changes anything */ }
+    const a = [1e9, 1e9, 1e9], z = [-1e9, -1e9, -1e9]; for (let i = 0; i < h.length; i++) { a[i % 3] = Math.min(a[i % 3], h[i]); z[i % 3] = Math.max(z[i % 3], h[i]); } const half = (k: number) => Math.max(.008, (z[k] - a[k]) / 2);
+    this.world.createCollider(set(R.ColliderDesc.cuboid(half(0), half(1), half(2)).setTranslation((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, (a[2] + z[2]) / 2)), b);
+  }
+  remove(b: RigidBody) { this.world.removeRigidBody(b); }
+  step() { if (this.used) this.world.step(); }
+}
+export interface Pose { p: Vector3; q: Quaternion }
+export type { RigidBody };
+
+/** Every point of an object where it stands; up: only those this far above its foot. */
+function points(o: Object3D, up = 1e9) {
+  const out: number[] = [], v = new Vector3(), y0 = o.getWorldPosition(new Vector3()).y; o.updateWorldMatrix(true, true);
+  o.traverse(c => { const m = c as Mesh; if (!m.isMesh) return; const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); if (v.y < y0 + up) out.push(v.x, v.y, v.z); } }); return out;
+}
+/** The ground: solid slabs where it is flat, so nothing gets stuck in a thin surface, and its own grid of heights everywhere else. */
+function field(g: PlaneGeometry) {
+  const { width: w, height: d, widthSegments: nx, heightSegments: nz } = g.parameters, P = g.attributes.position, H = new Float32Array((nx + 1) * (nz + 1)); for (let z = 0; z <= nz; z++) for (let x = 0; x <= nx; x++) H[x * (nz + 1) + z] = P.getY(z * (nx + 1) + x);
+  const flat = new Uint8Array(nx * nz), h = (x: number, z: number) => H[x * (nz + 1) + z], out: RAPIER.ColliderDesc[] = []; for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) flat[z * nx + x] = +(Math.max(Math.abs(h(x, z)), Math.abs(h(x + 1, z)), Math.abs(h(x, z + 1)), Math.abs(h(x + 1, z + 1))) < 1e-4);
+  for (let z = 1; z < nz; z++) for (let x = 1; x < nx; x++) if (flat[z * nx + x] && flat[z * nx + x - 1] && flat[(z - 1) * nx + x] && flat[(z - 1) * nx + x - 1]) H[x * (nz + 1) + z] = -.6; // out of the way, under the slabs
+  g.computeBoundingBox(); const c = g.boundingBox!.getCenter(new Vector3()), X = (i: number) => c.x - w / 2 + i / nx * w, Z = (i: number) => c.z - d / 2 + i / nz * d;
+  for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { // the widest run of flat squares, then as deep as it stays that wide
+    if (!flat[z * nx + x]) continue; let a = x, b = z; while (a < nx && flat[z * nx + a]) a++; for (b = z + 1; b < nz; b++) { let i = x; while (i < a && flat[b * nx + i]) i++; if (i < a) break; } for (let j = z; j < b; j++) flat.fill(0, j * nx + x, j * nx + a);
+    out.push(R.ColliderDesc.cuboid((X(a) - X(x)) / 2, .5, (Z(b) - Z(z)) / 2).setTranslation((X(a) + X(x)) / 2, -.5, (Z(b) + Z(z)) / 2));
+  }
+  out.push(R.ColliderDesc.heightfield(nz, nx, H, { x: w, y: 1, z: d }, R.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(c.x, 0, c.z)); return out;
+}

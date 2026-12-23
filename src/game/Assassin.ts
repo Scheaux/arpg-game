@@ -6,6 +6,7 @@ import { Actor } from './Actor';
 import { Enemy } from './Enemy';
 import { IMPALE } from './impale';
 import { Skill, ease, track } from './skill';
+import { SLASH, STAND, Swing, clipTime, lifted } from './slash';
 
 export const RUN = 5.4;
 const v = new Vector3(), w = new Vector3();
@@ -13,6 +14,7 @@ const v = new Vector3(), w = new Vector3();
 export class Assassin extends Actor {
   cloak: Cloak; right = new Object3D(); left = new Object3D(); hasRight = true; t = -1; target: Enemy | null = null; seg = -1; wish = new Vector3(); aimYaw = 0;
   skill: Skill = IMPALE; private planted: Vector3 | null = null; private socket = new Matrix4();
+  /** The basic attack: which blow, how far into it, and what follows. */ blow = -1; blowT = 0; private next?: { e: Enemy | null; yaw: number }; private stride = 0;
   private fist: Pose; private fingers: Float32Array;
   constructor(bank: ClipBank, model: Object3D, dagger: Object3D) {
     super(bank, model, 'Sword_Idle', 'Jog_Fwd_Loop', 6.45);
@@ -28,8 +30,18 @@ export class Assassin extends Actor {
     this.socket.copy(this.right.matrix);
   }
   get casting() { return this.t >= 0; }
-  reset() { this.t = this.seg = -1; this.planted = null; this.right.matrix.copy(this.socket); this.hasRight = true; this.vel.set(0, 0, 0); this.wish.set(0, 0, 0); this.idleT = this.locoT = this.runW = 0; this.lean.set(0, 0, 0); this.u.dissolve.value = 0; this.inert.reset(); this.mode = ''; this.step(1e-3); this.cloak.reset(); }
-  cast(e: Enemy, skill: Skill) { this.skill = skill; this.planted = null; this.target = e; this.t = 0; this.seg = -1; this.vel.multiplyScalar(.3); this.yaw = Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z); }
+  get swing(): Swing | undefined { return SLASH[this.blow]; }
+  reset() { this.t = this.seg = this.blow = -1; this.next = undefined; this.target = null; this.planted = null; this.right.matrix.copy(this.socket); this.hasRight = true; this.vel.set(0, 0, 0); this.wish.set(0, 0, 0); this.idleT = this.locoT = this.runW = 0; this.lean.set(0, 0, 0); this.u.dissolve.value = 0; this.inert.reset(); this.mode = ''; this.step(1e-3); this.cloak.reset(); }
+  cast(e: Enemy, skill: Skill) { this.skill = skill; this.blow = -1; this.next = undefined; this.planted = null; this.target = e; this.t = 0; this.seg = -1; this.vel.multiplyScalar(.3); this.yaw = Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z); }
+  /** Strikes at e, or along yaw if there is nobody. During a blow it is remembered as the next one of the three. */
+  attack(e: Enemy | null, yaw: number) { if (this.casting) return false; this.next = { e, yaw }; if (!this.swing) this.strike(0); return true; }
+  private strike(i: number) { const { e, yaw } = this.next!; this.next = undefined; this.blow = i; this.blowT = 0; if (e) this.target = e; this.aimYaw = e ? Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z) : yaw; this.stride = e ? Math.max(-.25, e.pos.distanceTo(this.pos) - STAND) : SLASH[i].step; this.enter('blow' + i, i ? .025 : .035); }
+  private stepSwing(dt: number) {
+    let S = this.swing!; this.blowT += dt; if (this.next?.e && !this.next.e.alive) this.next = undefined; if (this.next && this.blowT >= S.chain) { this.strike((this.blow + 1) % SLASH.length); S = this.swing!; }
+    const t = this.blowT; if (t >= S.end || t > S.free && this.wish.lengthSq() > .1) { this.blow = -1; this.enter('loco', t >= S.end && S.end > 1 ? .07 : .11); this.idleT = 0; this.locomotion(dt, this.pose); return; }
+    this.turn(this.aimYaw, 28, dt); this.vel.multiplyScalar(Math.exp(-18 * dt)); const went = (x: number) => ease(Math.min(1, Math.max(0, x / S.hit)), 'inOut') * this.stride; this.pos.addScaledVector(this.forward(v), went(t) - went(t - dt)).addScaledVector(this.vel, dt);
+    this.runW = 0; this.bank.sample(S.clip, clipTime(S, t), false, this.pose);
+  }
   tip(out: Vector3, y = .345, o = this.right) { return out.set(0, y, 0).applyMatrix4(o.matrixWorld); }
   /** Moves behind the target instantly, carrying the cloak along. */
   teleport() {
@@ -37,15 +49,15 @@ export class Assassin extends Actor {
     this.cloak.transform(this.matrix().multiply(before.invert())); this.cloak.kick(e.forward(v).multiplyScalar(-.014)); this.inert.reset(); this.vel.set(0, 0, 0);
   }
   step(dt: number) {
-    if (this.casting) this.stepSkill(dt); else {
+    if (this.casting) this.stepSkill(dt); else if (this.swing) this.stepSwing(dt); else {
       this.enter('loco', .07); const acc = v.copy(this.vel);
       this.vel.lerp(this.wish, 1 - Math.exp(-(this.wish.lengthSq() ? 13 : 17) * dt)); this.pos.addScaledVector(this.vel, dt); acc.sub(this.vel).divideScalar(-Math.max(dt, 1e-4));
       if (this.vel.lengthSq() > .3) this.turn(Math.atan2(this.vel.x, this.vel.z), 13, dt);
       this.lean.lerp(acc.clampLength(0, 40), 1 - Math.exp(-9 * dt)); this.locomotion(dt, this.pose);
     }
     blend(this.pose, this.fist, 1, this.grip()); this.commit(dt);
-    const f = this.forward(w), ln = this.lean.dot(f) * .28; if (!this.casting && Math.abs(ln) > .05) { this.pitch('spine_01', ln); this.pitch('spine_02', ln * .6); }
-    if (this.casting) this.correct(); this.ground();
+    const f = this.forward(w), ln = this.lean.dot(f) * .28; if (!this.casting && !this.swing && Math.abs(ln) > .05) { this.pitch('spine_01', ln); this.pitch('spine_02', ln * .6); }
+    if (this.casting) this.correct(); else if (this.swing) { const S = this.swing, k = lifted(S, this.blowT); this.raise(S.lift[0] * k, S.lift[1] * k); } this.ground();
     this.cloak.wind.copy(this.vel).multiplyScalar(-1.5); this.cloak.step(dt, this.yaw);
   }
   private grip() { const S = this.skill, open = this.casting && this.t > S.events.release && this.t < S.events.teleport; if (!open) return this.fingers; this._g ??= this.mask(b => /_l$/.test(b) && /^(index|middle|ring|pinky|thumb)/.test(b) ? 1 : 0); return this._g; }
@@ -65,11 +77,15 @@ export class Assassin extends Actor {
   private ground() {
     for (const s of ['l', 'r']) { const low = Math.min(this.rig.pos('ball_' + s, v).y - .012, this.rig.pos('foot_' + s, w).y - .06); if (low < 0) this.rig.ik('thigh_' + s, 'calf_' + s, 'foot_' + s, this.rig.pos('foot_' + s, new Vector3()).setY(w.y - low), 1); }
   }
+  /** Stands her up: hips by m metres with the feet staying put, back by deg degrees. */
+  private raise(m: number, deg: number) {
+    const r = this.rig; if (m > .001) { const L = r.pos('foot_l', new Vector3()), R = r.pos('foot_r', new Vector3()); r.map.pelvis.position.y += m; r.map.pelvis.updateMatrixWorld(true); r.ik('thigh_l', 'calf_l', 'foot_l', L, 1); r.ik('thigh_r', 'calf_r', 'foot_r', R, 1); }
+    if (deg > .01) { this.pitch('spine_01', -deg * .4); this.pitch('spine_02', -deg * .35); this.pitch('spine_03', -deg * .25); }
+  }
   /** Procedural fixes on top of the clip: lift the lunge, keep the feet planted, put the blade in the wound. */
   private correct() {
     const t = this.t, S = this.skill, lift = track(S.pelvisLift, t), sp = track(S.spineLift, t), arm = track(S.armAim, t), r = this.rig;
-    if (lift > .001) { const L = r.pos('foot_l', new Vector3()), R = r.pos('foot_r', new Vector3()); r.map.pelvis.position.y += lift; r.map.pelvis.updateMatrixWorld(true); r.ik('thigh_l', 'calf_l', 'foot_l', L, 1); r.ik('thigh_r', 'calf_r', 'foot_r', R, 1); }
-    if (sp > .01) { this.pitch('spine_01', -sp * .4); this.pitch('spine_02', -sp * .35); this.pitch('spine_03', -sp * .25); }
+    this.raise(lift, sp);
     if (S.headLift) { const x = track(S.headLift, t); if (x) { this.pitch('neck_01', -x * .5); this.pitch('Head', -x * .5); } }
     const wide = S.elbows ? track(S.elbows, t) : 0, elbow = (side: number, back = 0) => new Vector3(Math.cos(this.yaw) * side * .75 - Math.sin(this.yaw) * back, -.75, -Math.sin(this.yaw) * side * .75 - Math.cos(this.yaw) * back); // side: +1 left, -1 right
     if (S.spineYaw) { const y = track(S.spineYaw, t) * Math.PI / 180; if (y) for (const [b, k] of [['spine_01', .3], ['spine_02', .35], ['spine_03', .35]] as const) r.rotateWorld(b, new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), y * k)); }

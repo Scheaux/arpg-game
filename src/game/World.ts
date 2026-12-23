@@ -7,6 +7,8 @@ import { Assassin } from './Assassin';
 import { Enemy } from './Enemy';
 import type { Level } from './Level';
 import { Skill, track } from './skill';
+import { REACH, SEEK, SEVER } from './slash';
+import { plane, type Pieces } from '../gore/Pieces';
 
 export const DT = 1 / 120;
 const v = new Vector3(), w = new Vector3(), UPV = new Vector3(0, 1, 0);
@@ -15,7 +17,7 @@ const v = new Vector3(), w = new Vector3(), UPV = new Vector3(0, 1, 0);
 export class World {
   time = 0; stop = 0; shake = 0; kick = new Vector3(); smoke = new Particles('smoke', 260); blood = new Particles('blood', 700); spark = new Particles('spark', 260);
   slash = new Ribbon([.8, 1.25, 2.1], .1); throwTrail = new Ribbon([1.1, 1.9, 3.4], .2); flash = new PointLight(0xffffff, 0, 7, 1.8); knife: Object3D; ghost: Object3D; ghostFade: { value: number };
-  private fired = new Set<string>(); private from = new Vector3(); private stuck = false; private seed = 1; private drip = 0; private lastTip = new Vector3(); cooldown = 0; vfx = true; onEvent = (_: string) => {};
+  private fired = new Set<string>(); private from = new Vector3(); private stuck = false; private seed = 1; private drip = 0; private lastTip = new Vector3(); cooldown = 0; vfx = true; onEvent = (_: string) => {}; /** Loose body parts */ parts?: Pieces; private cuts: (() => void)[] = []; private landed = false; private was = new Vector3(); private blowAt = -1;
   constructor(public scene: Scene, public hero: Assassin, public enemies: Enemy[], dagger: Object3D, ghostSrc: Object3D, private level?: Level) {
     const fx = new Group(); fx.name = 'fx'; this.knife = dagger; this.knife.visible = false;
     const g = ghostMaterial(); this.ghostFade = g.fade; this.ghost = clone(ghostSrc); this.ghost.traverse(o => { if ((o as Mesh).isMesh) { (o as Mesh).material = g.m; o.castShadow = o.receiveShadow = false; o.frustumCulled = false; o.renderOrder = 1; } });
@@ -24,18 +26,25 @@ export class World {
   private r() { this.seed = (this.seed * 48271) % 2147483647; return this.seed / 2147483647; }
   private rs(a = 1) { return (this.r() * 2 - 1) * a; }
   reset() {
-    this.time = this.stop = this.shake = this.drip = this.cooldown = 0; this.seed = 20261; this.kick.set(0, 0, 0); this.fired.clear(); this.stuck = false; this.knife.visible = false; this.ghostFade.value = 0; this.flash.intensity = 0;
-    for (const p of [this.smoke, this.blood, this.spark]) p.list = []; this.slash.clear(); this.throwTrail.clear(); this.enemies.forEach(e => e.reset()); this.hero.reset();
+    this.time = this.stop = this.shake = this.drip = this.cooldown = 0; this.seed = 20261; this.kick.set(0, 0, 0); this.fired.clear(); this.cuts = []; this.blowAt = -1; this.stuck = false; this.knife.visible = false; this.ghostFade.value = 0; this.flash.intensity = 0;
+    for (const p of [this.smoke, this.blood, this.spark]) p.list = []; this.slash.clear(); this.throwTrail.clear(); this.parts?.reset(); this.enemies.forEach(e => e.reset()); this.hero.reset();
   }
   cast(e: Enemy, S: Skill) { if (this.hero.casting || !e.alive || this.cooldown > 0) return false; if (e.pos.distanceTo(this.hero.pos) > S.range) return false; this.fired.clear(); this.stuck = false; this.hero.cast(e, S); return true; }
+  /** The basic attack, aimed at a point on the ground. */
+  attack(at: Vector3) {
+    const h = this.hero, to = at.clone().sub(h.pos).setY(0), yaw = to.lengthSq() > .01 ? Math.atan2(to.x, to.z) : h.yaw; let best = 1e9, e: Enemy | null = null;
+    for (const x of this.enemies) { if (!x.alive) continue; const d = x.pos.clone().sub(h.pos).setY(0), l = d.length(); if (l > SEEK) continue; const off = Math.abs(Math.atan2(Math.sin(Math.atan2(d.x, d.z) - yaw), Math.cos(Math.atan2(d.x, d.z) - yaw))), near = x.pos.distanceTo(at); if (off > 1 && near > 1.2) continue; const k = near + l * .5; if (k < best) { best = k; e = x; } }
+    return h.attack(e, yaw);
+  }
   private once(n: string, at: number | undefined, t: number) { if (at !== undefined && t >= at && !this.fired.has(n)) { this.fired.add(n); this.onEvent(n); return true; } return false; }
 
   step(real = DT) {
     this.time += real; this.stop = Math.max(0, this.stop - real); const dt = this.stop > 0 ? 0 : real, h = this.hero, S = h.skill, fxdt = this.stop > 0 ? real * .3 : real; this.cooldown = Math.max(0, this.cooldown - real);
     const T = h.casting ? h.t + dt : -1, e = h.target;
     if (T >= 0 && e && T >= S.events.teleport && !this.fired.has('teleport')) { this.puff(h.pos, 12); h.teleport(); this.fired.add('teleport'); this.onEvent('teleport'); this.puff(h.pos, 26); this.slash.clear(); h.hasRight = true; this.knife.visible = false; this.stuck = false; }
-    this.enemies.forEach(x => x.step(dt, real)); h.step(dt); if (this.level && !h.casting) this.level.solve(h.pos);
-    if (h.casting && e && dt > 0) this.skillEvents(e, h.t);
+    if (this.cuts.length) this.cuts.shift()!(); // one per step, during the freeze
+    this.enemies.forEach(x => x.step(dt, real)); if (dt > 0) this.parts?.step(dt); h.step(dt); if (this.level && !h.casting) this.level.solve(h.pos);
+    if (h.casting && e && dt > 0) this.skillEvents(e, h.t); if (h.swing && dt > 0) this.swingEvents(dt);
     if (this.knife.visible && e) this.fly(e, h.t);
     h.right.visible = h.hasRight;
     if (h.casting && h.t > S.events.teleport + .085 && h.t < S.events.contact + .015 && dt > 0) this.slash.push(h.tip(v, .14), h.tip(w, .345));
@@ -47,6 +56,19 @@ export class World {
     this.slash.step(fxdt); this.throwTrail.step(fxdt); this.smoke.step(fxdt); this.blood.step(fxdt); this.spark.step(fxdt);
     this.ghostFade.value = Math.max(0, this.ghostFade.value - fxdt * 2.1); this.flash.intensity *= Math.exp(-19 * real); this.shake *= Math.exp(-11 * real); this.kick.multiplyScalar(Math.exp(-10 * real));
     for (const x of this.enemies) if (x.debuff > 0 && x.alive) { this.drip -= fxdt; if (this.drip < 0) { this.drip = .055; x.wound(v); this.blood.emit({ x: v.add(w.set(this.rs(.05), this.rs(.05), this.rs(.03))), v: w.set(this.rs(.25), .1, this.rs(.25)), life: .9, s0: .017, s1: .011, g: 9, col: [.2, .004, .003] }); } }
+  }
+  /** The basic attack: a trail behind the blade, and whoever stands in its way. */
+  private swingEvents(dt: number) {
+    const h = this.hero, s = h.swing!, t = h.blowT, tip = h.tip(new Vector3()), hand = h.tip(new Vector3(), 0), fast = tip.clone().sub(this.was).divideScalar(dt); this.was.copy(tip);
+    if (this.blowAt < 0 || t < this.blowAt) { this.landed = false; this.slash.clear(); this.onEvent('swing'); } this.blowAt = t; if (t >= s.trail[0] && t <= s.trail[1]) this.slash.push(h.tip(v, .1), h.tip(w, .345));
+    if (this.landed || t < s.hit) return; this.landed = true; const f = h.forward(new Vector3()), way = fast.clone().normalize(), n = new Vector3().crossVectors(tip.clone().sub(hand), way).normalize(); let hits = 0;
+    for (const e of this.enemies) {
+      const d = e.pos.clone().sub(h.pos).setY(0), l = d.length(); if (!e.alive || l > REACH || d.dot(f) < Math.cos(s.arc * Math.PI / 180) * l) continue; hits++; d.normalize();
+      const at = e.chest(new Vector3()), dead = e.hitSlash(d, s); at.y += Math.max(-.45, Math.min(.12, (n.dot(tip) - n.dot(at)) / (Math.abs(n.y) < .05 ? .05 : n.y))); // where the blade's plane crosses his middle
+      this.bleed(at.clone().addScaledVector(d, -.12), way.clone().addScaledVector(d, .35), dead ? 80 : 26, dead ? 4.4 : 3.2); this.sparks(at.clone().addScaledVector(d, -.15), 5);
+      if (dead) { const push = way.clone().multiplyScalar(s.drag).addScaledVector(d, .9); push.y = Math.max(push.y, -.4); this.cuts.push(() => { this.parts?.cut(e, plane(at, n), push); this.onEvent('sever'); }); this.stop = s.stop + SEVER; }
+    }
+    if (hits) { this.stop = Math.max(this.stop, s.stop); this.shake += s.shake; this.kick.copy(way).setY(0).multiplyScalar(s.shake * .9); this.onEvent('slash'); }
   }
   private skillEvents(e: Enemy, t: number) {
     const h = this.hero, S = h.skill, dir = h.forward(new Vector3());

@@ -9,6 +9,8 @@ export type Surf = { c: Texture; n: Texture; a: Texture };
 export type RGB = [number, number, number];
 export interface Layer { s: Surf; scale: number; tint: RGB; sat?: number; rough?: number }
 export interface Ground { base: Layer; over?: Layer; /** share of the ground the second layer covers, 0..1 */ cover?: number; patch?: number; /** 0..1, how much stands under water */ water?: number; waterTint?: RGB; mirror?: boolean; flow?: number; height?: (x: number, z: number) => number; /** area covered: x0, x1, z0, z1 */ area?: [number, number, number, number]; /** rock that shows wherever the ground is steep */ cliff?: Layer; /** adds to or removes from the second layer, -1..1 */ paint?: (p: any) => any }
+/** What things are to falling body parts, kept in userData.solids: a stone block, a lump (the shape stretched around its points), a surface, or a grid of ground heights. A lump given as an object is measured where it stands; up: only its lowest metres. */
+export type Solid = { box: RGB; p: Vector3; q: Quaternion } | { lump: BufferGeometry | Object3D; up?: number } | { faces: BufferGeometry } | { ground: PlaneGeometry };
 export interface Cap { tint: RGB; amount: number; s?: Surf; scale?: number; rough?: number }
 
 const BASE = 'assets/env/', TL = new TextureLoader(), GL = new GLTFLoader();
@@ -57,7 +59,7 @@ export function groundMaterial(g: Ground) {
 }
 export function groundMesh(g: Ground) {
   const [x0, x1, z0, z1] = g.area ?? [-35, 35, -35, 35], geo = new PlaneGeometry(x1 - x0, z1 - z0, Math.round((x1 - x0) / .3), Math.round((z1 - z0) / .3)).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), P = geo.attributes.position; if (g.height) { for (let i = 0; i < P.count; i++) P.setY(i, g.height(P.getX(i), P.getZ(i))); geo.computeVertexNormals(); }
-  const m = groundMaterial(g), mesh = new Mesh(geo, m); mesh.receiveShadow = true; if ((m as any).mirror) mesh.add((m as any).mirror); return mesh;
+  const m = groundMaterial(g), mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.userData.solids = [{ ground: geo }]; if ((m as any).mirror) mesh.add((m as any).mirror); return mesh;
 }
 
 /** Stone and bark for built geometry (uv in metres), with moss, sand or dust settling on whatever faces up. */
@@ -82,9 +84,9 @@ export class Props {
   }
   height(src: Object3D, part: string) { const g = new Group(); g.add(src.getObjectByName(part)!.clone()); g.updateMatrixWorld(true); const b = bounds(g); return b.b.y - b.a.y; }
   /** Puts one named part (or the whole model) on the ground, centred on its own footprint. */
-  put(src: Object3D, part: string | null, x: number, z: number, o: { s?: number; ry?: number; rx?: number; rz?: number; y?: number } = {}) {
+  put(src: Object3D, part: string | null, x: number, z: number, o: { s?: number; ry?: number; rx?: number; rz?: number; y?: number; /** falling parts pass through it */ soft?: boolean } = {}) {
     let n = part ? src.getObjectByName(part) : src; if (!n) throw new Error('no part ' + part); n = n.clone(); n.position.set(0, 0, 0); const g = new Group(); g.add(n); g.updateMatrixWorld(true); const b = bounds(g); n.position.set(-(b.a.x + b.b.x) / 2, -b.a.y, -(b.a.z + b.b.z) / 2);
-    g.scale.setScalar(o.s ?? 1); g.rotation.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0, 'YXZ'); g.position.set(x, o.y ?? 0, z); this.root.add(g); return g;
+    g.scale.setScalar(o.s ?? 1); g.rotation.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0, 'YXZ'); g.position.set(x, o.y ?? 0, z); this.root.add(g); if (!o.soft && !/branch|fern|candle/.test(part ?? '')) g.userData.solids = [{ lump: g }]; return g;
   }
 }
 function bounds(g: Object3D) { const a = new Vector3(1e9, 1e9, 1e9), b = a.clone().negate(), v = new Vector3(); g.traverse(o => { const m = o as Mesh; if (!m.isMesh) return; m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox!; for (let i = 0; i < 8; i++) { v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(m.matrixWorld); a.min(v); b.max(v); } }); return { a, b }; }
@@ -109,10 +111,13 @@ export function banner(w: number, h: number, color: RGB, seed: number) {
   m.maskNode = n.mul(.55).add(cloud1(vec2(t.x.mul(11).add(seed), 1)).mul(.5)).add(float(1).sub(down).mul(.95)).greaterThan(.56); m.colorNode = vec3(...color).mul(cloud1(t.mul(vec2(4, 9)).add(seed)).mul(.9).add(.4)).mul(mix(float(1), float(.45), smoothstep(.36, .3, abs(t.x.sub(.5))).mul(smoothstep(.27, .3, abs(t.x.sub(.5)))))); m.positionNode = positionLocal.add(vec3(0, 0, sway));
   const x = new Mesh(new PlaneGeometry(w, h, 8, 20).translate(0, -h / 2, 0), m); x.castShadow = x.receiveShadow = true; return x;
 }
-const place = (g: BufferGeometry, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) => g.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), ry).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), rx)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), rz)), new Vector3(1, 1, 1)));
+const turned = (ry: number, rx: number, rz: number) => new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), ry).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), rx)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), rz));
 export class Masonry {
-  private parts: BufferGeometry[] = []; constructor(readonly r: Rng) {}
-  add(g: BufferGeometry, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) { this.parts.push(place(g, x, y, z, ry, rx, rz)); return this; }
+  private parts: BufferGeometry[] = []; private solids: Solid[] = []; constructor(readonly r: Rng) {}
+  add(g: BufferGeometry, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0, faces = false) {
+    const p = new Vector3(x, y, z), q = turned(ry, rx, rz), box = (g as BoxGeometry).parameters; this.parts.push(g.applyMatrix4(new Matrix4().compose(p, q, new Vector3(1, 1, 1))));
+    if (g.type === 'BoxGeometry') this.solids.push({ box: [box.width, box.height, box.depth], p, q }); else if (faces) this.solids.push({ faces: g }); else if (g.type !== 'TorusGeometry' && g.type !== 'TubeGeometry') this.solids.push({ lump: g }); /* window frames and rings would be filled in */ return this;
+  }
   box(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) { return this.add(block(w, h, d, this.r), x, y, z, ry, rx, rz); }
   /** A run of coursed stone from a to b. top(t) gives the height along it, so walls can crumble. */
   wall(ax: number, az: number, bx: number, bz: number, top: (t: number) => number, th = .55, ch = .36) {
@@ -133,7 +138,7 @@ export class Masonry {
   /** A tall wall with a broken top and pointed openings. Drawn in x/y, then stood up at (x, z) and turned by ry. Openings: centre, sill, width, height. */
   panel(w: number, top: (x: number) => number, holes: [number, number, number, number][], th: number, x: number, z: number, ry = 0) {
     const s = new Shape(), step = .42; s.moveTo(-w / 2, -.3); s.lineTo(w / 2, -.3); let y = top(w / 2); s.lineTo(w / 2, y); for (let i = w / 2; i > -w / 2 + .01; i -= step) { const n = Math.round(top(Math.max(-w / 2, i - step)) / .3) * .3 + this.r.s(.04); s.lineTo(i + this.r.s(.03), n); y = n; s.lineTo(Math.max(-w / 2, i - step), y); } s.closePath();
-    for (const h of holes) s.holes.push(lancet(...h)); const g = new ExtrudeGeometry(s, { depth: th - .08, bevelSize: .04, bevelThickness: .04, bevelSegments: 1, curveSegments: 12 }).translate(0, 0, -th / 2 + .04), n = g.attributes.position.count; g.setIndex([...Array(n).keys()]); return this.add(g, x, 0, z, ry);
+    for (const h of holes) s.holes.push(lancet(...h)); const g = new ExtrudeGeometry(s, { depth: th - .08, bevelSize: .04, bevelThickness: .04, bevelSegments: 1, curveSegments: 12 }).translate(0, 0, -th / 2 + .04), n = g.attributes.position.count; g.setIndex([...Array(n).keys()]); return this.add(g, x, 0, z, ry, 0, 0, true);
   }
   /** Raised frame around an opening, plus bars and a ring that throw a patterned shadow. */
   tracery([cx, y0, w, h]: [number, number, number, number], x: number, z: number, bars: number, ry = 0) {
@@ -142,7 +147,7 @@ export class Masonry {
     if (bars > 1) { const n = bars + 1, r = w / n / 2; for (let i = 0; i < n; i++) { const u = cx - w / 2 + r * (2 * i + 1), a = new TorusGeometry(r, .055, 6, 18, Math.PI); this.add(a, x + u * Math.cos(ry), spring, z - u * Math.sin(ry), ry); } const R = w * .24, ry0 = spring + w * .36; this.add(new TorusGeometry(R, .07, 6, 28), x + cx * Math.cos(ry), ry0, z - cx * Math.sin(ry), ry); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, g = new TorusGeometry(R * .34, .035, 5, 14).translate(Math.cos(a) * R * .6, Math.sin(a) * R * .6, 0); this.add(g, x + cx * Math.cos(ry), ry0, z - cx * Math.sin(ry), ry); } }
     return this;
   }
-  build(m: MeshStandardNodeMaterial) { const x = new Mesh(mergeGeometries(this.parts)!, m); x.castShadow = x.receiveShadow = true; return x; }
+  build(m: MeshStandardNodeMaterial) { const x = new Mesh(mergeGeometries(this.parts)!, m); x.castShadow = x.receiveShadow = true; x.userData.solids = this.solids; return x; }
 }
 
 /** A leafless tree: every branch forks into thinner, more crooked ones. */

@@ -1,10 +1,10 @@
 # Dismemberment plan
 
-Status: steps 1 (the slicer), 2 (the wound) and 3 (Cut mode) are built and checked. Cut parts hang in the air until step 4. Next: step 4, falling pieces.
+Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces) and 5 (the slash) are built and checked. Next: step 6, blood.
 
 **Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
 
-**First version (steps 1–6):** a slash on E that cuts on killing blows, and a test mode where you draw a line across a thrall and it splits there.
+**First version (steps 1–6):** a slash on the left mouse button that cuts on killing blows, and a test mode where you draw a line across a thrall and it splits there.
 **Later (steps 7–8):** bodies that collapse with physics, and thralls that lose limbs and keep fighting.
 
 ## Decisions
@@ -58,7 +58,7 @@ Things in the code this has to respect:
 | `src/gore/physics.ts` | Rapier setup, level colliders, stepping, reset |
 | `src/game/slash.ts` | Timing and feel of the slash, like `impale.ts` |
 
-Changed: `skill.ts` (optional fields), `Assassin.ts` and `World.ts` (second skill, blade path), `Enemy.ts` (cut state, reset), `Lab.ts` and `index.html` (skill picker, Cut mode), `kit.ts` (floors read the blood mask), `quality.ts` (limits), `tools/check.mjs`.
+Changed: `skill.ts` (optional fields), `Assassin.ts` and `World.ts` (second skill, blade path), `Enemy.ts` (cut state, reset), `Lab.ts` and `index.html` (skill picker, Cut mode), `kit.ts` (solid shapes, floors read the blood mask), `quality.ts` (limits), `tools/check.mjs`.
 
 ## Steps
 
@@ -94,15 +94,32 @@ Build `flesh.ts`, and check cuts at the neck, chest, waist, arm and thigh up clo
 A third mode beside Timeline and Free play: pause, drag a line across a thrall, and it splits. Pieces can be cut again.
 **Done when** any line across a thrall gives a clean split from every camera.
 
-**Built** in `src/CutMode.ts`. The line on screen and the camera make the cutting plane, and its ends limit the reach. `npm run check` draws 96 lines over random body parts from the four cameras and cuts loose parts again. It works on every thrall the line crosses, one cut per frame, and keeps at most 40 loose parts per thrall. The parts are only pulled apart along the cut; `spread` in `Pieces.ts` does that and makes way for physics in step 4.
+**Built** in `src/CutMode.ts`. The line on screen and the camera make the cutting plane, and its ends limit the reach. `npm run check` draws 96 lines over random body parts from the four cameras and cuts loose parts again. It works on every thrall the line crosses, one cut per frame, and keeps at most 40 loose parts per thrall. The parts are only pulled apart along the cut. Since step 4 they fall by default; F lets them hang instead.
 
 ### 4. Falling pieces
 Add Rapier, with one solid shape per piece built from its outline. Pieces hit the floor, walls and graves, and can fall off the bridge.
 **Done when** pieces come to rest without jittering or sinking, and replaying the timeline lands them in the same place.
 
-### 5. The slash on E
+**Built** in `src/gore/physics.ts` and `Pieces.ts`. What turned out differently:
+
+- **The level describes itself.** Every stone, column, gravestone and ground in `kit.ts` notes its solid shape in `userData.solids` as it is built, so all looks work without extra lists. The castle has about 1,000.
+- **A piece is up to twelve solids,** one per limb segment, not one. A single shape would have filled the space between arm and body, and pieces would have lain on thin air.
+- **Flat ground is a slab a metre thick.** Thralls stand a hair inside the floor, and with a thin surface their cut feet got stuck under it.
+- **The start of the physics world is saved as bytes** and restored on reset (about 1 ms in the castle).
+- **Whoever loses a leg in Cut mode falls over stiff,** and the rest of a cut thrall holds falling pieces up like a statue. Step 7 replaces both.
+- **Pieces stay on the ground** when the thrall comes back, and fade after the times below.
+- **Speed:** one kill costs about 0.4 ms per frame while its pieces fall, twelve moving pieces about 1 ms. Loading takes 0.4 s longer, and the download grows by 1.7 MB.
+
+### 5. The slash
 Start from the sword swings already in the clip library (`Sword_Regular_A`, `B`, `C`) and judge them in the test room before choosing. A killing blow cuts, with a short freeze as the blade passes through. Other hits stagger. Impale stays as it is.
 **Done when** the cut matches the visible blade within 5 cm and 5°, and her arms and blades clear her own body, as already checked for Impale.
+
+**Built** in `src/game/slash.ts` as the basic attack, on the left mouse button instead of E. Three blows (`Sword_Regular_A`, `B`, `C`) worth 300 damage together, one thrall's health. What turned out differently:
+
+- **She stands up into each blow.** The clips crouch so low that the blade passed at his thighs. Hips and back are raised around the moment of the hit, which brings the cut to his chest.
+- **The cutting plane comes from the blade itself:** its direction and the way its tip moves at the moment of the hit.
+- **The cut happens inside the freeze** that follows a killing blow (0.13 s), one cut per step when several die at once.
+- The rest of the body still plays the old death animation.
 
 ### 6. Blood
 Stumps spurt with a slowing heartbeat, and pieces trail blood. Drops paint the mask where they land, and pools grow under bodies. Two 2048-pixel masks, one per half of the level, give about 2 cm per pixel. Walls get a small, limited number of decals.

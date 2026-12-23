@@ -1,13 +1,15 @@
 # ARPG: animation test room
 
-Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one assassin skill, Impale (Q), in a test room.
+Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one assassin with a basic attack and one skill, Impale, in a moonlit castle.
+
+**Controls** (Free play): WASD to move, left mouse button to slash (hold it for the three-blow combo; the killing blow cuts), Q for Impale.
 
 - `npm install`, then `npm run dev` and open http://localhost:5173
 - `npm run play`: opens the game in its own window on the fastest graphics chip (laptops with two chips usually put the browser on the slow one). Starts the dev server if it is not running
-- **Cut mode**: press Cut in the bottom bar, then drag a line across a thrall. Right-drag turns the camera, the wheel zooms, a click looks at another thrall, R puts everyone back together (`src/CutMode.ts`)
+- **Cut mode**: press Cut in the bottom bar, then drag a line across a thrall. Right-drag turns the camera, the wheel zooms, a click looks at another thrall, F switches between parts that fall and parts that hang in the air, R puts everyone back together (`src/CutMode.ts`)
 - **Quality**: automatic, or Low / Medium / High in the bottom bar (`?q=low`). Resolution also adapts while playing (`src/quality.ts`)
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`
-- **Tune the skill** in `src/game/impale.ts`: timing, hit-stop, reach, damage. The page reloads on save.
+- **Tune the attacks** in `src/game/slash.ts` and `src/game/impale.ts`: timing, hit-stop, reach, damage. The page reloads on save.
 - `npm run check`: slicer, behaviour and frame-rate checks (dev server must be running)
 - `npm run check:slice`: only the slicer (`src/gore/slice.ts`); needs no dev server or graphics card. Add `-- --shots` for a picture of the named cuts in `.shots/slice.png`
 - `node tools/wounds.mjs castle`: close-ups of cut thralls in `.shots/` (dev server must be running)

@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Color, Group, DirectionalLight, FogExp2, HemisphereLight, Mesh, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, PointLight, Raycaster, RenderPipeline, Scene, SkeletonHelper, SpotLight, Vector2, Vector3, WebGPURenderer } from 'three/webgpu';
+import { ACESFilmicToneMapping, Color, Frustum, Group, Matrix4, DirectionalLight, FogExp2, HemisphereLight, Mesh, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, PointLight, Raycaster, RenderPipeline, Scene, SkeletonHelper, SpotLight, Vector2, Vector3, WebGPURenderer } from 'three/webgpu';
 import { builtinAOContext, exp, float, fog, max, mix, mrt, normalView, pass, positionView, positionWorld, screenUV, smoothstep, time, uniform, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -18,6 +18,7 @@ import { IMPALE } from './game/impale';
 import { CutMode } from './CutMode';
 import { Lab } from './Lab';
 import { Pieces, plane, within } from './gore/Pieces';
+import { Physics, loadPhysics } from './gore/physics';
 import { cloud1, heroAt } from './looks/kit';
 import { LOOKS, envScene } from './looks/looks';
 import { Mood } from './looks/mood';
@@ -47,7 +48,7 @@ if (!look) scene.add(new HemisphereLight(0x6f86ad, 0x1a120c, .34));
 const key = new SpotLight(0xffc595, 340, 26, .62, .75, 1.7); key.position.set(-5.5, 8.5, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.camera.near = 2; key.shadow.radius = 4; if (!look) scene.add(key, key.target);
 const rim = new DirectionalLight(0x8fb0ff, 3.1); rim.position.set(6, 6, -8); if (!look) scene.add(rim);
 
-const L = new GLTFLoader(), [[clipsG, heroG, thrallG, props], tex] = await Promise.all([Promise.all(['enemy_and_clips', 'assassin', 'thrall', 'props'].map(n => L.loadAsync(`assets/${n}.glb`))), loadCharTextures()]);
+const L = new GLTFLoader(), [[clipsG, heroG, thrallG, props], tex] = await Promise.all([Promise.all(['enemy_and_clips', 'assassin', 'thrall', 'props'].map(n => L.loadAsync(`assets/${n}.glb`))), loadCharTextures(), loadPhysics()]);
 const bank = new ClipBank(clipsG.scene, clipsG.animations);
 
 const steel = props.scene.getObjectByName('Dagger')!;
@@ -59,7 +60,8 @@ const enemies = [[0, 0, 0], [3.4, -2.2, .5], [-3.6, -1.8, -.4], ...(look?.level?
   const root = clone(thrallG.scene), e = new Enemy(bank, root); e.home.set(x, 0, z); e.homeYaw = yaw; e.look = thrallLook; bindMaterials(root, thrallLook, e.u); return e;
 });
 const world = new World(scene, hero, enemies, steel.clone(), ghostSrc, look?.level), START = new Vector3(-4.3, 0, 2.7), AXIS = Math.atan2(START.x, START.z);
-const pieces = new Pieces(scene, thrallG.scene); for (const e of enemies) e.onReset = () => pieces.restore(e);
+const pieces = new Pieces(scene, thrallG.scene, enemies, new Physics(scene, DT)); world.parts = pieces; for (const e of enemies) e.onReset = () => pieces.restore(e, true);
+{ const f = new Frustum(), m = new Matrix4(); pieces.seen = p => f.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).containsPoint(p); }
 enemies[0].homeYaw = AXIS;
 function resetAll() { hero.pos.copy(START); hero.yaw = AXIS + Math.PI; world.reset(); }
 resetAll();
@@ -99,8 +101,11 @@ const keys = new Set<string>(), mouse = new Vector2(), ray = new Raycaster(), gr
 addEventListener('pointermove', e => mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2));
 addEventListener('blur', () => keys.clear()); addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (/^Key[WASDQ]$/.test(e.code)) { if (lab.mode !== 'play') lab.setMode('play'); if (e.code === 'KeyQ') castAtCursor(); } });
-function castAtCursor() { ray.setFromCamera(mouse, camera); ray.ray.intersectPlane(ground, cursor); const e = enemies.filter(x => x.alive).sort((a, b) => a.pos.distanceTo(cursor) - b.pos.distanceTo(cursor))[0]; if (e) world.cast(e, IMPALE); }
+let held = false, click = false; const aim = () => { ray.setFromCamera(mouse, camera); return !!ray.ray.intersectPlane(ground, cursor); };
+renderer.domElement.addEventListener('pointerdown', e => { if (e.button === 0 && lab.mode === 'play') held = click = true; }); addEventListener('pointerup', () => { held = false; }); addEventListener('blur', () => { held = false; });
+function castAtCursor() { aim(); const e = enemies.filter(x => x.alive).sort((a, b) => a.pos.distanceTo(cursor) - b.pos.distanceTo(cursor))[0]; if (e) world.cast(e, IMPALE); }
 function input() {
+  if (held || click) { click = false; if (aim()) world.attack(cursor); }
   hero.wish.set((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), 0, (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0)); if (hero.wish.lengthSq()) hero.wish.normalize().multiplyScalar(RUN);
   for (const e of enemies) if (e.alive && e.debuff < 4.6 && !hero.casting && e.pos.distanceTo(hero.pos) < 11) e.turn(Math.atan2(hero.pos.x - e.pos.x, hero.pos.z - e.pos.z), 1.6, DT);
 }
@@ -112,7 +117,7 @@ if (weak) { const n = document.getElementById('slow')!; n.hidden = false; n.titl
 const skel = [hero, ...enemies].map(a => { const s = new SkeletonHelper(a.group as Object3D); s.visible = false; scene.add(s); return s; });
 let last = performance.now(), acc = 0, fps = 60;
 function frame(now: number) {
-  const dtReal = now - last, dt = Math.min(.05, dtReal / 1000); last = now; fps += (1 / Math.max(dt, .001) - fps) * .05; skel.forEach(s => s.visible = lab.skeleton); hero.cloak.mesh.visible = lab.cloak && !cutter.active; if (cutter.active) cutter.frame(dt); world.vfx = lab.vfx;
+  const dtReal = now - last, dt = Math.min(.05, dtReal / 1000); last = now; fps += (1 / Math.max(dt, .001) - fps) * .05; skel.forEach(s => s.visible = lab.skeleton); hero.cloak.mesh.visible = lab.cloak && !cutter.active; if (cutter.active) cutter.frame(dt * lab.speed, lab.playing); world.vfx = lab.vfx;
   if (lab.playing) { acc += dt * lab.speed; while (acc >= DT) { if (lab.mode === 'play') input(); world.step(); aimCamera(DT); acc -= DT; } if (lab.mode === 'lab' && world.time > lab.length) { if (lab.loop) seek(0); else lab.pause(); } }
   draw(); if (!params.has('test')) scaler.frame(dtReal); lab.update(fps, hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
 }
@@ -120,7 +125,7 @@ function draw() { aimCamera(0); pulse.value = world.shake; tick(world.time, focu
 const scaler = new Scaler(px => { renderer.setPixelRatio(px); }, params.has('test') ? 1.5 : devicePixelRatio);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; renderer.setSize(innerWidth, innerHeight); });
 // The first cut would otherwise stall while its shaders are built and the browser still runs the slicer unoptimised: practise on one thrall and draw him once, unseen.
-seek(0); { const e = enemies[1], p = new Vector3(), n = new Vector3(); for (let i = 0; i < 16; i++) { pieces.restore(e); e.rig.pos(['spine_02', 'neck_01', 'calf_l', 'lowerarm_r', 'spine_03'][i % 5], p); n.set(Math.sin(i * 2.4) * .8, i % 3 ? 1 : .2, Math.cos(i * 1.7) * .6); const c = plane(p, n); pieces.cut(e, i % 2 ? c : within(c, p, new Vector3(1, .1, .3), .4, .3)); } pieces.restore(e); e.rig.pos('spine_02', p); pieces.cut(e, plane(p, n.set(.2, 1, .1))); focus.copy(e.pos).setY(0); await renderer.compileAsync(scene, camera); draw(); pieces.restore(e); }
+seek(0); { const e = enemies[1], p = new Vector3(), n = new Vector3(); for (let i = 0; i < 16; i++) { pieces.restore(e); e.rig.pos(['spine_02', 'neck_01', 'calf_l', 'lowerarm_r', 'spine_03'][i % 5], p); n.set(Math.sin(i * 2.4) * .8, i % 3 ? 1 : .2, Math.cos(i * 1.7) * .6); const c = plane(p, n); pieces.cut(e, i % 2 ? c : within(c, p, new Vector3(1, .1, .3), .4, .3)); for (let k = 0; k < 6; k++) pieces.step(DT); } pieces.restore(e); e.rig.pos('spine_02', p); pieces.cut(e, plane(p, n.set(.2, 1, .1))); focus.copy(e.pos).setY(0); await renderer.compileAsync(scene, camera); draw(); pieces.restore(e); }
 seek(0);
 if (!params.has('test')) renderer.setAnimationLoop(frame);
 Object.assign(window, { lab: { cutter, pieces, plane, within, cams, focus, IMPALE, seek, draw, world, hero, enemies, ui: lab, mood, level: look?.level, camera, renderer, step: (n: number) => { for (let i = 0; i < n; i++) { world.step(); aimCamera(DT); } } }, ready: true });
