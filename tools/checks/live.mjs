@@ -164,6 +164,34 @@ export async function drive({ open, ok, fast, say, soft }) {
     const left = await is();
     ok('he stays the target without the button, until she runs away', kept.lock === 0 && kept.line === 1 && left.lock === -1);
   }
+  {
+    // right mouse button, held, while the left one goes down and up again
+    const [x, y] = await live.evaluate(() => {
+      const e = lab.enemies[0];
+      lab.world.reset();
+      lab.target.clear();
+      lab.hero.pos.copy(e.pos);
+      lab.hero.pos.x -= 6;
+      return [innerWidth * 0.7, innerHeight * 0.3];
+    });
+    await live.mouse.move(x, y);
+    await wait(500);
+    await live.mouse.down({ button: 'right' });
+    await wait(300);
+    await live.mouse.down();
+    await wait(60);
+    await live.mouse.up();
+    await wait(1250);
+    const some = await live.evaluate(() => lab.world.skills.find(s => s.id === 'knives').pool.left);
+    await live.mouse.up({ button: 'right' });
+    await wait(2300);
+    const back = await live.evaluate(() => lab.world.skills.find(s => s.id === 'knives').pool.left);
+    ok(
+      'holding the right mouse button throws until none are left, also beside the left one',
+      some === 0 && back > 0,
+      `${some} left, ${back} a little later`,
+    );
+  }
   await live.click('#mode [data-v=cut]');
   await live.waitForTimeout(300);
   const mid = await live.evaluate(() => {

@@ -19,6 +19,7 @@ export interface Hit {
 export class Enemy extends Actor {
   hp = 300;
   readonly maxHp = 300;
+  /** Goes up whenever he is made new */ life = 0;
   home = new Vector3();
   homeYaw = 0;
   /** Seconds his wound stays open. Blows hit harder until then. */ debuff = 0;
@@ -44,6 +45,7 @@ export class Enemy extends Actor {
   }
   reset() {
     this.onReset();
+    this.life++;
     this.hp = this.maxHp;
     this.debuff = 0;
     this.flinch = this.deadT = -1;

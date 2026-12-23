@@ -390,7 +390,8 @@ export class World {
         col: [0.7, 1.5, 3.2],
       });
   }
-  private bleed(at: Vector3, dir: Vector3, n: number, sp: number) {
+  /** n drops thrown along dir at about sp m/s. */
+  bleed(at: Vector3, dir: Vector3, n: number, sp: number) {
     if (!this.vfx || !this.gore) return;
     for (let i = 0; i < n; i++) {
       const k = 0.25 + this.r() ** 1.6 * 1.1,
@@ -425,7 +426,7 @@ export class World {
         col: [0.11, 0.004, 0.004],
       });
   }
-  private sparks(at: Vector3, n: number) {
+  sparks(at: Vector3, n: number) {
     if (this.vfx)
       for (let i = 0; i < n; i++)
         this.spark.emit({

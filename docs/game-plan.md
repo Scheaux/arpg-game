@@ -5,7 +5,7 @@ Written for coding agents that start from a fresh clone, on a machine without a 
 | | Task | Needs | Can run beside | Status |
 |---|---|---|---|---|
 | 1 | [Foundation for skills](#task-1-foundation-for-skills) | nothing | nothing: do it alone | built |
-| 2 | [Knife throw](#task-2-knife-throw-right-mouse-button) | 1 | 3, 4, 5, 6 | open |
+| 2 | [Knife throw](#task-2-knife-throw-right-mouse-button) | 1 | 3, 4, 5, 6 | built |
 | 3 | [Shadow Step](#task-3-shadow-step-space) | 1 | 2, 4, 5, 6 | open |
 | 4 | [Running to the target](#task-4-running-to-the-target) | 1 | 2, 3, 5, 6 | open |
 | 5 | [Bodies that collapse](#task-5-bodies-that-collapse) | 1 | 2, 3, 4, 6 | open |
@@ -229,6 +229,15 @@ In `Pieces.ts`, add `bone(of: Enemy | Loose, i: number, out: Matrix4)`: where bo
 - While she runs, throwing changes neither speed nor foot drift by more than 5%, and no joint jumps by more than the limits in `timeline.mjs`.
 - A thrall in the way is hit instead. A column in the way stops it. None goes through a wall in 200 throws from random places in the castle.
 - Cutting a thrall with knives in him leaves every knife within 5 cm of a piece. Replay is exact. Nothing is left after a reset.
+
+**Built.** `tools/checks/knives.mjs`. What turned out differently:
+- **The throw starts at .29 of the clip, not .24.** Coming from the very back, her hand changed speed by 30 cm per step (the limit is 20). At .29 her arm is already up, and it still reads as a throw.
+- **The layer has its own inertializer.** The one she already has would also have touched her legs.
+- **The turn of her upper body** is worked out in the pose (`twist` in `pose.ts`), before `commit`, so that whatever comes next smooths it away too.
+- **Knives land between his waist and chest,** never twice in the same place. All of them in the same spot looked like one.
+- **A knife that passes him closely** is moved in by up to a few centimetres, so that it always sits in flesh. It stays with his trunk, neck or head, never with a hand that happened to hang in front.
+- **`Pieces.onSplit`** tells every skill who came apart into what (`split` in a slot). The knife goes to the piece whose skin is closest to its point.
+- **The first stretch from her body to her hand** counts as flight: her hand may already be past him, or in a wall.
 
 ---
 

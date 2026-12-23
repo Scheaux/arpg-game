@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three/webgpu';
 import type { Enemy } from '../Enemy';
 import type { World } from '../World';
+import type { Split } from '../../gore/Pieces';
 
 /** Where the cursor is, and who is outlined. */
 export interface Aim {
@@ -54,6 +55,7 @@ export interface Slot {
   /** Every step, whether it is in use or not. dt is 0 while the game freezes on a hit */ step(w: World, dt: number): void;
   reset(): void;
   /** Once, while loading: puts everything it will ever draw into the scene, hidden */ init?(w: World): void;
+  /** Somebody, or a loose part, has just come apart */ split?(s: Split): void;
   /** Before drawing */ sync?(w: World): void;
   /** What the Timeline shows */ readonly demo: Demo;
   /** Events of the world that get a mark on the Timeline, and their names there */ readonly marks?: Record<string, string>;

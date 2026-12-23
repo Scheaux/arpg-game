@@ -115,3 +115,9 @@ function rotvec(a: Float32Array, b: Float32Array, o: number, out: Float32Array, 
   const s = Math.hypot(_a.x, _a.y, _a.z), k = s > 1e-6 ? 2 * Math.atan2(s, _a.w) / s : 2; out[v] = _a.x * k; out[v + 1] = _a.y * k; out[v + 2] = _a.z * k;
 }
 export const slerpIdentity = (q: Quaternion, w: number) => q.slerp(I, 1 - w);
+const _r = new Quaternion(), _p = new Quaternion(), _l = new Quaternion(), _y = new Vector3(0, 1, 0);
+/** Turns part of a chain of bones about the body's own up axis. chain: from the root down; the first `from` of them stay, the others turn by ang each. */
+export function twist(p: Pose, chain: number[], from: number, ang: number) {
+  _r.setFromAxisAngle(_y, ang); _p.identity();
+  chain.forEach((b, i) => { _l.fromArray(p.q, b * 4); if (i >= from) { _a.copy(_p).invert().multiply(_r).multiply(_p); _l.premultiply(_a).toArray(p.q, b * 4); } _p.multiply(_l); });
+}

@@ -1,8 +1,8 @@
 # ARPG: animation test room
 
-Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one assassin with a basic attack and one skill, Impale, in a moonlit castle.
+Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one assassin with a basic attack and a few skills in a moonlit castle.
 
-**Controls** (Free play): WASD to move, left mouse button to slash (hold it for the three-blow combo; the killing blow cuts), Q for Impale: she throws a dagger, reappears behind the target already cutting, and the left mouse button carries straight on from there. Whoever the cursor is on, or she is fighting, is outlined in red: that is the target of both. After Impale it stays the one she teleported to, until he dies, you leave him or you point at somebody else (`src/game/Target.ts`).
+**Controls** (Free play): WASD to move, left mouse button to slash (hold it for the three-blow combo; the killing blow cuts), Q for Impale: she throws a dagger, reappears behind the target already cutting, and the left mouse button carries straight on from there. The right mouse button throws knives, also on the run: five, and one comes back every two seconds. Whoever the cursor is on, or she is fighting, is outlined in red: that is the target of everything. After Impale it stays the one she teleported to, until he dies, you leave him or you point at somebody else (`src/game/Target.ts`).
 
 - `npm install`, then `npm run dev` and open http://localhost:5173
 - `npm start`: does both, and opens Firefox on the fastest graphics chip (laptops with two chips usually put the browser on the slow one). If Firefox was already open on the slow chip, close it completely first
@@ -12,7 +12,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - **Skills** are one file each in `src/game/skills/`, listed in its `index.ts`. Pick the one the Timeline shows with its buttons or `?skill=impale`
 - **Gore**: Full, Blood only or Off in the bottom bar. Blood on the floor is in `src/gore/Stains.ts`, everything that bleeds in `src/gore/Bleed.ts`
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`
-- **Tune the attacks** in `src/game/slash.ts` and `src/game/impale.ts`: timing, hit-stop, reach, damage. The page reloads on save.
+- **Tune the attacks** in `src/game/slash.ts`, `src/game/impale.ts` and at the top of each file in `src/game/skills/`: timing, hit-stop, reach, damage. The page reloads on save.
 - `npm run check`: slicer, behaviour and frame-rate checks. `node tools/check.mjs slash blood` runs only those two files from `tools/checks/`. Works without a graphics card too, then without the frame rate
 - `npm run check:slice`: only the slicer (`src/gore/slice.ts`); needs no dev server or graphics card. Add `-- --shots` for a picture of the named cuts in `.shots/slice.png`
 - `node tools/wounds.mjs castle`: close-ups of cut thralls in `.shots/`

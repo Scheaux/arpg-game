@@ -39,8 +39,15 @@ export interface Loose {
   solid?: RigidBody;
   /** Middle of it in the world */ at: Vector3;
   /** Lies still */ rest: boolean;
+  /** Not there any more */ gone?: boolean;
   /** Where it was at age look */ was?: { p: Vector3; q: Quaternion };
   look: number;
+}
+/** What came apart, along which plane, and what became of it. side as in Piece: 1 in front of the plane, -1 behind it, 0 both. */
+export interface Split {
+  from: Enemy | Loose;
+  cut?: Cut;
+  into: { of: Enemy | Loose; body: Carcass; side: number }[];
 }
 interface Limb {
   solid: RigidBody;
@@ -97,6 +104,7 @@ export class Pieces {
   /** On: parts stay until he is put back together. Cut mode again. */ keep = false;
   /** Parts of thralls who have come back since. */ litter: Loose[] = [];
   /** Blood, once there is any. */ bleed?: Bleed;
+  onSplit = (_: Split) => {};
   /** Whether a place is on screen. */ seen = (_: Vector3) => true;
   private limbs = new Map<Enemy, Limb[]>();
   /** model: an untouched thrall, still with the material names from its file. */
@@ -104,7 +112,7 @@ export class Pieces {
     private scene: Scene,
     model: Object3D,
     private all: Enemy[],
-    private physics: Physics,
+    readonly physics: Physics,
   ) {
     const meshes: SkinnedMesh[] = [];
     model.traverse(o => {
@@ -153,6 +161,7 @@ export class Pieces {
     for (const p of R.slice(1)) this.release(e, e.loose, p, still, bones, push);
     for (const w of R[0].wounds) this.bleed?.wound(e, w);
     e.u.dry.value = 0;
+    this.onSplit({ from: e, cut, into: [{ of: e, body: R[0].body, side: R[0].side }, ...this.newest(e.loose, R.length - 1)] });
     this.last.build = performance.now() - t1;
     this.trim(e);
     return R.length - 1;
@@ -170,10 +179,14 @@ export class Pieces {
     const t = performance.now();
     list.splice(list.indexOf(l), 1);
     for (const p of R) this.release(l.of, list, p, l.skeleton, l.bones, push, l);
+    this.onSplit({ from: l, cut, into: this.newest(list, R.length) });
     this.drop(l);
     this.last.build = performance.now() - t;
     this.trim(l.of);
     return R.length - 1;
+  }
+  private newest(list: Loose[], n: number) {
+    return n ? list.slice(-n).map(of => ({ of, body: of.body, side: of.side })) : [];
   }
   private pose(e: Enemy) {
     const sk = e.rig.meshes[0].skeleton,
@@ -281,12 +294,16 @@ export class Pieces {
     if (!('group' in of && 'skeleton' in of)) return out.copy((of as Enemy).rig.meshes[0].skeleton.bones[i].matrixWorld);
     return out.compose(of.group.position, of.group.quaternion, one).multiply(of.skeleton.bones[i].matrixWorld);
   }
+  /** The same from the rest pose: what its skin moves by. */
+  moved(of: Enemy | Loose, i: number, out: Matrix4) {
+    return this.bone(of, i, out).multiply(this.all[0].rig.meshes[0].skeleton.boneInverses[i]);
+  }
   /** The bone closest to a point. Fingers do not count. */
-  nearest(of: Enemy | Loose, p: Vector3) {
+  nearest(of: Enemy | Loose, p: Vector3, only = /^(?!index|middle|ring|pinky|thumb)/) {
     let best = 1e9,
       j = 0;
     for (let i = 0; i < this.names.length; i++) {
-      if (/index|middle|ring|pinky|thumb/.test(this.names[i])) continue;
+      if (!only.test(this.names[i])) continue;
       const l = mid.setFromMatrixPosition(this.bone(of, i, this.M)).distanceToSquared(p);
       if (l < best) {
         best = l;
@@ -307,6 +324,7 @@ export class Pieces {
     this.drop(l);
   }
   private drop(l: Loose) {
+    l.gone = true;
     this.bleed?.close(l.of, l);
     this.clear(l.group);
     if (l.solid) this.physics.remove(l.solid);
@@ -395,6 +413,7 @@ export class Pieces {
     e.main = new Group();
     const l = e.loose.at(-1)!;
     l.u.dry.value = e.u.dry.value;
+    this.onSplit({ from: e, into: this.newest(e.loose, 1) });
     l.w.set(0, 0, 0);
   }
   /** What still stands stops falling parts: one solid per limb, moving with its bone. */
