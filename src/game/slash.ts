@@ -145,6 +145,8 @@ export const SEEK = 3.1,
 export const lifted = (s: Swing, t: number) =>
   ease(Math.min(1, Math.max(0, (t - s.hit + 0.13) / 0.1)), 'inOut') *
   (1 - ease(Math.min(1, Math.max(0, (t - s.hit - 0.06) / 0.2)), 'inOut'));
+/** How far past the middle of him a killing blow goes. The blade is shorter than he is thick, but what hangs beyond stays on. */
+export const THROUGH = 0.18;
 /** Extra freeze when the blade goes right through. */
 export const SEVER = 0.05;
 

@@ -7,8 +7,8 @@ import { Assassin } from './Assassin';
 import { Enemy } from './Enemy';
 import type { Level } from './Level';
 import { Skill } from './skill';
-import { REACH, SEEK, SEVER } from './slash';
-import { plane, type Pieces } from '../gore/Pieces';
+import { REACH, SEEK, SEVER, THROUGH } from './slash';
+import { fan, plane, type Pieces } from '../gore/Pieces';
 import { makeSkills } from './skills';
 import type { Aim, Slot } from './skills/slot';
 
@@ -285,9 +285,10 @@ export class World {
       if (dead) {
         const push = way.clone().multiplyScalar(s.drag).addScaledVector(d, 0.9);
         push.y = Math.max(push.y, -0.4);
+        const cut = fan(plane(at, n), at.clone().addScaledVector(d, -l), f, l + THROUGH, 1.48);
         if (this.gore > 1)
           this.cuts.push(() => {
-            this.parts?.cut(e, plane(at, n), push);
+            this.parts?.cut(e, cut, push);
             this.onEvent('sever');
           });
         this.stop = s.stop + SEVER;

@@ -549,3 +549,26 @@ export function within(c: Cut, p: Vector3, along: Vector3, w: number, h: number)
     }),
   };
 }
+/** Limits a cut to what a blade swung around from can touch: ahead is the middle of the swing, r how far out it gets, half how far it turns to either side (radians, less than a quarter turn). */
+export function fan(c: Cut, from: Vector3, ahead: Vector3, r: number, half: number): Cut {
+  const n = new Vector3(...c.n),
+    o = from.clone().addScaledVector(n, c.d - n.dot(from)),
+    a = ahead.clone().addScaledVector(n, -ahead.dot(n)).normalize(),
+    b = new Vector3().crossVectors(n, a),
+    at = (p: Vector3) => p.toArray() as [number, number, number],
+    turns = [-1, -0.5, 0, 0.5, 1].map(k => k * half);
+  return {
+    ...c,
+    reach: [
+      at(o),
+      ...turns.map(t =>
+        at(
+          o
+            .clone()
+            .addScaledVector(a, Math.cos(t) * r)
+            .addScaledVector(b, Math.sin(t) * r),
+        ),
+      ),
+    ],
+  };
+}

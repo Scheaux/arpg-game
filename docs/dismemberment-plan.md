@@ -119,6 +119,7 @@ Start from the sword swings already in the clip library (`Sword_Regular_A`, `B`,
 
 - **She stands up into each blow.** The clips crouch so low that the blade passed at his thighs. Hips and back are raised around the moment of the hit, which brings the cut to his chest.
 - **The cutting plane comes from the blade itself:** its direction and the way its tip moves at the moment of the hit.
+- **It ends where the blade does.** At first the plane was endless and took off arms, and even the head, that the dagger never got near. Now it is a fan in front of her that ends 18 cm past the middle of him (`fan` in `Pieces.ts`, `tools/checks/reach.mjs`). Arms the blade really passes through still come off.
 - **The cut happens inside the freeze** that follows a killing blow (0.13 s), one cut per step when several die at once.
 - The rest of the body still plays the old death animation.
 
