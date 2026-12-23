@@ -3,8 +3,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 const url = 'http://localhost:5173/' + (process.argv[2] ?? ''), read = f => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } }, up = () => fetch('http://localhost:5173/').then(r => r.ok, () => false);
-const cards = fs.existsSync('/sys/class/drm') ? fs.readdirSync('/sys/class/drm').filter(c => /^card\d+$/.test(c)).map(c => { const d = `/sys/class/drm/${c}/device/`; return { id: `${read(d + 'vendor').slice(2)}:${read(d + 'device').slice(2)}`, vram: +read(d + 'mem_info_vram_total') || 0 }; }).sort((a, b) => b.vram - a.vram) : [];
-const env = cards.length > 1 && cards[0].vram ? { MESA_VK_DEVICE_SELECT: cards[0].id + '!', DRI_PRIME: '1' } : {}, flags = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist', '--no-first-run', '--no-default-browser-check', '--window-size=1600,900', '--app=' + url];
+const cards = fs.existsSync('/sys/class/drm') ? fs.readdirSync('/sys/class/drm').filter(c => /^card\d+$/.test(c)).map(c => { const d = `/sys/class/drm/${c}/device/`; return { id: `${read(d + 'vendor').slice(2)}:${read(d + 'device').slice(2)}`, vram: +read(d + 'mem_info_vram_total') || 0, node: fs.existsSync(d + 'drm') && fs.readdirSync(d + 'drm').find(n => n.startsWith('renderD')) }; }).sort((a, b) => b.vram - a.vram) : [];
+// Drawing and picture memory must be on the same chip, or the picture comes out scrambled. DRI_PRIME must stay unset: it swaps the chips a second time.
+const two = cards.length > 1 && cards[0].vram > 0, env = two ? { MESA_VK_DEVICE_SELECT: cards[0].id + '!' } : {}; delete process.env.DRI_PRIME;
+// Chromium's own Vulkan mode does not support Wayland, and X11 needs it for WebGPU
+const flags = [...(two && cards[0].node ? ['--render-node-override=/dev/dri/' + cards[0].node] : []), ...(process.env.WAYLAND_DISPLAY ? [] : ['--enable-features=Vulkan', '--use-angle=vulkan']), '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--no-first-run', '--no-default-browser-check', '--window-size=1600,900', '--app=' + url, ...process.argv.slice(3)];
 const has = (c, a) => spawnSync(c, a, { stdio: 'ignore' }).status === 0; let run;
 for (const id of ['com.brave.Browser', 'org.chromium.Chromium', 'com.google.Chrome']) if (!run && has('flatpak', ['info', id])) run = ['flatpak', ['run', ...Object.entries(env).map(([k, v]) => `--env=${k}=${v}`), id, `--user-data-dir=${os.homedir()}/.var/app/${id}/data/arpg-play`, ...flags]];
 for (const c of ['brave', 'brave-browser', 'chromium', 'chromium-browser', 'google-chrome']) if (!run && has('which', [c])) run = [c, [`--user-data-dir=${os.homedir()}/.cache/arpg-play`, ...flags]];
