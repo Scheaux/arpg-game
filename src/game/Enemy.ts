@@ -1,10 +1,20 @@
 import { Group, Material, Object3D, Vector3 } from 'three/webgpu';
 import { ClipBank } from '../anim/pose';
 import { Actor } from './Actor';
-import { Skill } from './skill';
-import type { Swing } from './slash';
 import type { Loose } from '../gore/Pieces';
 import type { Carcass } from '../gore/slice';
+
+/** What a blow does to him. */
+export interface Hit {
+  dir: Vector3;
+  damage: number;
+  /** m/s he is knocked back */ knock: number;
+  /** How far he bends, and with which flinch */ bend: number;
+  clip: 'Hit_Chest' | 'Hit_Head';
+  /** How much he trembles, and lights up */ shake?: number;
+  flash?: number;
+  /** Leaves an open wound: seconds, and how much harder everything after it hits meanwhile */ open?: [time: number, exposed: number];
+}
 
 export class Enemy extends Actor {
   hp = 300;
@@ -70,30 +80,24 @@ export class Enemy extends Actor {
       .applyMatrix4(this.rig.rest.get('spine_03')!.clone().invert())
       .applyMatrix4(this.rig.map.spine_03.matrixWorld);
   }
-  hitDagger(dir: Vector3, S: Skill) {
-    this.flinch = 0;
-    this.bend = this.facing(dir) * S.flinch;
-    this.flinchClip = 'Hit_Chest';
-    this.hp -= S.damage;
-    this.debuff = S.debuff;
-    this.exposed = S.exposed;
-    this.push.addScaledVector(dir, 1.1);
-    this.u.flash.value = 0.8;
-    if (this.hp <= 0) this.die();
-  }
   /** Hits from behind bend him the other way. */
   private facing(dir: Vector3) {
     return dir.dot(this.forward(new Vector3())) > 0.3 ? -0.8 : 1;
   }
-  /** A blow of the basic attack. True if it kills. */
-  hitSlash(dir: Vector3, s: Swing) {
+  /** Every way of hurting him. True if it kills. */
+  hit(h: Hit) {
+    if (!this.alive) return false;
     this.flinch = 0;
-    this.bend = this.facing(dir) * s.bend;
-    this.flinchClip = s.arc > 60 ? 'Hit_Head' : 'Hit_Chest';
-    this.hp -= s.damage * (this.debuff > 0 ? this.exposed : 1);
-    this.push.addScaledVector(dir, s.knock);
-    this.shake = s.stop * 9;
-    this.u.flash.value = 1;
+    this.bend = this.facing(h.dir) * h.bend;
+    this.flinchClip = h.clip;
+    this.hp -= h.damage * (this.debuff > 0 && !h.open ? this.exposed : 1);
+    if (h.open) {
+      this.debuff = Math.max(this.debuff, h.open[0]);
+      this.exposed = h.open[1];
+    }
+    this.push.addScaledVector(h.dir, h.knock);
+    this.shake = Math.max(this.shake, h.shake ?? 0);
+    this.u.flash.value = h.flash ?? 1;
     if (this.hp <= 0) this.die();
     return !this.alive;
   }

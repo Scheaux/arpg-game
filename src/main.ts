@@ -7,6 +7,7 @@ import {
   DirectionalLight,
   FogExp2,
   HemisphereLight,
+  InstancedMesh,
   Mesh,
   MeshStandardMaterial,
   Object3D,
@@ -63,6 +64,9 @@ import { DT, World, bindMaterials } from './game/World';
 import { IMPALE } from './game/impale';
 import { CutMode } from './CutMode';
 import { Lab } from './Lab';
+import { SkillBar } from './SkillBar';
+import { Impale } from './game/skills/impale';
+import type { Slot } from './game/skills/slot';
 import { Pieces, plane, within } from './gore/Pieces';
 import { Physics, loadPhysics } from './gore/physics';
 import { Bleed } from './gore/Bleed';
@@ -221,6 +225,7 @@ pieces.bleed = new Bleed(stains, world.blood, solid, (x, z) =>
   rooms.some(([a, b, c, d]) => x > a - 0.6 && x < b + 0.6 && z > c - 0.6 && z < d + 0.6),
 );
 world.parts = pieces;
+pieces.bleed.pieces = pieces;
 for (const e of enemies) e.onReset = () => pieces.restore(e, true);
 {
   const f = new Frustum(),
@@ -292,6 +297,9 @@ pipe.outputNode = outline.over(
 );
 
 // Camera
+const impale = world.skills.find(s => s instanceof Impale)!;
+let shown: Slot = world.skills.find(s => s.id === params.get('skill')) ?? impale; // on the Timeline
+document.body.dataset.skill = shown.id;
 const focus = new Vector3(0, 0, 2.4),
   cams: Record<string, { off: Vector3; fov: number; y: number; on?: 'hero' | 'enemy' }> = {
     game: { off: new Vector3(0, 9.4, 7.6), fov: 27, y: 0.8 },
@@ -299,7 +307,7 @@ const focus = new Vector3(0, 0, 2.4),
     side: { off: new Vector3(7.2, 1.5, 0.3), fov: 34, y: 0.9 },
     back: { off: new Vector3(-2.7, 2, -3.7), fov: 30, y: 1.05, on: 'enemy' },
   };
-const lab = new Lab(IMPALE, {
+const lab = new Lab({
     seek,
     setView: () => {
       if (lab.mode === 'cut') cutter.view(cams[lab.view].off);
@@ -316,6 +324,13 @@ const lab = new Lab(IMPALE, {
       }
     },
     combo: () => {
+      impale.combo = lab.combo;
+      record();
+      seek(0);
+    },
+    skill: id => {
+      shown = world.skills.find(s => s.id === id) ?? shown;
+      document.body.dataset.skill = shown.id;
       record();
       seek(0);
     },
@@ -371,29 +386,27 @@ function seek(t: number) {
   resetAll();
   snap();
   for (let i = 0; i < 40; i++) hero.cloak.step(DT, hero.yaw);
-  world.cast(enemies[0], lab.skill);
   const n = Math.round(t / DT);
   for (let i = 0; i < n; i++) advance();
   acc = 0;
 }
-/** One step of the world. On the timeline the skill is followed by the basic attack until he is dead. */
+/** One step of the world. On the Timeline the skill that is shown plays its demo. */
 function advance() {
-  if (lab.mode === 'lab' && lab.combo && !hero.casting && enemies[0].alive && world.time > 0.1) world.attack(enemies[0].pos);
+  if (lab.mode === 'lab') shown.demo.play(world, Math.round(world.time / DT));
   world.step();
   aimCamera(DT);
 }
 /** Plays the timeline once, unseen, to find out when things happen. */
 function record() {
   const marks: [string, number][] = [],
-    names: Record<string, string> = { release: 'Release', vanish: 'Vanish', dagger: 'Dagger hits', teleport: 'Teleport' },
     was = world.onEvent;
   world.onEvent = n => {
-    const s = n === 'slash' ? hero.swing!.name : names[n];
+    const s = n === 'slash' ? hero.swing!.name : shown.marks?.[n];
     if (s) marks.push([s, world.time]);
   };
-  seek(3);
+  seek(shown.demo.length || 3);
   world.onEvent = was;
-  lab.marks(marks, marks.at(-1)![1] + (lab.combo ? 1.6 : 0.9));
+  lab.marks(marks, shown.demo.length || marks.at(-1)![1] + (lab.combo ? 1.6 : 0.9));
 }
 
 // Input
@@ -416,10 +429,10 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
-  if (/^Key[WASDQ]$/.test(e.code)) {
-    if (lab.mode !== 'play') lab.setMode('play');
-    if (e.code === 'KeyQ') castAtCursor();
-  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const slot = /^Key/.test(e.code) && world.skills.some(s => s.key === e.code);
+  if (/^Key[WASDQ]$/.test(e.code) || (slot && lab.mode === 'lab')) if (lab.mode !== 'play') lab.setMode('play'); // in Cut mode the other keys have a meaning of their own
+  press(e.code);
 });
 let held = false,
   click = false;
@@ -427,22 +440,38 @@ const aim = () => {
   ray.setFromCamera(mouse, camera);
   return !!ray.ray.intersectPlane(ground, cursor);
 };
-renderer.domElement.addEventListener('pointerdown', e => {
-  if (e.button === 0 && lab.mode === 'play') held = click = true;
+// Mouse events and not pointer events: those say nothing about a second button while the first is down
+renderer.domElement.addEventListener('mousedown', e => {
+  if (lab.mode !== 'play') return;
+  if (e.button === 0) held = click = true;
+  else {
+    keys.add('Mouse' + e.button);
+    press('Mouse' + e.button);
+  }
+});
+renderer.domElement.addEventListener('contextmenu', e => {
+  if (lab.mode === 'play') e.preventDefault();
 });
 const letGo = () => {
   held = false;
   target.release();
 };
-addEventListener('pointerup', letGo);
+addEventListener('mouseup', e => {
+  keys.delete('Mouse' + e.button);
+  if (e.button === 0) letGo();
+});
 addEventListener('blur', letGo);
-function castAtCursor() {
+world.onTake = e => target.take(e, true);
+/** The skill on a key, aimed at the cursor. */
+function press(key: string, again = false) {
+  const s = world.skills.find(s => s.key === key);
+  if (!s || lab.mode !== 'play') return;
   aim();
-  const e = target.now ?? enemies.filter(x => x.alive).sort((a, b) => a.pos.distanceTo(cursor) - b.pos.distanceTo(cursor))[0];
-  if (e && world.cast(e, IMPALE)) target.take(e, true);
+  world.press(s.id, { at: cursor, who: target.now }, again);
 }
 function input() {
   target.step(hero);
+  for (const s of world.skills) if (s.repeat && keys.has(s.key)) press(s.key, true);
   if (held || click) {
     click = false;
     if (aim() || target.now) {
@@ -514,6 +543,7 @@ const skel = [hero, ...enemies].map(a => {
   scene.add(s);
   return s;
 });
+const bar = new SkillBar(document.getElementById('skills')!, world);
 let last = performance.now(),
   acc = 0,
   fps = 60;
@@ -545,6 +575,7 @@ function frame(now: number) {
   marking = dt;
   draw();
   if (!params.has('test')) scaler.frame(dtReal);
+  if (lab.mode === 'play') bar.update();
   lab.update(fps, target.now ?? hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
 }
 let marking = 0;
@@ -603,9 +634,12 @@ outline.sync(renderer, camera, 1, enemies[0].group, [hero.group, hero.cloak.mesh
 tick(world.time, focus);
 {
   const hidden: Object3D[] = [],
-    culled: Object3D[] = [];
+    culled: Object3D[] = [],
+    empty: InstancedMesh[] = [];
   scene.traverse(o => {
     if ((o as any).isLight || (o as any).isLine) return;
+    const many = o as InstancedMesh;
+    if (many.isInstancedMesh && !many.count) empty.push(many);
     if (!o.visible) {
       o.visible = true;
       hidden.push(o);
@@ -616,7 +650,9 @@ tick(world.time, focus);
     }
   });
   if (sun) sun.shadow.needsUpdate = true;
+  for (const o of empty) o.count = 1;
   if (!blind) pipe.render();
+  for (const o of empty) o.count = 0;
   for (const o of hidden) o.visible = false;
   for (const o of culled) o.frustumCulled = true;
 }

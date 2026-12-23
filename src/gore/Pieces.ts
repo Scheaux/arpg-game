@@ -88,6 +88,7 @@ const one = new Vector3(1, 1, 1),
 export class Pieces {
   private whole: Carcass;
   private joint: Map<string, number>;
+  /** Bones, counted as in his meshes */ readonly names: string[];
   private pelvis: number;
   private limb: Uint8Array;
   private M = new Matrix4();
@@ -109,7 +110,7 @@ export class Pieces {
     model.traverse(o => {
       if ((o as SkinnedMesh).isSkinnedMesh) meshes.push(o as SkinnedMesh);
     });
-    const names = meshes[0].skeleton.bones.map(b => b.name);
+    const names = (this.names = meshes[0].skeleton.bones.map(b => b.name));
     this.joint = new Map(names.map((n, i) => [n, i]));
     this.pelvis = this.joint.get('pelvis')!;
     this.limb = Uint8Array.from(names, n => LIMBS.find(([r]) => r.test(n))?.[1] ?? 0);
@@ -274,6 +275,25 @@ export class Pieces {
         l = old.find(l => !this.seen(l.at)) ?? old[0];
       this.lose(l);
     }
+  }
+  /** Where bone i of a thrall, or of a part that came off one, is right now. i counts as in his meshes. */
+  bone(of: Enemy | Loose, i: number, out: Matrix4) {
+    if (!('group' in of && 'skeleton' in of)) return out.copy((of as Enemy).rig.meshes[0].skeleton.bones[i].matrixWorld);
+    return out.compose(of.group.position, of.group.quaternion, one).multiply(of.skeleton.bones[i].matrixWorld);
+  }
+  /** The bone closest to a point. Fingers do not count. */
+  nearest(of: Enemy | Loose, p: Vector3) {
+    let best = 1e9,
+      j = 0;
+    for (let i = 0; i < this.names.length; i++) {
+      if (/index|middle|ring|pinky|thumb/.test(this.names[i])) continue;
+      const l = mid.setFromMatrixPosition(this.bone(of, i, this.M)).distanceToSquared(p);
+      if (l < best) {
+        best = l;
+        j = i;
+      }
+    }
+    return j;
   }
   /** Every loose part there is, always in the same order. */
   parts() {

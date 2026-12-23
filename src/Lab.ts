@@ -1,6 +1,5 @@
 import type { World } from './game/World';
 import type { Enemy } from './game/Enemy';
-import type { Skill } from './game/skill';
 
 export type Mode = 'lab' | 'play' | 'cut';
 interface Host {
@@ -9,6 +8,7 @@ interface Host {
   reset(): void;
   mode(m: Mode): void;
   combo(): void;
+  /** Which one the Timeline shows */ skill(id: string): void;
   world: World;
 }
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -24,10 +24,21 @@ export class Lab {
   skeleton = false;
   /** Timeline: the basic attack follows the skill */ combo = true;
   length = 2.3;
-  constructor(
-    readonly skill: Skill,
-    private h: Host,
-  ) {
+  constructor(private h: Host) {
+    $('skill').append(
+      ...h.world.skills.map(s => {
+        const b = document.createElement('button');
+        b.dataset.v = s.id;
+        b.textContent = s.name;
+        return b;
+      }),
+    );
+    this.group('skill', v => {
+      this.setMode('lab');
+      this.playing = true;
+      h.skill(v);
+    });
+    this.mark('skill', document.body.dataset.skill!);
     $('marks').onclick = e => {
       const b = (e.target as HTMLElement).closest('button');
       if (b) {
@@ -42,7 +53,10 @@ export class Lab {
       this.pause();
       h.seek(+bar.value);
     };
-    $('play').onclick = () => this.toggle();
+    $('play').onclick = () => {
+      this.toggle();
+      $('play').blur();
+    };
     $('back').onclick = () => this.nudge(-1);
     $('fwd').onclick = () => this.nudge(1);
     this.group('speed', v => (this.speed = +v));
@@ -60,10 +74,8 @@ export class Lab {
       };
     }
     addEventListener('keydown', e => {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        this.toggle();
-      }
+      if (e.code === 'Space') e.preventDefault();
+      if (!e.repeat && (e.code === 'KeyP' || (e.code === 'Space' && this.mode !== 'play'))) this.toggle(); // in Free play Space is hers
       if (e.code === 'Comma') this.nudge(-1);
       if (e.code === 'Period') this.nudge(1);
       const v = ['game', 'close', 'side', 'back'][+e.key - 1];

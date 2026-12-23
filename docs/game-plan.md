@@ -4,7 +4,7 @@ Written for coding agents that start from a fresh clone, on a machine without a 
 
 | | Task | Needs | Can run beside | Status |
 |---|---|---|---|---|
-| 1 | [Foundation for skills](#task-1-foundation-for-skills) | nothing | nothing: do it alone | open |
+| 1 | [Foundation for skills](#task-1-foundation-for-skills) | nothing | nothing: do it alone | built |
 | 2 | [Knife throw](#task-2-knife-throw-right-mouse-button) | 1 | 3, 4, 5, 6 | open |
 | 3 | [Shadow Step](#task-3-shadow-step-space) | 1 | 2, 4, 5, 6 | open |
 | 4 | [Running to the target](#task-4-running-to-the-target) | 1 | 2, 3, 5, 6 | open |
@@ -179,6 +179,15 @@ In `Pieces.ts`, add `bone(of: Enemy | Loose, i: number, out: Matrix4)`: where bo
 - All existing checks pass unchanged, apart from renamed calls.
 - New `tools/checks/skills.mjs`: a pool of 5 with 2 s each is empty after five uses, has one charge after 2 s and all five after 10 s; a press 0.15 s before it is possible still counts and one 0.3 s before does not; resetting refills it; P pauses in Free play and Space does not.
 - `?skill=impale` in the Timeline looks exactly as before.
+
+**Built.** `tools/checks/skills.mjs` checks it. Impale on the Timeline was compared with the version before in the castle at 14 moments: the same to the last bit, except flying drops, which now start from a bone and differ by a billionth of a metre. What turned out differently:
+- **A slot has a few more things:** `icon` for the bar, `can` (whether the key would do something now: the bar dims it, `use` starts with it), `init` (puts its meshes into the scene once), `sync` (before drawing) and `marks` (which events get a name on the Timeline).
+- **`World.onTake`:** a skill says with it who her target is from now on. That was in `main.ts` for Impale.
+- **`h.bound`** is true during an act that is not `free`, and `h.lay(layer)` puts a layer over her or takes it away. `Act` and `Layer` can both have an `end`.
+- **Clicks during an act** decide whom they are for when the act ends, because she has moved by then.
+- **The mouse** uses `mousedown` and `mouseup`: pointer events say nothing about a second button while the first is held.
+- **Warm-up:** empty `InstancedMesh`es get one instance there by themselves.
+- In Cut mode, R still puts the thralls back together, and only WASD and Q leave for Free play.
 
 ---
 

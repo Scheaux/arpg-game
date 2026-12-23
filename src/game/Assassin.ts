@@ -9,6 +9,28 @@ import { Skill, ease, track } from './skill';
 import { DASH, SLASH, STAND, Swing, clipTime, lifted } from './slash';
 
 export const RUN = 5.4;
+
+/** Takes over her whole body for a while. */
+export interface Act {
+  readonly name: string;
+  /** Sets h.pose and moves her. False once it is over: then nothing has happened, and whatever follows gets this step */
+  step(h: Assassin, dt: number): boolean;
+  /** Running or another skill may end it now */ free: boolean;
+  /** Nothing can hurt her */ safe: boolean;
+  /** Also when it is cut short */ end?(h: Assassin): void;
+}
+/** Lies over whatever the rest of her does: a throw while running. */
+export interface Layer {
+  /** Changes h.pose. False once it is over */ step(h: Assassin, dt: number): boolean;
+  /** Also when it is cut short */ end?(h: Assassin): void;
+}
+/** What a click asks for. choose: decides again whom it is meant for when its turn comes */
+interface Order {
+  e: Enemy | null;
+  yaw: number;
+  choose?: () => { e: Enemy | null; yaw: number };
+}
+
 const v = new Vector3(),
   w = new Vector3();
 
@@ -25,7 +47,10 @@ export class Assassin extends Actor {
   skill: Skill = IMPALE;
   /** The basic attack: which blow, how far into it, and what follows. */ blow = -1;
   blowT = 0;
-  private next?: { e: Enemy | null; yaw: number };
+  private next?: Order;
+  act?: Act;
+  over?: Layer;
+  /** Which blow follows the act */ private then = 0;
   private stride = 0;
   private ghost = 0;
   /** How far she is raised (metres, degrees), and what is left over from the blow before. */ private up = [0, 0];
@@ -68,7 +93,21 @@ export class Assassin extends Actor {
   get swing(): Swing | undefined {
     return SLASH[this.blow];
   }
+  /** In an act that nothing may cut short. */
+  get bound() {
+    return !!this.act && !this.act.free;
+  }
+  /** Nothing else can begin. */
+  get busy() {
+    return this.casting || this.bound || (!!this.swing && this.blowT < this.swing.free);
+  }
+  /** Nothing can hurt her. */
+  get safe() {
+    return this.casting || !!this.act?.safe;
+  }
   reset() {
+    this.act = this.over = undefined;
+    this.then = 0;
     this.t = this.seg = this.blow = -1;
     this.next = undefined;
     this.target = null;
@@ -86,11 +125,29 @@ export class Assassin extends Actor {
     this.step(1e-3);
     this.cloak.reset();
   }
-  cast(e: Enemy, skill: Skill) {
-    this.skill = skill;
+  /** Ends whatever she is doing now. What moves her next takes over from there. */
+  private stop() {
+    this.act?.end?.(this);
+    this.act = undefined;
     this.blow = -1;
     this.blows++;
     this.next = undefined;
+  }
+  /** Begins an act. blow: which one of SLASH follows if there is a click meanwhile. */
+  perform(act: Act, blow = 0) {
+    this.stop();
+    this.act = act;
+    this.then = blow;
+  }
+  /** Lays something over what she does, or takes it away again. */
+  lay(l?: Layer) {
+    if (this.over !== l) this.over?.end?.(this);
+    this.over = l;
+  }
+  cast(e: Enemy, skill: Skill) {
+    this.stop();
+    this.lay();
+    this.skill = skill;
     this.ghost = 0;
     this.target = e;
     this.t = 0;
@@ -98,14 +155,16 @@ export class Assassin extends Actor {
     this.vel.multiplyScalar(0.3);
     this.yaw = Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
   }
-  /** Strikes at e, or along yaw if there is nobody. During a blow it is remembered as the next one of the three. */
-  attack(e: Enemy | null, yaw: number) {
-    this.next = { e, yaw };
-    if (!this.casting && !this.swing) this.strike(0);
+  /** Strikes at e, or along yaw if there is nobody. During a blow or an act it is remembered for afterwards. */
+  attack(e: Enemy | null, yaw: number, choose?: Order['choose']) {
+    this.next = { e, yaw, choose };
+    if (!this.casting && !this.swing && !this.bound) this.strike(this.act ? this.then : 0);
   }
   private strike(i: number) {
-    const { e, yaw } = this.next!;
-    this.next = undefined;
+    const o = this.next!,
+      { e, yaw } = o.choose?.() ?? o;
+    this.act?.end?.(this);
+    this.act = this.next = undefined;
     this.blow = i;
     this.blowT = 0;
     this.blows++;
@@ -167,9 +226,10 @@ export class Assassin extends Actor {
       this.ghost = Math.max(0, this.ghost - dt / this.skill.appear);
       this.u.dissolve.value = 1.05 * ease(this.ghost, 'inOut');
     }
+    const acting = this.stepAct(dt);
     if (this.casting) this.stepSkill(dt);
     else if (this.swing) this.stepSwing(dt);
-    else {
+    else if (!acting) {
       this.enter('loco', 0.07);
       const acc = v.copy(this.vel);
       this.vel.lerp(this.wish, 1 - Math.exp(-(this.wish.lengthSq() ? 13 : 17) * dt));
@@ -180,10 +240,11 @@ export class Assassin extends Actor {
       this.locomotion(dt, this.pose);
     }
     blend(this.pose, this.fist, 1, this.grip());
+    if (this.over && !this.over.step(this, dt)) this.lay();
     this.commit(dt);
     const f = this.forward(w),
       ln = this.lean.dot(f) * 0.28;
-    if (!this.casting && !this.swing && Math.abs(ln) > 0.05) {
+    if (!this.casting && !this.act && !this.swing && Math.abs(ln) > 0.05) {
       this.pitch('spine_01', ln);
       this.pitch('spine_02', ln * 0.6);
     }
@@ -205,6 +266,18 @@ export class Assassin extends Actor {
     this.ground();
     this.cloak.wind.copy(this.vel).multiplyScalar(-1.5);
     this.cloak.step(dt, this.yaw);
+  }
+  /** False if there is no act, or it has just ended: then whatever follows gets this step. */
+  private stepAct(dt: number) {
+    const a = this.act;
+    if (!a) return false;
+    if (!(a.free && this.wish.lengthSq() > 0.1) && a.step(this, dt)) return true;
+    a.end?.(this);
+    this.act = undefined;
+    this.blows++;
+    this.idleT = 0;
+    if (this.next) this.strike(this.then);
+    return false;
   }
   private grip() {
     const S = this.skill,

@@ -1,7 +1,7 @@
-import { Bone, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
+import { Matrix4, Vector3 } from 'three/webgpu';
 import type { Particles } from '../fx/Particles';
 import type { Enemy } from '../game/Enemy';
-import type { Loose } from './Pieces';
+import type { Loose, Pieces } from './Pieces';
 import type { Physics } from './physics';
 import type { Wound } from './slice';
 import type { Stains } from './Stains';
@@ -10,7 +10,7 @@ import type { Stains } from './Stains';
 interface Source {
   of: Enemy;
   part?: Loose;
-  bone?: Bone;
+  bone: number;
   p: Vector3;
   n: Vector3;
   area: number;
@@ -27,12 +27,12 @@ const MOST = 24,
   v = new Vector3(),
   d = new Vector3(),
   n = new Vector3(),
-  m = new Matrix4(),
-  q = new Quaternion();
+  m = new Matrix4();
 
 /** Everything that bleeds: spurts from stumps, trails behind falling parts, pools under what lies still, splashes on walls. */
 export class Bleed {
   private open: Source[] = [];
+  /** Knows where everything is */ pieces!: Pieces;
   private seed = 1;
   constructor(
     private stains: Stains,
@@ -76,26 +76,11 @@ export class Bleed {
     if (w.area < 4e-4) return;
     const p = new Vector3(...w.center),
       n = new Vector3(...w.normal),
-      at = p.clone();
-    let bone: Bone | undefined;
-    if (part) {
-      q.copy(part.group.quaternion).invert();
-      p.sub(part.group.position).applyQuaternion(q);
-      n.applyQuaternion(q);
-    } else {
-      let best = 1e9;
-      for (const b of of.rig.bones) {
-        if (/index|middle|ring|pinky|thumb/.test(b.name)) continue;
-        const l = v.setFromMatrixPosition(b.matrixWorld).distanceToSquared(p);
-        if (l < best) {
-          best = l;
-          bone = b;
-        }
-      }
-      m.copy(bone!.matrixWorld).invert();
-      p.applyMatrix4(m);
-      n.transformDirection(m);
-    }
+      at = p.clone(),
+      bone = this.pieces.nearest(part ?? of, p);
+    this.pieces.bone(part ?? of, bone, m).invert();
+    p.applyMatrix4(m);
+    n.transformDirection(m);
     this.open.push({ of, part, bone, p, n, area: w.area, age: 0, owed: 0, at, pool: at.clone(), fed: 0, paint: 0, seed: this.r() * 40 });
     if (this.open.length > MOST) this.open.shift();
   }
@@ -141,13 +126,9 @@ export class Bleed {
     this.stains.time += dt;
     for (const s of this.open) {
       const was = d.copy(s.at);
-      if (s.part) {
-        s.at.copy(s.p).applyQuaternion(s.part.group.quaternion).add(s.part.group.position);
-        n.copy(s.n).applyQuaternion(s.part.group.quaternion);
-      } else {
-        s.at.copy(s.p).applyMatrix4(s.bone!.matrixWorld);
-        n.copy(s.n).transformDirection(s.bone!.matrixWorld);
-      }
+      this.pieces.bone(s.part ?? s.of, s.bone, m);
+      s.at.copy(s.p).applyMatrix4(m);
+      n.copy(s.n).transformDirection(m);
       const move = was.sub(s.at).divideScalar(-dt),
         fast = s.age ? move.length() : 0,
         press = Math.exp(-s.age / 2.2) * Math.min(1, Math.sqrt(s.area / 0.02)),

@@ -8,6 +8,8 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - `npm start`: does both, and opens Firefox on the fastest graphics chip (laptops with two chips usually put the browser on the slow one). If Firefox was already open on the slow chip, close it completely first
 - **Cut mode**: press Cut in the bottom bar, then drag a line across a thrall. Right-drag turns the camera, the wheel zooms, a click looks at another thrall, F switches between parts that fall and parts that hang in the air, R puts everyone back together (`src/CutMode.ts`)
 - **Quality**: automatic, or Low / Medium / High in the bottom bar (`?q=low`). Resolution also adapts while playing (`src/quality.ts`)
+- **Pause** with P. In Timeline and Cut, Space does it too
+- **Skills** are one file each in `src/game/skills/`, listed in its `index.ts`. Pick the one the Timeline shows with its buttons or `?skill=impale`
 - **Gore**: Full, Blood only or Off in the bottom bar. Blood on the floor is in `src/gore/Stains.ts`, everything that bleeds in `src/gore/Bleed.ts`
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`
 - **Tune the attacks** in `src/game/slash.ts` and `src/game/impale.ts`: timing, hit-stop, reach, damage. The page reloads on save.

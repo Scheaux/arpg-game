@@ -9,8 +9,12 @@ import type { Level } from './Level';
 import { Skill } from './skill';
 import { REACH, SEEK, SEVER } from './slash';
 import { plane, type Pieces } from '../gore/Pieces';
+import { makeSkills } from './skills';
+import type { Aim, Slot } from './skills/slot';
 
 export const DT = 1 / 120;
+/** s a key press waits until it is possible */
+const PATIENT = 0.2;
 const v = new Vector3(),
   w = new Vector3(),
   UPV = new Vector3(0, 1, 0);
@@ -38,6 +42,9 @@ export class World {
   private drip = 0;
   vfx = true;
   onEvent = (_: string) => {};
+  /** A skill has made somebody her target */ onTake = (_: Enemy) => {};
+  readonly skills: Slot[] = makeSkills();
+  /** The key press that is still waiting */ private want?: { slot: Slot; aim: Aim; left: number };
   /** Loose body parts */ parts?: Pieces;
   private cuts: (() => void)[] = [];
   private landed = false;
@@ -68,6 +75,7 @@ export class World {
     });
     fx.add(this.smoke.mesh, this.blood.mesh, this.spark.mesh, this.slash.mesh, this.throwTrail.mesh, this.flash);
     scene.add(hero.group, hero.cloak.mesh, ...enemies.map(e => e.group), this.knife, this.ghost, fx);
+    for (const s of this.skills) s.init?.(this);
   }
   private r() {
     this.seed = (this.seed * 48271) % 2147483647;
@@ -82,6 +90,7 @@ export class World {
     this.kick.set(0, 0, 0);
     this.fired.clear();
     this.cuts = [];
+    this.want = undefined;
     this.blowAt = -1;
     this.stuck = false;
     this.knife.visible = false;
@@ -93,9 +102,33 @@ export class World {
     this.parts?.reset();
     this.enemies.forEach(e => e.reset());
     this.hero.reset();
+    for (const s of this.skills) {
+      s.pool.reset();
+      s.reset();
+    }
+  }
+  /** Asks for a skill. It is tried on every step until it works or PATIENT is over; the newest press wins. held: the key was down already, which never pushes another press aside. */
+  press(id: string, aim: Aim, held = false) {
+    const slot = this.skills.find(s => s.id === id);
+    if (!slot || (held && this.want && this.want.slot !== slot)) return;
+    this.want = { slot, aim: { at: aim.at.clone(), who: aim.who }, left: PATIENT };
+  }
+  private grant(real: number) {
+    for (const s of this.skills) s.pool.step(real); // also during the freeze of a hit
+    const w = this.want;
+    if (!w) return;
+    if (w.slot.pool.left && w.slot.use(this, w.aim)) w.slot.pool.spend();
+    else if ((w.left -= real) > 1e-6) return;
+    this.want = undefined;
+  }
+  /** The living thrall closest to a point. */
+  nearest(at: Vector3) {
+    let e: Enemy | null = null;
+    for (const x of this.enemies) if (x.alive && (!e || x.pos.distanceTo(at) < e.pos.distanceTo(at))) e = x;
+    return e;
   }
   cast(e: Enemy, S: Skill) {
-    if (this.hero.casting || !e.alive) return false;
+    if (this.hero.casting || this.hero.bound || !e.alive) return false;
     if (e.pos.distanceTo(this.hero.pos) > S.range) return false;
     this.fired.clear();
     this.stuck = false;
@@ -111,9 +144,14 @@ export class World {
       h.attack(e, h.yaw);
       return e;
     } // remembered for after the teleport
+    const { e, yaw } = this.choose(at, who);
+    h.attack(e, yaw, h.bound ? () => this.choose(at, who) : undefined);
+    return e;
+  }
+  private choose(at: Vector3, who: Enemy | null): { e: Enemy | null; yaw: number } {
+    const h = this.hero;
     if (who?.alive && who.pos.distanceTo(h.pos) <= SEEK) {
-      h.attack(who, h.yaw);
-      return who;
+      return { e: who, yaw: h.yaw };
     }
     if (who) at = who.pos;
     const to = at.clone().sub(h.pos).setY(0),
@@ -134,8 +172,7 @@ export class World {
         e = x;
       }
     }
-    h.attack(e, yaw);
-    return e as Enemy | null;
+    return { e, yaw };
   }
   private once(n: string, at: number | undefined, t: number) {
     if (at !== undefined && t >= at && !this.fired.has(n)) {
@@ -148,6 +185,7 @@ export class World {
 
   step(real = DT) {
     this.time += real;
+    this.grant(real);
     this.stop = Math.max(0, this.stop - real);
     const dt = this.stop > 0 ? 0 : real,
       h = this.hero,
@@ -174,6 +212,7 @@ export class World {
     if (h.casting && e && dt > 0) this.skillEvents(e, h.t);
     if (h.swing && dt > 0) this.swingEvents(dt);
     if (this.knife.visible && e) this.fly(e, h.t);
+    for (const s of this.skills) s.step(this, dt);
     h.right.visible = h.hasRight;
     this.slash.step(fxdt);
     this.throwTrail.step(fxdt);
@@ -231,7 +270,14 @@ export class World {
       hits++;
       d.normalize();
       const at = e.chest(new Vector3()),
-        dead = e.hitSlash(d, s);
+        dead = e.hit({
+          dir: d,
+          damage: s.damage,
+          knock: s.knock,
+          bend: s.bend,
+          clip: s.arc > 60 ? 'Hit_Head' : 'Hit_Chest',
+          shake: s.stop * 9,
+        });
       at.y += Math.max(-0.45, Math.min(0.12, (n.dot(tip) - n.dot(at)) / (Math.abs(n.y) < 0.05 ? 0.05 : n.y))); // where the blade's plane crosses his middle
       this.bleed(at.clone().addScaledVector(d, -0.12), way.clone().addScaledVector(d, 0.35), dead ? 80 : 26, dead ? 4.4 : 3.2);
       this.sparks(at.clone().addScaledVector(d, -0.15), 5);
@@ -273,7 +319,7 @@ export class World {
     }
     if (this.once('dagger', S.events.release + S.flight, t)) {
       this.stuck = true;
-      e.hitDagger(dir, S);
+      e.hit({ dir, damage: S.damage, knock: 1.1, bend: S.flinch, clip: 'Hit_Chest', flash: 0.8, open: [S.debuff, S.exposed] });
       this.stop = S.hitstop;
       this.shake += S.shake;
       this.bleed(e.wound(new Vector3()), dir.clone().negate(), 12, 2.6);
@@ -398,6 +444,7 @@ export class World {
     this.slash.sync();
     this.throwTrail.sync();
     this.ghost.visible = this.ghostFade.value > 0.01;
+    for (const s of this.skills) s.sync?.(this);
   }
 }
 /** body: values for materials made with sharedUniforms. */
