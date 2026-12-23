@@ -1,6 +1,6 @@
 # Dismemberment plan
 
-Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces), 5 (the slash) and 6 (blood) are built and checked: the first version is complete. Next: step 7, bodies that collapse. It is written out as task 5 of [game-plan.md](game-plan.md), together with the new skills and running to the target.
+Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces), 5 (the slash) and 6 (blood) are built and checked: the first version is complete. Step 7, bodies that collapse, came later, as task 5 of [game-plan.md](game-plan.md).
 
 **Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
 
@@ -107,7 +107,7 @@ Add Rapier, with one solid shape per piece built from its outline. Pieces hit th
 - **A piece is up to twelve solids,** one per limb segment, not one. A single shape would have filled the space between arm and body, and pieces would have lain on thin air.
 - **Flat ground is a slab a metre thick.** Thralls stand a hair inside the floor, and with a thin surface their cut feet got stuck under it.
 - **The start of the physics world is saved as bytes** and restored on reset (about 1 ms in the castle).
-- **Whoever loses a leg in Cut mode falls over stiff,** and the rest of a cut thrall holds falling pieces up like a statue. Step 7 replaces both.
+- **In Cut mode the rest of a cut thrall holds falling pieces up like a statue,** as long as it has both feet. Since step 7, whoever loses a leg collapses.
 - **Pieces stay on the ground** when the thrall comes back, and fade after the times below.
 - **Speed:** one kill costs about 0.4 ms per frame while its pieces fall, twelve moving pieces about 1 ms. Loading takes 0.4 s longer, and the download grows by 1.7 MB.
 
@@ -141,6 +141,8 @@ Stumps spurt with a slowing heartbeat, and pieces trail blood. Drops paint the m
 
 ### 7. Bodies that collapse
 Replace the fixed death animation with jointed bodies: about 15 parts, with knees and elbows that only bend the right way. The current animation leads into it, so there is no visible switch. Pieces use the same system, so a severed arm bends at the elbow. The details are in [task 5 of the game plan](game-plan.md#task-5-bodies-that-collapse).
+
+**Built.** 13 parts. What turned out differently is under [task 5](game-plan.md#task-5-bodies-that-collapse).
 
 ### 8. Losing limbs while alive
 Needs thralls that chase and attack first. Hits then add up per body region: lose an arm and attack with the other, lose a leg and crawl. Losing the head or being cut through the torso always kills.

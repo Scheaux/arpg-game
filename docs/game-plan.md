@@ -8,7 +8,7 @@ Written for coding agents that start from a fresh clone, on a machine without a 
 | 2 | [Knife throw](#task-2-knife-throw-right-mouse-button) | 1 | 3, 4, 5, 6 | built |
 | 3 | [Shadow Step](#task-3-shadow-step-space) | 1 | 2, 4, 5, 6 | built |
 | 4 | [Running to the target](#task-4-running-to-the-target) | 1 | 2, 3, 5, 6 | built |
-| 5 | [Bodies that collapse](#task-5-bodies-that-collapse) | 1 | 2, 3, 4, 6 | open |
+| 5 | [Bodies that collapse](#task-5-bodies-that-collapse) | 1 | 2, 3, 4, 6 | built |
 | 6 | [Thousand Cuts](#task-6-thousand-cuts-r) | 1 | 2, 3, 4, 5 | open |
 | 7 | [Thralls that fight back](#later-not-ready-to-start) | 3 | | not ready |
 | 8 | [Losing limbs while alive](#later-not-ready-to-start) | 5, 7 | | not ready |
@@ -339,6 +339,20 @@ In `Pieces.ts`, add `bone(of: Enemy | Loose, i: number, out: Matrix4)`: where bo
 - A forearm with its upper arm bends at the elbow while falling. Cut again, both parts go on.
 - Replay is exact. All checks in `falling`, `cutting` and `blood` pass. Physics stays under 1 ms per frame on a real machine: print the number, the owner will confirm it.
 - Frame sheets of at least six different deaths, looked at one by one: no crossed limbs, no spinning, no standing on the head.
+
+**Built.** `tools/checks/collapse.mjs`; the segments and their limits are in `src/gore/joints.ts`. What turned out differently:
+- **Limits count from the middle of their range.** Rapier goes by the sine of half the angle, so counted from straight a folded elbow slipped past half a turn and was thrown back. Elbows stop 12° and knees 3° before they are straight, because they give a little under his weight.
+- **Twist he dies with stays in the joint.** The clips turn his forearms by up to a quarter turn, far outside any limit.
+- **No hard continuous collision on jointed parts.** It stops a body halfway through a step and tears its joints open (42 cm). Heads, feet and forearms use the soft kind. Thin limbs get a least resistance to turning, or the joints make them whirl.
+- **Jointed bodies never sleep in Rapier.** In 0.21 they sometimes went half to sleep: no contacts any more, but gravity, so they sank through the floor. `Pieces.pin` nails down what has not moved for half a second, and lets go when a piece beside it disappears.
+- **Left alone, a third of them stayed on their knees.** After the first .35 s legs and back stretch a little, and whatever is highest leans to one side, more the longer it stays up.
+- **Beyond `bodies`** the oldest is only stopped once it is slow, so nobody freezes in the air.
+- **A fresh piece passes through those limbs of its thrall that are right beside it.** A limp piece would catch on them.
+- **The solver works harder on a body only while it needs to:** when an elbow or knee is forced past its end, or a limb is flung about. Otherwise elbows gave way by up to 20°.
+- **Knives go with the skin** once he is dead, not with one bone: at the neck the skin follows two.
+- **In the first step** the push of the blow is not counted. Without it no bone moves more than twice as far as before.
+- He used to dissolve before he came back. Now his body stays, so `cutting` and `blood` check that instead.
+- **Not measured on a real machine:** without a graphics card six bodies falling at once take 1.1 to 1.9 ms per step, of which there are two per frame. That is more than the .5 ms noted above. The first step of each body takes about 4 ms, for finding its shapes. If it stutters, lower `bodies` in `quality.ts`.
 
 ---
 

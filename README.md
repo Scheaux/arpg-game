@@ -9,6 +9,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - **Cut mode**: press Cut in the bottom bar, then drag a line across a thrall. Right-drag turns the camera, the wheel zooms, a click looks at another thrall, F switches between parts that fall and parts that hang in the air, R puts everyone back together (`src/CutMode.ts`)
 - **Quality**: automatic, or Low / Medium / High in the bottom bar (`?q=low`). Resolution also adapts while playing (`src/quality.ts`)
 - **Pause** with P. In Timeline and Cut, Space does it too
+- **Falling bodies**: segments, joints and how far they bend in `src/gore/joints.ts`, how they go limp in `src/gore/Pieces.ts`. How many at once is `bodies` in `src/quality.ts`
 - **Skills** are one file each in `src/game/skills/`, listed in its `index.ts`. Pick the one the Timeline shows with its buttons or `?skill=impale`
 - **Gore**: Full, Blood only or Off in the bottom bar. Blood on the floor is in `src/gore/Stains.ts`, everything that bleeds in `src/gore/Bleed.ts`
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`

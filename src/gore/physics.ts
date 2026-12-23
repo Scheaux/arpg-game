@@ -11,6 +11,8 @@ export async function loadPhysics() {
   await R.init();
 }
 
+/** Fastest a jointed limb may turn, rad/s */
+const SPIN = 12;
 /** Who touches whom: the level stops everything, parts also hit each other and the limbs of a thrall who is still standing. */
 const LEVEL = 1,
   PART = 2,
@@ -58,13 +60,13 @@ function rim(p: ArrayLike<number>, dirs = FINE, of?: ArrayLike<number>) {
   return out;
 }
 
-/** A part as solid shapes, one per limb segment, around its middle. */
+/** A part as solid shapes, one per segment, where it is. */
 export interface Shape {
-  center: Vector3;
   hulls: Float32Array[];
   limbs: number[];
+  /** Per segment: how many points of the body it has */ size: number[];
 }
-/** bones: 16 numbers per joint, rest pose to world. limb: which limb a joint belongs to. */
+/** bones: 16 numbers per joint, rest pose to world. limb: which segment a joint belongs to. */
 export function shapeOf(b: Carcass, bones: Float32Array, limb: ArrayLike<number>): Shape {
   const n = b.rep.length,
     at = new Float32Array(n * 3),
@@ -99,32 +101,18 @@ export function shapeOf(b: Carcass, bones: Float32Array, limb: ArrayLike<number>
     at[w * 3 + 2] = z;
     (of[limb[j]] ??= []).push(w);
   }
-  const center = new Vector3(),
-    hulls: Float32Array[] = [],
-    limbs: number[] = [];
-  let c = 0;
+  const hulls: Float32Array[] = [],
+    limbs: number[] = [],
+    size: number[] = [];
   of.forEach((l, i) => {
-    const h = l && rim(at, COARSE, l);
+    size[i] = l.length;
+    const h = rim(at, COARSE, l);
     if (h) {
       hulls.push(h);
       limbs.push(i);
     }
   });
-  for (const h of hulls)
-    for (let i = 0; i < h.length; i += 3) {
-      center.x += h[i];
-      center.y += h[i + 1];
-      center.z += h[i + 2];
-      c++;
-    }
-  if (c) center.divideScalar(c);
-  for (const h of hulls)
-    for (let i = 0; i < h.length; i += 3) {
-      h[i] -= center.x;
-      h[i + 1] -= center.y;
-      h[i + 2] -= center.z;
-    }
-  return { center, hulls, limbs };
+  return { hulls, limbs, size };
 }
 
 /** The solid world: the level never moves, body parts fall. Rebuilt from the same bytes on every reset, so the same cuts land the same way. */
@@ -133,7 +121,10 @@ export class Physics {
   private fresh: Uint8Array;
   private used = false;
   /** Fixed shapes in the level */ solids = 0;
-  constructor(level: Object3D, dt: number) {
+  constructor(
+    level: Object3D,
+    readonly dt: number,
+  ) {
     const w = new R.World({ x: 0, y: -9.81, z: 0 });
     w.timestep = dt;
     w.integrationParameters.maxCcdSubsteps = 2;
@@ -185,20 +176,20 @@ export class Physics {
     this.world = R.World.restoreSnapshot(this.fresh);
     this.used = false;
   }
-  /** A loose part. It starts where p and q put it, moving at v and turning at w. */
-  part(s: Shape, p: Vector3, q: Quaternion, v: Vector3, w: Vector3) {
+  /** A stiff piece of something loose. The hulls count from p and q; quick: small and fast, so it must not slip through anything between two steps. */
+  part(hulls: Float32Array[], p: Vector3, q: Quaternion, quick: boolean, jointed: boolean) {
     this.used = true;
     const b = this.world.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setTranslation(p.x, p.y, p.z)
         .setRotation(q)
-        .setLinvel(v.x, v.y, v.z)
-        .setAngvel(w)
-        .setCcdEnabled(true)
+        .setCcdEnabled(quick && !jointed) // it stops a body halfway through a step, which tears joints open
+        .setSoftCcdPrediction(quick && jointed ? 0.06 : 0)
         .setLinearDamping(0.05)
-        .setAngularDamping(0.6),
+        .setAngularDamping(0.6)
+        .setCanSleep(false), // Rapier 0.21 puts jointed bodies half to sleep: no contacts, but gravity, so they sink through the floor
     );
-    for (const h of s.hulls)
+    for (const h of hulls)
       this.solid(h, b, d =>
         d
           .setDensity(1000)
@@ -207,8 +198,68 @@ export class Physics {
           .setContactSkin(0.002)
           .setCollisionGroups(touch(PART, LEVEL | PART | LIMB)),
       );
-    if (!s.hulls.length) this.world.createCollider(R.ColliderDesc.ball(0.025).setDensity(1000).setCollisionGroups(touch(PART, LEVEL)), b);
+    if (!hulls.length) this.world.createCollider(R.ColliderDesc.ball(0.025).setDensity(1000).setCollisionGroups(touch(PART, LEVEL)), b);
+    b.recomputeMassPropertiesFromColliders();
+    if (jointed) {
+      // Long thin limbs hardly resist turning about themselves, and joints would make them whirl
+      const I = b.principalInertia(),
+        least = Math.max(I.x, I.y, I.z) * 0.5,
+        more = (x: number) => Math.max(0, least - x);
+      b.setAdditionalMassProperties(1e-4, b.localCom(), { x: more(I.x), y: more(I.y), z: more(I.z) }, b.principalInertiaLocalFrame(), true);
+      b.recomputeMassPropertiesFromColliders();
+      this.care(b, false);
+    }
     return b;
+  }
+  /** Sets b off: v is the speed of its origin. */
+  push(b: RigidBody, v: Vector3, w: Vector3) {
+    const c = b.worldCom() as Vector3,
+      p = b.translation();
+    b.setAngvel(w, true);
+    b.setLinvel(new Vector3().crossVectors(w, new Vector3(c.x - p.x, c.y - p.y, c.z - p.z)).add(v), true);
+  }
+  /** hard: work its joints out more exactly, which costs twice as much. */
+  care(b: RigidBody, hard: boolean) {
+    b.setAdditionalSolverIterations(hard ? 10 : 4);
+  }
+  /** A limb caught between its joints may not whirl. Returns how fast it was turning. */
+  calm(b: RigidBody) {
+    const w = b.angvel(),
+      n = Math.hypot(w.x, w.y, w.z);
+    if (n > SPIN) b.setAngvel({ x: (w.x / n) * SPIN, y: (w.y / n) * SPIN, z: (w.z / n) * SPIN }, true);
+    return n;
+  }
+  /** Nails b to where it is, or lets go of it again. */
+  pin(b: RigidBody, on: boolean) {
+    b.setBodyType(on ? R.RigidBodyType.Fixed : R.RigidBodyType.Dynamic, true);
+  }
+  /** Hangs b on a. at and to: where, seen from either. axes: which way the joint is turned in either. */
+  join(a: RigidBody, b: RigidBody, at: Vector3, to: Vector3, axes: [Quaternion, Quaternion], hinge: boolean): Joint {
+    const j = this.world.createImpulseJoint(
+      hinge ? R.JointData.revolute(at, to, { x: 1, y: 0, z: 0 }) : R.JointData.spherical(at, to),
+      a,
+      b,
+      true,
+    );
+    j.setFrameX1(axes[0]);
+    j.setFrameX2(axes[1]);
+    j.setContactsEnabled(false);
+    const raw = (j as any).rawSet; // ball joints have limits and motors, but only down there
+    return {
+      limit: (i, min, max) => raw.jointSetLimits(j.handle, 3 + i, min, max),
+      motor: (i, to, stiff, damp) => raw.jointConfigureMotorPosition(j.handle, 3 + i, to, stiff, damp),
+    };
+  }
+  /** Lets two parts pass through each other if they do so already; otherwise they would jump apart. */
+  excuse(a: RigidBody, b: RigidBody, near = 0.004) {
+    for (let i = 0; i < a.numColliders(); i++)
+      for (let k = 0; k < b.numColliders(); k++) {
+        const c = a.collider(i).contactCollider(b.collider(k), near);
+        if (!c) continue;
+        const o = { x: 0, y: 0, z: 0 };
+        this.world.createImpulseJoint(R.JointData.generic(o, o, { x: 1, y: 0, z: 0 }, 0 as any), a, b, false).setContactsEnabled(false);
+        return;
+      }
   }
   /** A limb of a thrall who is still standing: it follows him, and parts slide off it. at: its bone, 16 numbers. */
   limb(hull: Float32Array, at: Pose) {
@@ -251,6 +302,11 @@ export class Physics {
   step() {
     if (this.used) this.world.step();
   }
+}
+/** Axes 0, 1 and 2 are x, y and z. Radians. */
+export interface Joint {
+  limit(axis: number, min: number, max: number): void;
+  motor(axis: number, to: number, stiff: number, damp: number): void;
 }
 export interface Pose {
   p: Vector3;

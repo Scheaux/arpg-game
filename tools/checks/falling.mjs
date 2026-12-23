@@ -22,7 +22,7 @@ export const run = () => {
         P.cut(e, lab.within(lab.plane(q, d), q, new V(1, 0, 0.2), 0.3, 0.3), push ?? new V(r() - 0.5, 0, r() - 0.5).multiplyScalar(2.5));
       }
     },
-    end = () => JSON.stringify(P.parts().map(l => [...l.group.position.toArray(), ...l.group.quaternion.toArray()]));
+    end = () => JSON.stringify(P.parts().map(l => [...l.at.toArray(), ...l.bones]));
   const low = l => {
     let m = 9;
     const B = l.bones,

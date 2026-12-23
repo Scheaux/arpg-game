@@ -83,12 +83,13 @@ export const run = async () => {
   kill(E[1], 60);
   o.walls = walls.length;
   o.onwall = walls.every(w => Math.abs(w[4]) < 0.51);
+  const uncut = () => e.loose.length === 1 && e.loose[0].body === lab.pieces.whole; // he lies there in one piece
   W.gore = 1;
   kill(e, 200);
-  o.only = spots.length > 5 && !e.main;
+  o.only = spots.length > 5 && uncut();
   W.gore = 0;
   kill(e, 200);
-  o.off = !spots.length && !walls.length && !e.main && !W.blood.list.length;
+  o.off = !spots.length && !walls.length && uncut() && !W.blood.list.length;
   W.gore = 2;
   lab.ui.setMode('cut');
   document.querySelector('#drop [data-v=fall]').click();

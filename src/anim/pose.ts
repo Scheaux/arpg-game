@@ -83,6 +83,8 @@ export class Inertializer {
   private last: Pose; private prev: Pose; private started = 0;
   halflife = .05;
   constructor(private n: number) { this.off = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.last = new Pose(n); this.prev = new Pose(n); }
+  /** What came out of the step before the last one. */
+  get before() { return this.started > 1 ? this.prev : this.last; }
   reset() { this.off.fill(0); this.vel.fill(0); this.po.set(0, 0, 0); this.pv.set(0, 0, 0); this.started = 0; }
   /** Call every step with the raw pose. Pass a halflife on the step where the source switches. */
   update(pose: Pose, dt: number, switchHalflife = 0) {

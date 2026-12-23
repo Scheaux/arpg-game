@@ -54,7 +54,7 @@ export const run = async () => {
   lab.pieces.cut(e, waist(e));
   lab.seek(0.4);
   o.same = s === snap();
-  // dying and dissolving belongs to one thrall only, and the cut parts go with him
+  // his body lies there on its own, stays when he is back, and fades later
   lab.ui.setMode('play');
   W.cast(e, lab.IMPALE);
   while (e.alive) {
@@ -65,19 +65,19 @@ export const run = async () => {
   lab.pieces.cut(e, waist(e));
   lab.step(380);
   await frame();
-  let mine = 0,
+  let own = 0,
     all = 0;
-  for (const l of [e.main, ...e.loose.map(l => l.group)])
-    l.traverse(q => {
+  for (const l of e.loose)
+    l.group.traverse(q => {
       if (q.isMesh) {
         all++;
-        if (q.userData.body === e.u) mine++;
+        if (q.userData.body === l.u && l.u !== e.u) own++;
       }
     });
-  o.mine = mine > 0 && mine < all;
-  o.dissolve = e.u.dissolve.value;
+  o.own = all > 0 && own === all;
+  o.whole = e.loose.every(l => l.u.dissolve.value === 0);
   o.other = e2.u.dissolve.value;
-  o.dry = e.u.dry.value;
+  o.dry = Math.min(...e.loose.map(l => l.u.dry.value));
   lab.step(200);
   o.back = e.alive && !e.main && !e.loose.length && groups() === g0 + lab.pieces.litter.length;
   o.stay = lab.pieces.litter.length;
@@ -188,9 +188,9 @@ export const judge = (o, ok, fast, t, say) => {
   );
   ok('scrubbing puts him back together', o.clean && o.same);
   ok(
-    'he dissolves and comes back whole, his parts stay and fade later',
-    o.stay > 0 && o.fade && o.mine && o.dissolve > 0.3 && o.other === 0 && o.dry > 0.1 && o.back,
-    `dissolved ${(o.dissolve * 100).toFixed(0)}%, others ${o.other}`,
+    'he comes back whole, his body and parts stay and fade later',
+    o.stay > 1 && o.fade && o.own && o.whole && o.other === 0 && o.dry > 0.1 && o.back,
+    `${o.stay} pieces`,
   );
   ok(
     'Cut mode: any line across him splits him',

@@ -72,6 +72,10 @@ export class Bleed {
   close(of: Enemy, part?: Loose) {
     this.open = this.open.filter(s => (part ? s.part !== part : s.of !== of || !!s.part));
   }
+  /** What is left of him has gone limp: his wounds are its wounds now. */
+  hand(of: Enemy, part: Loose) {
+    for (const s of this.open) if (s.of === of && !s.part) s.part = part;
+  }
   wound(of: Enemy, w: Wound, part?: Loose) {
     if (w.area < 4e-4) return;
     const p = new Vector3(...w.center),

@@ -85,6 +85,13 @@ export class Actor {
     this.place();
     this.rig.apply(this.pose);
   }
+  /** Looks at him the way he was one step ago. */
+  before<T>(look: () => T) {
+    this.rig.apply(this.inert.before);
+    const x = look();
+    this.rig.apply(this.pose);
+    return x;
+  }
   /** World-space pitch about the actor's own right axis; positive leans forward. */
   pitch(bone: string, deg: number) {
     ax.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));

@@ -1,4 +1,4 @@
-import { Group, Material, Object3D, Vector3 } from 'three/webgpu';
+import { Group, Material, Matrix4, Object3D, Vector3 } from 'three/webgpu';
 import { ClipBank } from '../anim/pose';
 import { Actor } from './Actor';
 import type { Loose } from '../gore/Pieces';
@@ -15,6 +15,9 @@ export interface Hit {
   flash?: number;
   /** Leaves an open wound: seconds, and how much harder everything after it hits meanwhile */ open?: [time: number, exposed: number];
 }
+
+/** Seconds until he is whole again. */
+const BACK = 4.2;
 
 export class Enemy extends Actor {
   hp = 300;
@@ -34,12 +37,14 @@ export class Enemy extends Actor {
   /** Set by Pieces once he is cut: what is left of him, how it is drawn, and what came off. */ body?: Carcass;
   main?: Group;
   loose: Loose[] = [];
-  /** Nothing of him stands any more */ down = false;
+  /** Nothing of him stands any more: he lies there as something loose */ down = false;
+  /** The part of that with his hips */ corpse?: Loose;
   stands?: [Carcass, boolean];
   /** Material by name */ look: (n: string) => Material = () => {
     throw new Error('no materials');
   };
   onReset = () => {};
+  /** He has just died of h */ onDie = (_: Hit) => {};
   constructor(bank: ClipBank, model: Object3D) {
     super(bank, model, 'Zombie_Idle_Loop', 'Zombie_Walk_Fwd_Loop', 0.8);
   }
@@ -66,10 +71,7 @@ export class Enemy extends Actor {
   }
   /** Where the dagger went in, front or back. */
   wound(out = new Vector3()) {
-    return out
-      .copy(this.u.woundPos.value)
-      .applyMatrix4(this.rig.rest.get('spine_03')!.clone().invert())
-      .applyMatrix4(this.rig.map.spine_03.matrixWorld);
+    return this.onChest(out.copy(this.u.woundPos.value));
   }
   /** Turns the wound to the side a throw comes from. */
   mark(dir: Vector3) {
@@ -77,10 +79,14 @@ export class Enemy extends Actor {
     else this.u.woundPos.value.set(0, 1.24, -0.13);
   }
   chest(out = new Vector3()) {
-    return out
-      .set(-0.03, 1.3, 0.13)
-      .applyMatrix4(this.rig.rest.get('spine_03')!.clone().invert())
-      .applyMatrix4(this.rig.map.spine_03.matrixWorld);
+    return this.onChest(out.set(-0.03, 1.3, 0.13));
+  }
+  /** From the rest pose to where that part of his chest is now, also when he lies there. */
+  private onChest(p: Vector3) {
+    const m = this.rig.map.spine_03,
+      l = this.corpse;
+    if (l) return p.applyMatrix4(new Matrix4().fromArray(l.bones, this.rig.meshes[0].skeleton.bones.indexOf(m) * 16)).add(l.group.position);
+    return p.applyMatrix4(this.rig.rest.get('spine_03')!.clone().invert()).applyMatrix4(m.matrixWorld);
   }
   /** Hits from behind bend him the other way. */
   private facing(dir: Vector3) {
@@ -100,11 +106,11 @@ export class Enemy extends Actor {
     this.push.addScaledVector(h.dir, h.knock);
     this.shake = Math.max(this.shake, h.shake ?? 0);
     this.u.flash.value = h.flash ?? 1;
-    if (this.hp <= 0) this.die();
+    if (this.hp <= 0) {
+      this.deadT = this.debuff = 0;
+      this.onDie(h);
+    }
     return !this.alive;
-  }
-  private die() {
-    this.deadT = this.debuff = 0;
   }
   step(dt: number, real: number) {
     if (this.main) this.u.dry.value = Math.min(1, this.u.dry.value + dt / 20);
@@ -119,13 +125,13 @@ export class Enemy extends Actor {
     this.pos.addScaledVector(this.push, dt);
     if (this.deadT >= 0) {
       this.deadT += dt;
-      this.enter('dead', 0.11);
-      this.bank.sample('Death01', 0.2 + this.deadT * 1.25, false, this.pose);
-      this.u.dissolve.value = Math.max(0, (this.deadT - 2.6) / 1.1) * 1.05;
-      if (this.deadT > 4.2) {
+      if (this.deadT > BACK) {
         this.reset();
         return;
       }
+      if (this.deadT > 0.5) return; // his body lies there by itself (Pieces)
+      this.enter('dead', 0.11); // nobody sees this: it is what his muscles still try to do
+      this.bank.sample('Death01', 0.2 + this.deadT * 1.25, false, this.pose);
     } else {
       this.enter('loco', 0.1);
       this.locomotion(dt, this.pose);
@@ -137,9 +143,13 @@ export class Enemy extends Actor {
     }
     this.commit(dt);
     if (this.shake > 0.02) {
-      this.group.position.x += Math.sin(this.clock * 190) * 0.022 * this.shake;
-      this.group.position.z += Math.cos(this.clock * 233) * 0.022 * this.shake;
+      const x = Math.sin(this.clock * 190) * 0.022 * this.shake,
+        z = Math.cos(this.clock * 233) * 0.022 * this.shake;
+      this.group.position.x += x;
+      this.group.position.z += z;
       this.group.updateMatrixWorld(true);
+      if (this.down && dt === 0) for (const l of this.loose) l.group.position.set(x, 0, z); // the freeze of the blow that killed him
     }
+    if (this.down && dt === 0) for (const l of this.loose) l.u.flash.value = this.u.flash.value;
   }
 }

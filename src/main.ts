@@ -227,7 +227,10 @@ pieces.bleed = new Bleed(stains, world.blood, solid, (x, z) =>
 world.parts = pieces;
 pieces.bleed.pieces = pieces;
 pieces.onSplit = s => world.skills.forEach(k => k.split?.(s));
-for (const e of enemies) e.onReset = () => pieces.restore(e, true);
+for (const e of enemies) {
+  e.onReset = () => pieces.restore(e, true);
+  e.onDie = h => pieces.collapse(e, h);
+}
 {
   const f = new Frustum(),
     m = new Matrix4();

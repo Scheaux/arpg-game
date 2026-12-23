@@ -75,6 +75,7 @@ interface Knife {
   /** In flesh: whom, which bone, how it sits there */ of?: Enemy | Loose;
   life: number;
   bone: number;
+  /** Which point of his skin instead, once he is dead */ skin?: number;
   at: Matrix4;
   /** 0 there .. 1 dissolved */ gone: number;
 }
@@ -391,34 +392,49 @@ export class Knives implements Slot {
       if (k.p.y < -11 || k.age > 4) k.gone = 1;
     }
   }
-  /** He came apart: every knife stays with the piece it sits in. */
+  /** He came apart: every knife stays with the piece it sits in, and goes with the skin there. */
   split({ from, cut, into }: Split) {
-    const P = this.list.filter(k => k.of === from);
-    for (const k of P) {
+    for (const k of this.list.filter(k => k.of === from)) {
       this.matrix(k, m);
       const tip = a.set(0, 0.9 * 0.345, 0).applyMatrix4(m),
         side = cut ? Math.sign(cut.n[0] * tip.x + cut.n[1] * tip.y + cut.n[2] * tip.z - cut.d) : 0;
-      // Compared in the rest pose, where the bone it sits in is at home
-      b.copy(tip).applyMatrix4(this.world.parts!.moved(from, k.bone, _at).invert());
+      // Compared in the rest pose
+      const P = this.world.parts!;
+      if (k.skin === undefined) b.copy(tip).applyMatrix4(P.moved(from, k.bone, _at).invert());
+      else b.fromArray((from.body ?? P.whole).pos, k.skin * 3);
       let best = 1e9,
-        to = into[0];
+        to = into[0],
+        skin = 0;
       for (const x of into) {
         const p = x.body.pos,
           extra = side && x.side && x.side !== side ? 0.05 : 0; // at the cut both sides are equally near
-        let d = 1e9;
-        for (const v of x.body.rep) d = Math.min(d, (p[v * 3] - b.x) ** 2 + (p[v * 3 + 1] - b.y) ** 2 + (p[v * 3 + 2] - b.z) ** 2);
+        let d = 1e9,
+          at = 0;
+        for (const v of x.body.rep) {
+          const l = (p[v * 3] - b.x) ** 2 + (p[v * 3 + 1] - b.y) ** 2 + (p[v * 3 + 2] - b.z) ** 2;
+          if (l < d) {
+            d = l;
+            at = v;
+          }
+        }
         d = Math.sqrt(d) + extra;
         if (d < best) {
           best = d;
           to = x;
+          skin = at;
         }
       }
       k.of = to.of;
+      k.skin = skin;
+      P.skin(k.of, skin, k.at).invert().multiply(m);
     }
   }
   /** Where it is, at the size it has. */
   private matrix(k: Knife, out: Matrix4) {
-    if (k.is === 'flesh') return this.world.parts!.bone(k.of!, k.bone, out).multiply(k.at);
+    if (k.is === 'flesh') {
+      const P = this.world.parts!;
+      return (k.skin === undefined ? P.bone(k.of!, k.bone, out) : P.skin(k.of!, k.skin, out)).multiply(k.at);
+    }
     q.setFromUnitVectors(UP, k.d).multiply(_spin.setFromAxisAngle(UP, k.roll));
     if (k.is === 'stone' && k.age < 0.15)
       q.premultiply(_spin.setFromAxisAngle(a.set(k.d.z, 0, -k.d.x).normalize(), Math.sin(k.age * 190) * 0.12 * (1 - k.age / 0.15)));
