@@ -30,6 +30,7 @@ import { nightSky } from './looks/sky';
 import { Q, Scaler, choice, gpuName, tierName, useWebGL, weak } from './quality';
 
 const params = new URLSearchParams(location.search), lookId = params.get('look') ?? (params.has('test') ? 'room' : 'castle'), look = LOOKS[lookId]; // 'room' is the plain test room, which the behaviour checks use
+const blind = params.has('blind'); // everything runs but the picture is left out: how checks work on machines without a graphics card
 const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: useWebGL });
 renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
 renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; document.body.prepend(renderer.domElement); await renderer.init();
@@ -137,16 +138,16 @@ function frame(now: number) {
   marking = dt; draw(); if (!params.has('test')) scaler.frame(dtReal); lab.update(fps, target.now ?? hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
 }
 let marking = 0;
-function draw() { aimCamera(0); pulse.value = world.shake; tick(world.time, focus); if (sun) sun.shadow.needsUpdate = true; world.sync(); pieces.sync(renderer); stains.sync(renderer); outline.sync(renderer, camera, marking, target.now?.group ?? null, [hero.group, hero.cloak.mesh]); pipe.render(); }
+function draw() { aimCamera(0); pulse.value = world.shake; tick(world.time, focus); if (sun) sun.shadow.needsUpdate = true; world.sync(); pieces.sync(renderer); stains.sync(renderer); outline.sync(renderer, camera, marking, target.now?.group ?? null, [hero.group, hero.cloak.mesh]); if (!blind) pipe.render(); }
 const scaler = new Scaler(px => { renderer.setPixelRatio(px); }, params.has('test') ? 1.5 : devicePixelRatio);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; renderer.setSize(innerWidth, innerHeight); });
 // The first cut would otherwise stall while its shaders are built and the browser still runs the slicer unoptimised: practise on one thrall and draw him once, unseen.
-seek(0); { const e = enemies[1], p = new Vector3(), n = new Vector3(); for (let i = 0; i < 16; i++) { pieces.restore(e); e.rig.pos(['spine_02', 'neck_01', 'calf_l', 'lowerarm_r', 'spine_03'][i % 5], p); n.set(Math.sin(i * 2.4) * .8, i % 3 ? 1 : .2, Math.cos(i * 1.7) * .6); const c = plane(p, n); pieces.cut(e, i % 2 ? c : within(c, p, new Vector3(1, .1, .3), .4, .3)); for (let k = 0; k < 6; k++) pieces.step(DT); } pieces.restore(e); e.rig.pos('spine_02', p); pieces.cut(e, plane(p, n.set(.2, 1, .1))); focus.copy(e.pos).setY(0); await renderer.compileAsync(scene, camera); draw(); pieces.restore(e); }
+seek(0); { const e = enemies[1], p = new Vector3(), n = new Vector3(); for (let i = 0; i < 16; i++) { pieces.restore(e); e.rig.pos(['spine_02', 'neck_01', 'calf_l', 'lowerarm_r', 'spine_03'][i % 5], p); n.set(Math.sin(i * 2.4) * .8, i % 3 ? 1 : .2, Math.cos(i * 1.7) * .6); const c = plane(p, n); pieces.cut(e, i % 2 ? c : within(c, p, new Vector3(1, .1, .3), .4, .3)); for (let k = 0; k < 6; k++) pieces.step(DT); } pieces.restore(e); e.rig.pos('spine_02', p); pieces.cut(e, plane(p, n.set(.2, 1, .1))); focus.copy(e.pos).setY(0); if (!blind) await renderer.compileAsync(scene, camera); draw(); pieces.restore(e); }
 record();
 // The same for everything that is not on screen yet, or only during the skill: one unseen picture of the whole level with nothing left out.
 const nextFrame = () => Promise.race([new Promise(requestAnimationFrame), new Promise(r => setTimeout(r, 120))]); // three draws the scene once per browser frame at most; a hidden tab has none
-await nextFrame(); seek(.3); stains.splash(enemies[0].pos.clone().setY(1), new Vector3(0, 0, 1), .3, 1); world.sync(); stains.sync(renderer); outline.sync(renderer, camera, 1, enemies[0].group, [hero.group, hero.cloak.mesh]); tick(world.time, focus); { const hidden: Object3D[] = [], culled: Object3D[] = []; scene.traverse(o => { if ((o as any).isLight || (o as any).isLine) return; if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } }); if (sun) sun.shadow.needsUpdate = true; pipe.render(); for (const o of hidden) o.visible = false; for (const o of culled) o.frustumCulled = true; }
+await nextFrame(); seek(.3); stains.splash(enemies[0].pos.clone().setY(1), new Vector3(0, 0, 1), .3, 1); world.sync(); stains.sync(renderer); outline.sync(renderer, camera, 1, enemies[0].group, [hero.group, hero.cloak.mesh]); tick(world.time, focus); { const hidden: Object3D[] = [], culled: Object3D[] = []; scene.traverse(o => { if ((o as any).isLight || (o as any).isLine) return; if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } }); if (sun) sun.shadow.needsUpdate = true; if (!blind) pipe.render(); for (const o of hidden) o.visible = false; for (const o of culled) o.frustumCulled = true; }
 await (renderer.backend as any).device?.queue.onSubmittedWorkDone(); await nextFrame();
-seek(0);
+outline.clear(); seek(0);
 if (!params.has('test')) renderer.setAnimationLoop(frame);
 Object.assign(window, { lab: { cutter, pieces, stains, target, outline, plane, within, cams, focus, IMPALE, seek, draw, world, hero, enemies, ui: lab, mood, level: look?.level, camera, renderer, step: (n: number) => { for (let i = 0; i < n; i++) advance(); } }, ready: true });

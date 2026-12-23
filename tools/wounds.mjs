@@ -1,9 +1,9 @@
-// Close-ups of cuts on the real graphics card, to judge the wound material: node tools/wounds.mjs [look] -> .shots/wounds-<look>.png (dev server must be running)
-import { chromium } from 'playwright'; import fs from 'node:fs';
+// Close-ups of cuts to judge the wound material: node tools/wounds.mjs [look] -> .shots/wounds-<look>.png
+import fs from 'node:fs'; import { PATIENCE, base, launch, serve, soft } from './browser.mjs';
 const look = process.argv[2] ?? 'room', W = 560, H = 420, dry = +(process.argv[3] ?? 0);
-const b = await chromium.launch({ channel: 'chromium', headless: true, env: { ...process.env, MESA_VK_DEVICE_SELECT: process.env.GPU ?? '1002:73df!' }, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'] });
+await serve(); const b = await launch();
 const p = await b.newPage({ viewport: { width: W, height: H } }); let bad = 0; const said = new Set(), say = m => { bad++; if (!said.has(m) && said.size < 8) { said.add(m); console.log(m.slice(0, 900)); } }; p.on('pageerror', e => say('PAGEERROR ' + e.message)); p.on('console', m => ['error', 'warning'].includes(m.type()) && say(m.text()));
-await p.goto(`http://localhost:5173/?test&look=${look}&lamp=${process.env.LAMP ?? 2.2}`); await p.waitForFunction('window.ready', null, { timeout: 40000 }); await p.addStyleTag({ content: '#panel,#top{display:none}' });
+await p.goto(`${base}?test${soft ? '&q=low' : ''}&look=${look}&lamp=${process.env.LAMP ?? 2.2}`); await p.waitForFunction('window.ready', null, { timeout: PATIENCE }); await p.addStyleTag({ content: '#panel,#top{display:none}' });
 // name: bone from, bone to, how far along, tilt, half size of the blade's reach (0: no limit), camera distance, which half to look at
 const cuts = { neck: ['neck_01', 'Head', .35, .15, .13, .75, 0], head: ['Head', 0, .11, 0, .16, .7, 0], chest: ['spine_03', 'neck_01', .1, .25, .24, 1.3, 0], belly: ['spine_01', 'spine_02', .5, .15, .24, 1.2, 0], 'upper arm': ['upperarm_l', 'lowerarm_l', .5, .2, .12, .6, 0], forearm: ['lowerarm_l', 'hand_l', .45, .1, .12, .5, 0], thigh: ['thigh_l', 'calf_l', .5, .15, .17, .8, 1], shin: ['calf_l', 'foot_l', .45, .1, .13, .65, 1], 'head to toe': 'side', shoulder: ['spine_03', 'neck_01', .45, .9, .3, 1.4, 0] }, out = [];
 for (const [name, c] of Object.entries(cuts)) {

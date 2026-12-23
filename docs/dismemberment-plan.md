@@ -1,6 +1,6 @@
 # Dismemberment plan
 
-Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces), 5 (the slash) and 6 (blood) are built and checked: the first version is complete. Next: step 7, bodies that collapse.
+Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces), 5 (the slash) and 6 (blood) are built and checked: the first version is complete. Next: step 7, bodies that collapse. It is written out as task 5 of [game-plan.md](game-plan.md), together with the new skills and running to the target.
 
 **Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
 
@@ -139,7 +139,7 @@ Stumps spurt with a slowing heartbeat, and pieces trail blood. Drops paint the m
 **First version ends here.**
 
 ### 7. Bodies that collapse
-Replace the fixed death animation with jointed bodies: about 15 parts, with knees and elbows that only bend the right way. The current animation leads into it, so there is no visible switch. Pieces use the same system, so a severed arm bends at the elbow.
+Replace the fixed death animation with jointed bodies: about 15 parts, with knees and elbows that only bend the right way. The current animation leads into it, so there is no visible switch. Pieces use the same system, so a severed arm bends at the elbow. The details are in [task 5 of the game plan](game-plan.md#task-5-bodies-that-collapse).
 
 ### 8. Losing limbs while alive
 Needs thralls that chase and attack first. Hits then add up per body region: lose an arm and attack with the other, lose a leg and crawl. Losing the head or being cut through the torso always kills.

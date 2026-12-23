@@ -7,6 +7,8 @@ const v = new Vector3(), size = new Vector2();
 export class Outline {
   private mask = new RenderTarget(16, 16, { format: RGFormat }); private scene = new Scene(); private him = flat(1, 0); private front = flat(0, 1); private on = uniform(0); private px = uniform(new Vector2()); private box = uniform(new Vector4()); private of: Object3D | null = null;
   constructor() { this.scene.matrixWorldAutoUpdate = false; }
+  /** Nobody is marked, at once. */
+  clear() { this.on.value = 0; this.of = null; }
   /** Lays the line over a finished picture. */
   over(picture: any): any {
     const edge = Fn(() => {

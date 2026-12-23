@@ -11,9 +11,9 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - **Gore**: Full, Blood only or Off in the bottom bar. Blood on the floor is in `src/gore/Stains.ts`, everything that bleeds in `src/gore/Bleed.ts`
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`
 - **Tune the attacks** in `src/game/slash.ts` and `src/game/impale.ts`: timing, hit-stop, reach, damage. The page reloads on save.
-- `npm run check`: slicer, behaviour and frame-rate checks (dev server must be running)
+- `npm run check`: slicer, behaviour and frame-rate checks. `node tools/check.mjs slash blood` runs only those two files from `tools/checks/`. Works without a graphics card too, then without the frame rate
 - `npm run check:slice`: only the slicer (`src/gore/slice.ts`); needs no dev server or graphics card. Add `-- --shots` for a picture of the named cuts in `.shots/slice.png`
-- `node tools/wounds.mjs castle`: close-ups of cut thralls in `.shots/` (dev server must be running)
+- `node tools/wounds.mjs castle`: close-ups of cut thralls in `.shots/`
 - `node tools/shots.mjs '[{"out":"name","view":"close","t":[0,0.13,0.6]}]'`: frame sheets in `.shots/`
 - `node tools/pack-assets.mjs`: repacks the animation clips from `assets-src/`
 - `node tools/gif.mjs close 1`: records the skill as a GIF in `media/` (view, speed)
@@ -24,8 +24,8 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - **Tune the look** of the characters (leather, dirt, blood, rot, tears) in `src/fx/characters.ts`
 - `flatpak run org.blender.Blender -b --factory-startup --python "$PWD/tools/blender/build_props.py"`: rebuilds the dagger and hood
 
-Plans: [dismemberment](docs/dismemberment-plan.md)
+Plans: [what comes next](docs/game-plan.md), written so that cloud agents can build it task by task, and [dismemberment](docs/dismemberment-plan.md)
 
-The capture tools expose only the discrete GPU (`GPU=1002:73df!`); change `GPU` on another machine.
+The checks and capture tools (`tools/browser.mjs`) start the dev server themselves if none is running and expose only the discrete GPU (`GPU=1002:73df!`); change `GPU` on another machine, or set `SOFT=1` to draw with the processor.
 
 Ground, stone and scanned props: CC0 by Poly Haven (polyhaven.com). Characters and animation, all CC0 by Quaternius (licences in `assets-src/quaternius/`): Universal Animation Library 1 and 2, Modular Character Outfits - Fantasy, Universal Base Characters.

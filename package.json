@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check": "node tools/check-slice.mjs && node tools/check.mjs",
     "check:slice": "node tools/check-slice.mjs",
+    "shots": "node tools/shots.mjs",
     "characters": "node tools/build-characters.mjs",
     "textures": "node tools/build-textures.mjs"
   },
