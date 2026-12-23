@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Act, Assassin } from '../Assassin';
 import type { Enemy } from '../Enemy';
+import { leg } from '../limbs';
 import { type Track, ease, track } from '../skill';
 import { DASH } from '../slash';
 import type { World } from '../World';
@@ -30,10 +31,12 @@ export const SHADOW = {
   free: 0.42,
   near: 0.75, // m from her way: whoever is that close is cut
   open: [3, 1.35] as [number, number],
+  leg: 60, // what the leg on her side takes: the second time through it comes off
   past: 1.1, // m behind somebody she ends up at least
   extra: 1.2, // m more than far at most
 };
-const S = SHADOW,
+const UP = new Vector3(0, 1, 0),
+  S = SHADOW,
   STEP = 1 / 120,
   v = new Vector3();
 /** How fast she is, 0..1: up at once, then slower and slower. */
@@ -115,6 +118,8 @@ class Roll implements Act {
     for (const e of w.enemies) {
       if (!e.alive || this.cut.includes(e) || Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) > S.near) continue;
       this.cut.push(e);
+      const i = leg(e, h.pos);
+      w.maim(e, i, S.leg / e.weak, e.rig.pos(i === 2 ? 'calf_l' : 'calf_r', new Vector3()), UP, this.dir.clone().multiplyScalar(1.6));
       e.mark(this.dir);
       e.hit({ dir: this.dir, damage: 0, knock: 0.4, bend: 0.6, clip: 'Hit_Chest', flash: 0.6, open: S.open });
       w.bleed(e.wound(new Vector3()), v.copy(this.dir).setY(0.15), 7, 2.1);

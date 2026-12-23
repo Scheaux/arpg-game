@@ -58,6 +58,7 @@ import { assassinMaterials, loadCharTextures, thrallMaterials } from './fx/chara
 import { floorMaterial, sharedUniforms } from './fx/materials';
 import { Assassin, RUN } from './game/Assassin';
 import { Enemy } from './game/Enemy';
+import { HURT } from './game/fall';
 import { Target } from './game/Target';
 import { Outline } from './fx/Outline';
 import { DT, World, bindMaterials } from './game/World';
@@ -311,6 +312,7 @@ const focus = new Vector3(0, 0, 2.4),
     side: { off: new Vector3(7.2, 1.5, 0.3), fov: 34, y: 0.9 },
     back: { off: new Vector3(-2.7, 2, -3.7), fov: 30, y: 1.05, on: 'enemy' },
   };
+let fights = false; // whether the thralls fight in Free play
 const lab = new Lab({
     seek,
     setView: () => {
@@ -320,6 +322,7 @@ const lab = new Lab({
     reset: resetAll,
     mode: m => {
       const on = m === 'cut';
+      world.fight.on = m === 'play' && fights;
       hero.group.visible = !on;
       if (on) cutter.enter(cams[lab.view].off);
       else {
@@ -502,7 +505,7 @@ function input() {
   hero.wish.set((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), 0, (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0));
   if (hero.wish.lengthSq()) hero.wish.normalize().multiplyScalar(RUN);
   for (const e of enemies)
-    if (e.alive && !world.still && e.debuff < 4.6 && !hero.casting && e.pos.distanceTo(hero.pos) < 11)
+    if (!world.fight.on && e.alive && !world.still && e.debuff < 4.6 && !hero.casting && e.pos.distanceTo(hero.pos) < 11)
       e.turn(Math.atan2(hero.pos.x - e.pos.x, hero.pos.z - e.pos.z), 1.6, DT);
 }
 
@@ -550,6 +553,27 @@ for (const [id, name, level] of [
   };
   box.append(b);
   if ((localStorage.getItem('gore') ?? 'full') === id) set();
+}
+for (const [id, name] of [
+  ['fight', 'Fight back'],
+  ['still', 'Stand still'],
+]) {
+  const b = document.createElement('button'),
+    box = document.getElementById('thralls')!;
+  b.textContent = name;
+  b.dataset.v = id;
+  const set = () => {
+    fights = id === 'fight';
+    world.fight.on = lab.mode === 'play' && fights;
+    box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  };
+  b.onclick = () => {
+    localStorage.setItem('thralls', id);
+    set();
+    b.blur();
+  };
+  box.append(b);
+  if ((localStorage.getItem('thralls') ?? (params.has('test') ? 'still' : 'fight')) === id) set();
 }
 if (mood) mood.panel(document.getElementById('mood')!);
 if (weak) {
@@ -601,7 +625,7 @@ function frame(now: number) {
 let marking = 0;
 function draw() {
   aimCamera(0);
-  pulse.value = world.shake;
+  pulse.value = world.shake + world.pain * 0.5 + 0.22 * Math.max(0, 1 - hero.hp / HURT.health / 0.35);
   tick(world.time, focus);
   if (sun) sun.shadow.needsUpdate = true;
   world.sync();

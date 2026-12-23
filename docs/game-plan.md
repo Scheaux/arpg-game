@@ -10,8 +10,8 @@ Written for coding agents that start from a fresh clone, on a machine without a 
 | 4 | [Running to the target](#task-4-running-to-the-target) | 1 | 2, 3, 5, 6 | built |
 | 5 | [Bodies that collapse](#task-5-bodies-that-collapse) | 1 | 2, 3, 4, 6 | built |
 | 6 | [Thousand Cuts](#task-6-thousand-cuts-r) | 1 | 2, 3, 4, 5 | built |
-| 7 | [Thralls that fight back](#later-not-ready-to-start) | 3 | | not ready |
-| 8 | [Losing limbs while alive](#later-not-ready-to-start) | 5, 7 | | not ready |
+| 7 | [Thralls that fight back](#task-7-thralls-that-fight-back) | 3 | | built |
+| 8 | [Losing limbs while alive](#task-8-losing-limbs-while-alive) | 5, 7 | | built |
 
 **Before you start:** if a task your task needs is not in `main` yet, stop and say so. Do not build it yourself.
 
@@ -31,12 +31,12 @@ The tools notice that there is none. They then run the game without drawing it, 
 npm ci
 npm run typecheck
 npm run check:slice                 # the slicer, about 30 s
-node tools/check.mjs                # everything else, about 2 minutes
+node tools/check.mjs                # everything else, about 3 minutes
 node tools/check.mjs slash falling  # only these files from tools/checks/
 npm run build
 ```
 
-- **`node tools/check.mjs` can take longer than two minutes.** Give it a timeout of 10 minutes or run it in the background. While you work, run only the subjects you touch; run all of them before you finish.
+- **`node tools/check.mjs` can take longer than three minutes.** Give it a timeout of 10 minutes or run it in the background. While you work, run only the subjects you touch; run all of them before you finish.
 - The tools start the dev server themselves, and stop it again.
 - They use the Chrome in `CHROME_PATH`, otherwise Playwright's own (`npx playwright install chromium`).
 - Checks that depend on speed print `SKIP`. You cannot measure frame rate here. Follow the budget below, and say in the pull request that speed still has to be tried on a real machine.
@@ -61,6 +61,7 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `src/game/World.ts` | The simulation: one step, hits, particles, freeze and shake |
 | `src/game/Assassin.ts`, `Enemy.ts`, `Actor.ts` | The characters. `Actor` has what both share: running, blending, posing |
 | `src/game/slash.ts`, `impale.ts`, `skill.ts` | Timing and feel of the attacks, as plain numbers |
+| `src/game/fight.ts`, `fall.ts`, `limbs.ts` | How thralls fight, what happens when she has no health left, which limb comes off when |
 | `src/game/Target.ts`, `Level.ts` | Who she is after. Where she can stand (`solve` slides her out of obstacles) |
 | `src/anim/pose.ts`, `Rig.ts` | Sampling and blending clips, smoothing changes (`Inertializer`), inverse kinematics |
 | `src/gore/` | Slicing, wounds, loose pieces, physics, blood |
@@ -69,7 +70,7 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `tools/checks/` | One file per subject. Add your own file; the format is at the top of `tools/check.mjs` |
 
 **Clips that are loaded** (`public/assets/enemy_and_clips.glb`, 65 bones, seconds):
-Crouch_Idle_Loop 2.93, Death01 2.40, Hit_Chest .33, Hit_Head .43, Hit_Knockback .83, Idle_Loop 2.50, Jog_Fwd_Loop .93, LayToIdle 1.53, Melee_Hook .47, Melee_Hook_Rec .60, NinjaJump_Start .97, NinjaJump_Land 1.27, OverhandThrow 1.33, Punch_Cross 1.00, Roll 1.47, Sprint_Loop .67, Sword_Attack 1.53, Sword_Dash 1.57, Sword_Idle 1.67, Sword_Regular_A .43, Sword_Regular_B .53, Sword_Regular_B_Rec 1.03, Sword_Regular_C 2.00, Walk_Loop 1.33, Zombie_Idle_Loop 1.33, Zombie_Scratch 1.80, Zombie_Walk_Fwd_Loop 1.33.
+Crouch_Idle_Loop 2.93, Death01 2.40, Hit_Chest .33, Hit_Head .43, Hit_Knockback .83, Idle_Loop 2.50, Jog_Fwd_Loop .93, LayToIdle 1.53, Melee_Hook .47, Melee_Hook_Rec .60, NinjaJump_Start .97, NinjaJump_Land 1.27, OverhandThrow 1.33, Punch_Cross 1.00, Roll 1.47, Sprint_Loop .67, Sword_Attack 1.53, Sword_Dash 1.57, Sword_Idle 1.67, Sword_Regular_A .43, Sword_Regular_B .53, Sword_Regular_B_Rec 1.03, Sword_Regular_C 2.00, Swim_Fwd_Loop 1.33, Walk_Loop 1.33, Zombie_Idle_Loop 1.33, Zombie_Scratch 1.80, Zombie_Walk_Fwd_Loop 1.33.
 No clip moves the character: `pos` does that. More clips are in `assets-src/quaternius/` (`Slide_Start`, `Slide_Loop`, `Slide_Exit`, `Sword_Heavy_Combo`, `Jump_*`, `Spell_Simple_*` and others). To use one, add its name to `tools/pack-assets.mjs` and run that.
 
 ## Rules
@@ -401,12 +402,49 @@ It hits **every living enemy** within 12 m of her, wounded or not. It needs at l
 
 ---
 
+## Task 7: thralls that fight back
+
+They notice her, walk up (`Zombie_Walk_Fwd_Loop`) and strike (`Zombie_Scratch`). She gets health and a reaction to being hit. Shadow Step's `safe` starts to matter.
+
+**Decided by default, all easy to change** (`FIGHT` in `src/game/fight.ts`, `HURT` in `src/game/fall.ts`):
+
+- They fight only in Free play. The switch "Thralls: Fight back / Stand still" in the bottom bar is remembered; it starts on "Fight back".
+- A thrall notices her within 9 m in front of him or 3 m behind him if no wall is in between, or when he is hit. He walks about 1 m/s, much slower than she runs, and goes home when she is 15 m away.
+- She has 100 health and a strike takes 14. Two strikes are never less than .4 s apart, however many stand around her. After 4 s without a scratch she recovers 9 per second.
+- A strike can be walked out of, rolled through or stopped with a blow. Knives do not stop it.
+- With no health left she falls, lies there and gets up again on the spot with full health, throwing back whoever stands close. There is no game over.
+
+**Built.** `tools/checks/fight.mjs`. What turned out differently:
+
+- **Being hit does not interrupt her.** Only her upper body flinches, on top of whatever she is doing. A stop on every scratch would break "no pause between actions".
+- She is pushed apart from her running speed, otherwise she turned towards where she was pushed.
+- The long step of `Zombie_Scratch` carried him into her. He now only steps as far as there is room.
+- A hit in the middle of a strike threw him to the floor for a moment: the blending measured speed over a step that had no length, because time was frozen. Fixed in `src/anim/pose.ts`.
+- They have no path finding. They walk straight at her and slide around what is in the way, which was enough from all 32 places tried in the castle.
+- Whoever is dead does not come back while she stands within 3 m of his place.
+
+## Task 8: losing limbs while alive
+
+Hits add up per limb: he loses an arm and strikes with the other, loses a leg and crawls. Losing the head or being cut through the trunk always kills. See also step 8 in [dismemberment-plan.md](dismemberment-plan.md).
+
+**Decided by default** (`HOLDS` in `src/game/limbs.ts`): an arm holds 100 damage, a leg 110, beside his 300 health. Only with gore on Full.
+
+- Which limb a blow meets depends on where the blade comes from: the arm on the side it enters, or the leg on the side a downward blow leaves. Rolling through him twice takes a leg.
+- With one arm gone he strikes with the other. With both gone he uses his head, for 8 instead of 14.
+- With a leg gone he crawls and grabs at her legs, also for 8. With a leg and both arms gone he dies.
+
+**Built.** `tools/checks/limbs.mjs`. What turned out differently:
+
+- **The usual three blows on one thrall from the front rarely take a limb**, because the first two meet different arms and the third kills. Limbs come off when she comes from the side, changes targets or rolls through.
+- The cut slides along the limb to a place that comes off clean. Through the rim of a boot, or with his hand beside his thigh, it left crumbs or took a finger along, so a cut that would give more than two parts is tried a little further along. 407 of 407 random cuts were clean.
+- There is no crawling clip. It is made from `Swim_Fwd_Loop` with his hips on the floor, which had to be added to `public/assets/enemy_and_clips.glb`; the other clips are unchanged.
+- She bows down into her blows at a crawler, otherwise the blade went over him, and stands further back.
+- `reach.mjs` now leaves cuts through limbs out, because it judges killing blows. Its limits are the same.
+
 ## Later, not ready to start
 
 These need decisions from the owner first.
 
-- **7. Thralls that fight back.** They notice her, walk up (`Zombie_Walk_Fwd_Loop`) and strike (`Zombie_Scratch`). She gets health and a reaction to being hit. Shadow Step's `safe` starts to matter.
-- **8. Losing limbs while alive.** See step 8 in [dismemberment-plan.md](dismemberment-plan.md).
 - **Sound.** Nothing is planned yet.
 
 ## For the owner: how to hand this out
@@ -419,4 +457,4 @@ claude --cloud "Do task 1 of docs/game-plan.md"
 
 Try each branch yourself before you merge it, because feel and speed cannot be judged without a graphics card: `git fetch && git switch <branch> && npm start`. After each merge, the branches still open have to take in the new `main`; ask their session to do that.
 
-**Picked by default. Change them here before a task starts:** right button, Space and R as keys. Knives do 30 damage. The roll has no cooldown and opens wounds. Thousand Cuts reaches 12 m, kills any thrall and has a cooldown of 20 s. P pauses in Free play.
+**Picked by default. Change them here before a task starts:** right button, Space and R as keys. Knives do 30 damage. The roll has no cooldown and opens wounds. Thousand Cuts reaches 12 m, kills any thrall and has a cooldown of 20 s. P pauses in Free play. For thralls that fight back and limbs, see tasks 7 and 8.

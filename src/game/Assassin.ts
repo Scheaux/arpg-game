@@ -4,6 +4,7 @@ import { Cloak } from '../fx/Cloak';
 import { cloakMaterial } from '../fx/materials';
 import { Actor } from './Actor';
 import { Enemy } from './Enemy';
+import { HURT } from './fall';
 import { IMPALE } from './impale';
 import { Skill, ease, track } from './skill';
 import { DASH, SLASH, STAND, Swing, clipTime, lifted } from './slash';
@@ -31,6 +32,8 @@ interface Order {
   choose?: () => { e: Enemy | null; yaw: number };
 }
 
+/** For somebody on the ground she bows into the blow instead: hips, m, and back, degrees */
+const DEEP = [-0.12, -24];
 const v = new Vector3(),
   w = new Vector3();
 
@@ -60,6 +63,14 @@ export class Assassin extends Actor {
   private leftT = 0;
   private blows = 0;
   private seen = 0;
+  hp = HURT.health;
+  /** s since something hurt her */ sound = 0;
+  private flinch = -1;
+  private flinchClip = 'Hit_Chest';
+  private bend = 0;
+  /** m/s she is pushed, whichever way she runs or looks */ private shove = new Vector3();
+  private upper: Float32Array;
+  /** The blow is meant for somebody on the ground */ private deep = false;
   private fist: Pose;
   private fingers: Float32Array;
   constructor(bank: ClipBank, model: Object3D, dagger: Object3D) {
@@ -68,6 +79,7 @@ export class Assassin extends Actor {
     this.fist = new Pose(bank.bones.length);
     bank.sample('Melee_Hook', 0.1, false, this.fist);
     this.fingers = this.mask(b => (/^(index|middle|ring|pinky|thumb)/.test(b) ? 1 : 0));
+    this.upper = this.mask(b => (/^(spine|neck|Head|clavicle)/.test(b) ? 1 : /^(upperarm|lowerarm)/.test(b) ? 0.6 : 0));
     // Grip sockets, defined in rest pose: fingers run along X, thumb side is +Z.
     for (const [o, s, bone, blade] of [
       [this.right, -1, 'hand_r', new Vector3(-0.25, -0.1, 1)],
@@ -107,12 +119,31 @@ export class Assassin extends Actor {
   get busy() {
     return this.casting || this.bound || (!!this.swing && this.blowT < this.swing.free);
   }
+  /** Beaten: she lies there, or is getting up. */
+  get down() {
+    return this.act?.name === 'fall';
+  }
+  /** Something hits her: she takes it, but goes on with what she is doing. dir: where it pushes her. True if it was the last straw. */
+  hurt(dir: Vector3, damage: number, clip = 'Hit_Chest') {
+    this.hp = Math.max(0, this.hp - damage);
+    this.sound = this.flinch = 0;
+    this.flinchClip = clip;
+    this.bend = (dir.dot(this.forward(v)) > 0.3 ? -0.8 : 1) * (this.swing || this.act ? 0.5 : 1.1);
+    this.u.flash.value = 0.45;
+    if (!this.swing && !this.act) this.shove.copy(dir).multiplyScalar(HURT.push);
+    return this.hp <= 0;
+  }
   /** Nothing can hurt her. */
   get safe() {
     return this.casting || !!this.act?.safe;
   }
   reset() {
     this.act = this.over = undefined;
+    this.hp = HURT.health;
+    this.sound = this.u.flash.value = 0;
+    this.flinch = -1;
+    this.deep = false;
+    this.shove.set(0, 0, 0);
     this.then = 0;
     this.t = this.seg = this.blow = -1;
     this.next = undefined;
@@ -178,8 +209,9 @@ export class Assassin extends Actor {
     this.blowT = 0;
     this.blows++;
     if (e) this.target = e;
+    this.deep = !!e?.crawls;
     this.aimYaw = e ? Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z) : yaw;
-    this.stride = e ? Math.max(-0.25, e.pos.distanceTo(this.pos) - STAND) : SLASH[i].step;
+    this.stride = e ? Math.max(-0.25, e.pos.distanceTo(this.pos) - STAND - (e.crawls ? 0.3 : 0)) : SLASH[i].step;
     this.carry = e ? Math.min(this.vel.dot(v.set(Math.sin(this.aimYaw), 0, Math.cos(this.aimYaw))), this.stride / SLASH[i].hit) : 0;
     if (this.carry < 2) this.carry = 0;
     this.stride -= this.carry * SLASH[i].hit;
@@ -233,6 +265,7 @@ export class Assassin extends Actor {
     this.cloak.kick(e.forward(v).multiplyScalar(-0.014));
     this.t = this.seg = -1;
     this.blow = DASH;
+    this.deep = e.crawls;
     this.blowT = 0;
     this.up = [0, 0];
     this.blows++;
@@ -246,6 +279,8 @@ export class Assassin extends Actor {
       this.ghost = Math.max(0, this.ghost - dt / this.skill.appear);
       this.u.dissolve.value = 1.05 * ease(this.ghost, 'inOut');
     }
+    this.pos.addScaledVector(this.shove, dt);
+    this.shove.multiplyScalar(Math.exp(-9 * dt));
     const acting = this.stepAct(dt);
     if (this.casting) this.stepSkill(dt);
     else if (this.swing) this.stepSwing(dt);
@@ -261,6 +296,12 @@ export class Assassin extends Actor {
     }
     blend(this.pose, this.fist, 1, this.grip());
     if (this.over && !this.over.step(this, dt)) this.lay();
+    this.u.flash.value *= Math.exp(-14 * dt);
+    if (this.flinch >= 0) {
+      this.flinch += dt;
+      this.additive(this.pose, this.flinchClip, this.flinch, this.bend * ease(Math.min(1, this.flinch / 0.06), 'inOut'), this.upper);
+      if (this.flinch > 0.42) this.flinch = -1;
+    }
     this.commit(dt);
     const f = this.forward(w),
       ln = this.lean.dot(f) * 0.28;
@@ -271,7 +312,7 @@ export class Assassin extends Actor {
     {
       const S = this.swing,
         k = S ? lifted(S, this.blowT) : 0,
-        to = [0, 1].map(i => (S ? S.lift[i] * k : 0));
+        to = [0, 1].map(i => (S ? (this.deep ? DEEP : S.lift)[i] * k : 0));
       if (this.seen !== this.blows) {
         this.seen = this.blows;
         this.rest = to.map((x, i) => this.up[i] - x);
@@ -344,7 +385,7 @@ export class Assassin extends Actor {
   /** Stands her up: hips by m metres with the feet staying put, back by deg degrees. */
   private raise(m: number, deg: number) {
     const r = this.rig;
-    if (m > 0.001) {
+    if (Math.abs(m) > 0.001) {
       const L = r.pos('foot_l', new Vector3()),
         R = r.pos('foot_r', new Vector3());
       r.map.pelvis.position.y += m;
@@ -352,7 +393,7 @@ export class Assassin extends Actor {
       r.ik('thigh_l', 'calf_l', 'foot_l', L, 1);
       r.ik('thigh_r', 'calf_r', 'foot_r', R, 1);
     }
-    if (deg > 0.01) {
+    if (Math.abs(deg) > 0.01) {
       this.pitch('spine_01', -deg * 0.4);
       this.pitch('spine_02', -deg * 0.35);
       this.pitch('spine_03', -deg * 0.25);

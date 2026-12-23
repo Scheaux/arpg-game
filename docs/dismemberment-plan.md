@@ -1,6 +1,6 @@
 # Dismemberment plan
 
-Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces), 5 (the slash) and 6 (blood) are built and checked: the first version is complete. Step 7, bodies that collapse, came later, as task 5 of [game-plan.md](game-plan.md).
+Status: steps 1 (the slicer), 2 (the wound), 3 (Cut mode), 4 (falling pieces), 5 (the slash) and 6 (blood) are built and checked: the first version is complete. Steps 7, bodies that collapse, and 8, losing limbs while alive, came later, as tasks 5 and 8 of [game-plan.md](game-plan.md).
 
 **Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
 
@@ -147,6 +147,8 @@ Replace the fixed death animation with jointed bodies: about 15 parts, with knee
 ### 8. Losing limbs while alive
 Needs thralls that chase and attack first. Hits then add up per body region: lose an arm and attack with the other, lose a leg and crawl. Losing the head or being cut through the torso always kills.
 
+**Built** as [task 8 of the game plan](game-plan.md#task-8-losing-limbs-while-alive), with what turned out differently.
+
 ## Limits per quality level
 
 | | High | Medium | Low |
@@ -176,7 +178,7 @@ Over the limit, the oldest piece off screen goes first.
 
 Work can start with the defaults.
 
-1. **When does the slash cut?** Default: killing blows only. Alternative: any strong hit, once step 8 exists.
+1. **When does the slash cut?** Default: killing blows only. Since step 8, hits that do not kill take an arm or a leg once it has had enough.
 2. **Does Impale get its own finisher?** Settled: no. It leads into the basic attack, whose killing blow cuts.
 3. **Is there a gore setting?** Settled: yes, with Full, Blood only and Off.
 

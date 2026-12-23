@@ -9,6 +9,7 @@ export const run = () => {
     cut = P.cut,
     o = { none: 0, kills: 0, far: 0, behind: 0, less: 0, trunk: 0 };
   P.cut = function (e, c, push) {
+    if (e.alive) return cut.call(P, e, c, push); // a limb he goes on without: see limbs.mjs
     const endless = cut.call(P, e, { ...c, reach: undefined });
     P.restore(e);
     const n = cut.call(P, e, c, push),

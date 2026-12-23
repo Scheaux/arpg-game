@@ -43,6 +43,9 @@ export async function drive({ open, ok, fast, say, soft }) {
     );
     ok('60 fps at 1080p', f[Math.floor(f.length * 0.95)] < 16.7);
   }
+  // They fight back unless told otherwise. Everything after this is about her keys, for which they have to stand still
+  const fights = await live.evaluate(() => [lab.world.fight.on, document.querySelector('#thralls [aria-pressed=true]').dataset.v]);
+  await live.evaluate(() => document.querySelector('#thralls [data-v=still]').click());
   await live.keyboard.press('q');
   await wait(300);
   ok('Q casts in free play', await live.evaluate(() => (lab.hero.casting || !!lab.hero.swing) && lab.ui.mode === 'play'));
@@ -258,6 +261,27 @@ export async function drive({ open, ok, fast, say, soft }) {
     await wait(1500);
     const [hp, lock] = await live.evaluate(() => [lab.enemies[0].hp, !!lab.target.lock]);
     ok('one click on a thrall out of reach: she runs up and strikes once', runs && hp === 240 && !lock, `hp ${hp}`);
+  }
+  {
+    // They come up to her and strike, and the picture shows it
+    await live.evaluate(() => {
+      lab.world.reset();
+      lab.hero.pos.set(0, 0, 2);
+      lab.enemies[0].homeYaw = 0;
+      window.hurts = 0;
+      lab.world.onEvent = n => n === 'hurt' && window.hurts++;
+    });
+    await live.click('#thralls [data-v=fight]');
+    for (let i = 0; i < 80 && !(await live.evaluate(() => window.hurts)); i++) await wait(100);
+    await wait(50);
+    const [hp, shown] = await live.evaluate(() => [lab.hero.hp, parseFloat(document.getElementById('life').style.getPropertyValue('--k'))]);
+    await live.click('#thralls [data-v=still]');
+    const at = await live.evaluate(() => [lab.world.fight.on, lab.enemies[0].strike]);
+    ok(
+      'thralls fight back by default, her globe empties, and the switch stops them',
+      !fights[0] && fights[1] === 'fight' && hp < 100 && shown === Math.ceil(hp) && !at[0],
+      `${hp} health, globe ${shown}%`,
+    );
   }
   await live.click('#mode [data-v=cut]');
   await live.waitForTimeout(300);

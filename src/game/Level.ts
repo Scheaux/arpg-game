@@ -20,6 +20,14 @@ export class Level {
       return s <= 0 || Math.hypot(a - dx * s, b - dz * s) > R + r;
     });
   }
+  /** Whether nothing stands between two places. */
+  clear(a: Vector3, b: Vector3) {
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      l = Math.hypot(dx, dz) || 1;
+    for (let s = 1; s < l; s++) if (!this.inside(a.x + (dx * s) / l, a.z + (dz * s) / l)) return false; // walls: where there is no floor
+    return this.open(a.x, a.z, dx / l, dz / l, l, 0);
+  }
   /** Which way to go for a point: straight at it, or past what stands between. side: the way round she took last (-1, 1, or 0), so that she does not waver. Angle and side come back. */
   way(from: Vector3, to: Vector3, side = 0, r = 0.36): [yaw: number, side: number] {
     const dx = to.x - from.x,

@@ -3,7 +3,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, mergeDocuments, prune, resample, unpartition } from '@gltf-transform/functions';
 
-const KEEP1 = ['Idle_Loop', 'Sword_Idle', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Walk_Loop', 'Crouch_Idle_Loop', 'Hit_Chest', 'Hit_Head', 'Death01', 'Roll', 'Punch_Cross', 'Sword_Attack'];
+const KEEP1 = ['Idle_Loop', 'Sword_Idle', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Walk_Loop', 'Crouch_Idle_Loop', 'Hit_Chest', 'Hit_Head', 'Death01', 'Roll', 'Punch_Cross', 'Sword_Attack', 'Swim_Fwd_Loop'];
 const KEEP2 = ['OverhandThrow', 'Melee_Hook', 'Melee_Hook_Rec', 'Sword_Regular_A', 'Sword_Regular_B', 'Sword_Regular_B_Rec', 'Sword_Regular_C', 'Sword_Dash', 'Hit_Knockback', 'LayToIdle', 'NinjaJump_Start', 'NinjaJump_Land', 'Zombie_Idle_Loop', 'Zombie_Walk_Fwd_Loop', 'Zombie_Scratch'];
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const src = 'assets-src/quaternius/';

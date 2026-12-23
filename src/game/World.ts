@@ -5,7 +5,10 @@ import { Ribbon } from '../fx/Ribbon';
 import { BodyU, ghostMaterial } from '../fx/materials';
 import { Assassin, RUN } from './Assassin';
 import { Enemy } from './Enemy';
+import { Fall, HURT } from './fall';
+import { Fight } from './fight';
 import type { Level } from './Level';
+import { holds, met, sever } from './limbs';
 import { Skill } from './skill';
 import { REACH, SEEK, SEVER, THROUGH } from './slash';
 import { fan, plane, type Pieces } from '../gore/Pieces';
@@ -64,6 +67,9 @@ export class World {
   private cuts: (() => void)[] = [];
   /** Time stands still for everything but her */ still = false;
   /** The camera shows all of this: its middle, and how far out it reaches */ view: { at: Vector3; wide: number } | null = null;
+  readonly fight = new Fight();
+  private fall = new Fall(this);
+  /** The picture reddens: 0..1 */ pain = 0;
   private landed = false;
   private was = new Vector3();
   private blowAt = -1;
@@ -94,7 +100,8 @@ export class World {
     return (this.r() * 2 - 1) * a;
   }
   reset() {
-    this.time = this.stop = this.shake = this.drip = 0;
+    this.time = this.stop = this.shake = this.drip = this.pain = 0;
+    this.fight.reset();
     this.seed = 20261;
     this.kick.set(0, 0, 0);
     this.fired.clear();
@@ -267,9 +274,12 @@ export class World {
       this.stuck = false;
     }
     if (this.cuts.length) this.cuts.shift()!(); // one per step, during the freeze
+    if (!still) this.fight.step(this, dt);
     if (!still) this.enemies.forEach(x => x.step(dt, real));
     if (dt > 0 && !still) this.parts?.step(dt);
     this.stepChase(dt);
+    if (h.hp < HURT.health && !h.down && (h.sound += dt) > HURT.rest) h.hp = Math.min(HURT.health, h.hp + HURT.heal * dt);
+    this.pain *= Math.exp(-5 * real);
     h.step(dt);
     if (this.level && !h.casting) this.level.solve(h.pos);
     if (h.casting && e && dt > 0) this.skillEvents(e, h.t);
@@ -303,6 +313,55 @@ export class World {
           });
         }
       }
+  }
+  /** One of them strikes her. */
+  wound(dir: Vector3, damage: number, by: Enemy) {
+    const h = this.hero;
+    if (h.safe) return;
+    const at = h.rig.pos('spine_03', new Vector3()).addScaledVector(dir, -0.14);
+    if (by.crawls) at.y *= 0.45;
+    this.stop = Math.max(this.stop, HURT.stop);
+    this.shake += HURT.shake;
+    this.pain = Math.min(1, this.pain + 0.55);
+    this.kick.addScaledVector(dir, HURT.shake * 0.8);
+    this.bleed(at, dir, 14, 2.2);
+    this.onEvent('hurt');
+    if (h.hurt(dir, damage, by.crawls ? 'Hit_Chest' : 'Hit_Head')) {
+      this.chase = this.want = undefined;
+      this.fall.start(h);
+    }
+  }
+  /** She gets up, and whoever stands around her is thrown back. */
+  rise() {
+    const h = this.hero;
+    this.puff(h.pos, 40);
+    this.shake += 0.1;
+    for (const e of this.enemies) {
+      const d = e.pos.clone().sub(h.pos).setY(0),
+        l = d.length();
+      if (e.alive && l < HURT.clear)
+        e.hit({
+          dir: l > 0.01 ? d.divideScalar(l) : e.forward(d).negate(),
+          damage: 0,
+          knock: 10,
+          bend: 1.4,
+          clip: 'Hit_Chest',
+          flash: 0.3,
+        });
+    }
+    this.onEvent('rise');
+  }
+  /** Damage to one of his limbs, which comes off once it has had enough. at and n: where the blade goes through him. */
+  maim(e: Enemy, i: number, damage: number, at: Vector3, n: Vector3, push: Vector3) {
+    if (i < 0 || !e.alive || e.lost[i]) return;
+    e.wear[i] += damage * e.weak;
+    if (e.wear[i] < holds(i) || this.gore < 2 || !this.parts) return;
+    this.stop = Math.max(this.stop, 0.05);
+    this.cuts.push(() => {
+      if (!e.alive || e.lost[i] || !sever(this.parts!, e, i, at, n, push)) return;
+      this.onEvent('limb');
+      if (e.helpless) e.hit({ dir: push.clone().setY(0).normalize(), damage: e.maxHp, knock: 0.3, bend: 0.5, clip: 'Hit_Chest' });
+    });
   }
   /** The basic attack: a trail behind the blade, and whoever stands in its way. */
   private swingEvents(dt: number) {
@@ -355,7 +414,7 @@ export class World {
             this.onEvent('sever');
           });
         this.stop = s.stop + SEVER;
-      }
+      } else this.maim(e, met(e, way), s.damage, at, n, way.clone().multiplyScalar(s.drag).addScaledVector(d, 0.9));
     }
     if (hits) {
       this.stop = Math.max(this.stop, s.stop);

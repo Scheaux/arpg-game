@@ -7,9 +7,11 @@ const make = (cls: string, tag = 'div') => {
   e.className = cls;
   return e;
 };
-/** The skills of Free play: key, recharge and charges. The page is only touched when something has changed. */
+/** Her health, and the skills of Free play: key, recharge and charges. The page is only touched when something has changed. */
 export class SkillBar {
   private all: { slot: Slot; box: HTMLElement; wait: HTMLElement; dots: HTMLElement[]; k: number; left: number; off?: boolean }[];
+  private life = document.getElementById('life')!;
+  private hp = -1;
   constructor(
     at: HTMLElement,
     private world: World,
@@ -29,6 +31,11 @@ export class SkillBar {
     });
   }
   update() {
+    const hp = Math.ceil(this.world.hero.hp);
+    if (hp !== this.hp) {
+      this.life.style.setProperty('--k', (this.hp = hp) + '%');
+      this.life.title = `${hp}`;
+    }
     for (const s of this.all) {
       const { left, fill } = s.slot.pool,
         k = Math.round(fill * 100),

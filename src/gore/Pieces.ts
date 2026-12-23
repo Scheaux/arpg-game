@@ -176,13 +176,13 @@ export class Pieces {
       this.limb,
     ).size;
   }
-  /** Cuts a thrall as it stands right now. Returns how many parts came off, 0 if the blade separated nothing. The part with the pelvis stays the thrall and keeps moving. push: which way the blade drags what it cuts, in m/s. */
-  cut(e: Enemy, cut: Cut, push?: Vector3) {
+  /** Cuts a thrall as it stands right now. Returns how many parts came off, 0 if the blade separated nothing. The part with the pelvis stays the thrall and keeps moving. push: which way the blade drags what it cuts, in m/s. most: do nothing if it would end up in more parts than that. */
+  cut(e: Enemy, cut: Cut, push?: Vector3, most = Infinity) {
     if (e.down) return e.corpse ? this.cutLoose(e.corpse, cut, push) : 0;
     const sk = e.rig.meshes[0].skeleton,
       bones = this.pose(e),
       R = this.run(e.body ?? this.whole, bones, cut);
-    if (!R) return 0;
+    if (!R || R.length > most) return 0;
     const t1 = performance.now();
     this.clear(e.main);
     this.free(e);
@@ -666,7 +666,7 @@ export class Pieces {
     if (this.fall) {
       for (const e of this.all)
         if (e.main && !e.down) {
-          if (this.stands(e)) this.follow(e);
+          if (e.crawls || this.stands(e)) this.follow(e);
           else this.collapse(e);
         }
       const L = this.parts();

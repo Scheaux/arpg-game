@@ -10,6 +10,8 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one a
 - **Quality**: automatic, or Low / Medium / High in the bottom bar (`?q=low`). Resolution also adapts while playing (`src/quality.ts`)
 - **Pause** with P. In Timeline and Cut, Space does it too
 - **Falling bodies**: segments, joints and how far they bend in `src/gore/joints.ts`, how they go limp in `src/gore/Pieces.ts`. How many at once is `bodies` in `src/quality.ts`
+- **Thralls fight back** in Free play: they notice her, walk up and strike. The red globe is her health; it refills after 4 seconds without a scratch, and at zero she falls and gets up again. Step aside, roll, or stop a strike with a blow. "Stand still" in the bottom bar turns it off. Numbers in `src/game/fight.ts` and `src/game/fall.ts`
+- **Limbs**: with gore on Full, a thrall that is hit often enough in one place loses that arm and strikes with the other, or loses a leg and crawls. How much each holds is in `src/game/limbs.ts`
 - **Skills** are one file each in `src/game/skills/`, listed in its `index.ts`. Pick the one the Timeline shows with its buttons or `?skill=impale`
 - **Gore**: Full, Blood only or Off in the bottom bar. Blood on the floor is in `src/gore/Stains.ts`, everything that bleeds in `src/gore/Bleed.ts`
 - **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`

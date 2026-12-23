@@ -14,9 +14,12 @@ const FPS = 60;
 export class ClipBank {
   clips = new Map<string, Clip>();
   bones: string[] = []; index = new Map<string, number>();
+  /** Per bone: its parent, and how it is turned in the rest pose, against the character. */ private up: number[]; private rest: Quaternion[]; private base = new Quaternion();
   constructor(root: Object3D, clips: AnimationClip[]) {
     const bones: Bone[] = []; root.traverse(o => { if ((o as Bone).isBone) bones.push(o as Bone); });
     this.bones = bones.map(b => b.name); this.bones.forEach((b, i) => this.index.set(b, i));
+    root.updateMatrixWorld(true);
+    this.up = bones.map(b => bones.indexOf(b.parent as Bone)); this.rest = bones.map(b => b.getWorldQuaternion(new Quaternion())); bones[0].parent!.getWorldQuaternion(this.base);
     const pel = bones[this.index.get('pelvis')!], mixer = new AnimationMixer(root), n = bones.length;
     for (const c of clips) {
       const act = mixer.clipAction(c); act.play();
@@ -31,6 +34,22 @@ export class ClipBank {
       }
       act.stop(); this.clips.set(c.name, { name: c.name, dur: c.duration, frames, q, p });
     }
+  }
+  /** The same clip with left and right swapped. */
+  mirror(name: string, as: string) {
+    if (this.clips.has(as)) return;
+    const c = this.get(name), n = this.bones.length, q = new Float32Array(c.q.length), p = new Float32Array(c.p.length), G = this.rest.map(() => new Quaternion()), N = this.rest.map(() => new Quaternion()), l = new Quaternion(), hip = this.up[this.index.get('pelvis')!], v = new Vector3();
+    const other = this.bones.map(b => this.index.get(b.replace(/_(l|r)$/, (_, s) => (s === 'l' ? '_r' : '_l')))!);
+    for (let f = 0; f < c.frames; f++) {
+      for (let b = 0; b < n; b++) G[b].copy(this.up[b] < 0 ? this.base : G[this.up[b]]).multiply(l.fromArray(c.q, (f * n + b) * 4));
+      for (let b = 0; b < n; b++) { l.copy(this.rest[other[b]]).invert().premultiply(G[other[b]]); N[b].set(l.x, -l.y, -l.z, l.w).multiply(this.rest[b]); } // how far it has turned since the rest pose, seen in a mirror
+      for (let b = 0; b < n; b++) {
+        const o = (f * n + b) * 4; l.copy(this.up[b] < 0 ? this.base : N[this.up[b]]).invert().multiply(N[b]).toArray(q, o);
+        if (f) { const k = o - n * 4; if (q[o] * q[k] + q[o + 1] * q[k + 1] + q[o + 2] * q[k + 2] + q[o + 3] * q[k + 3] < 0) for (let j = 0; j < 4; j++) q[o + j] *= -1; }
+      }
+      v.fromArray(c.p, f * 3).applyQuaternion(G[hip]); v.x *= -1; v.applyQuaternion(l.copy(N[hip]).invert()).toArray(p, f * 3);
+    }
+    this.clips.set(as, { ...c, name: as, q, p });
   }
   get(name: string) { const c = this.clips.get(name); if (!c) throw new Error(`Unknown clip "${name}"`); return c; }
   sample(name: string, t: number, loop: boolean, out: Pose) {
@@ -81,6 +100,7 @@ export function addDelta(out: Pose, src: Pose, ref: Pose, w: number, mask?: Floa
 export class Inertializer {
   off: Float32Array; vel: Float32Array; po = new Vector3(); pv = new Vector3();
   private last: Pose; private prev: Pose; private started = 0;
+  /** s that lay between its last two poses. Not always one step: the one that freezes on a hit has no length */ private took = 1;
   halflife = .05;
   constructor(private n: number) { this.off = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.last = new Pose(n); this.prev = new Pose(n); }
   /** What came out of the step before the last one. */
@@ -94,9 +114,9 @@ export class Inertializer {
         const o = i * 4, v = i * 3;
         rotvec(this.last.q, pose.q, o, this.off, v);
         rotvec(this.last.q, this.prev.q, o, _rv, 0); // outgoing velocity; the incoming clip's own is unknown on frame one
-        for (let k = 0; k < 3; k++) this.vel[v + k] = Math.max(-25, Math.min(25, _rv[k] / dt));
+        for (let k = 0; k < 3; k++) this.vel[v + k] = Math.max(-25, Math.min(25, _rv[k] / this.took));
       }
-      this.po.subVectors(this.last.p, pose.p); this.pv.subVectors(this.last.p, this.prev.p).divideScalar(dt).clampLength(0, 4);
+      this.po.subVectors(this.last.p, pose.p); this.pv.subVectors(this.last.p, this.prev.p).divideScalar(this.took).clampLength(0, 4);
     }
     const y = 2 * .6931 / this.halflife, e = Math.exp(-y * dt);
     for (let i = 0; i < this.n; i++) {
@@ -107,7 +127,7 @@ export class Inertializer {
       _a.set(this.off[v] * s, this.off[v + 1] * s, this.off[v + 2] * s, Math.cos(a / 2)); _b.fromArray(pose.q, i * 4).premultiply(_a).toArray(pose.q, i * 4);
     }
     for (const k of ['x', 'y', 'z'] as const) { const j = this.pv[k] + this.po[k] * y; this.po[k] = e * (this.po[k] + j * dt); this.pv[k] = e * (this.pv[k] - j * y * dt); pose.p[k] += this.po[k]; }
-    const t = this.prev; this.prev = this.last; this.last = t; this.last.copy(pose); this.started++;
+    const t = this.prev; this.prev = this.last; this.last = t; this.last.copy(pose); this.started++; this.took = dt;
   }
 }
 const _rv = new Float32Array(3);
