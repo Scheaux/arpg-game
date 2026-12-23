@@ -7,7 +7,7 @@ Written for coding agents that start from a fresh clone, on a machine without a 
 | 1 | [Foundation for skills](#task-1-foundation-for-skills) | nothing | nothing: do it alone | built |
 | 2 | [Knife throw](#task-2-knife-throw-right-mouse-button) | 1 | 3, 4, 5, 6 | built |
 | 3 | [Shadow Step](#task-3-shadow-step-space) | 1 | 2, 4, 5, 6 | built |
-| 4 | [Running to the target](#task-4-running-to-the-target) | 1 | 2, 3, 5, 6 | open |
+| 4 | [Running to the target](#task-4-running-to-the-target) | 1 | 2, 3, 5, 6 | built |
 | 5 | [Bodies that collapse](#task-5-bodies-that-collapse) | 1 | 2, 3, 4, 6 | open |
 | 6 | [Thousand Cuts](#task-6-thousand-cuts-r) | 1 | 2, 3, 4, 5 | open |
 | 7 | [Thralls that fight back](#later-not-ready-to-start) | 3 | | not ready |
@@ -294,6 +294,13 @@ In `Pieces.ts`, add `bone(of: Enemy | Loose, i: number, out: Matrix4)`: where bo
 - Holding the button on every thrall in the castle, from 20 starting places in the same area (chapel, bridge, graveyard), brings her to him, and the first blow lands.
 - Between running and the hit her speed never falls below 1 m/s, and no joint jumps.
 - She never leaves the floor. One click gives one blow. WASD during the run turns her within .1 s. Killing him ends the run.
+
+**Built.** `tools/checks/chase.mjs`: 160 runs, all arrive, 3.8 s at most. What turned out differently:
+- **It lives in `World`** (`chase`, `stepChase`), not in `main.ts`, so that it is part of the simulation and can be replayed. `h.drive` is where she runs by herself, `h.wish` still belongs to the player and always wins.
+- **The way past an obstacle** (`Level.way`): she takes the heading closest to the straight one that is free for the next 3 m, and stays on the side she has chosen. That also gets her round groups of gravestones, not only single ones.
+- **Her speed goes into the blow whenever she runs at somebody,** also with WASD and a click within reach, not only after a click from afar.
+- **When she cannot get closer** she stops, and does not try again before the button has been up. Otherwise holding would start the same run over and over.
+- **Clicking during a roll** at somebody out of reach carries on into the run.
 
 ---
 

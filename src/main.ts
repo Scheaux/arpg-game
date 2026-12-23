@@ -66,7 +66,7 @@ import { CutMode } from './CutMode';
 import { Lab } from './Lab';
 import { SkillBar } from './SkillBar';
 import { Impale } from './game/skills/impale';
-import type { Slot } from './game/skills/slot';
+import type { Aim, Slot } from './game/skills/slot';
 import { Pieces, plane, within } from './gore/Pieces';
 import { Physics, loadPhysics } from './gore/physics';
 import { Bleed } from './gore/Bleed';
@@ -436,7 +436,8 @@ addEventListener('keydown', e => {
   press(e.code);
 });
 let held = false,
-  click = false;
+  click: Aim | null = null, // what was clicked, even if the cursor is somewhere else by the time she gets to it
+  ran = false; // she was running to somebody
 const aim = () => {
   ray.setFromCamera(mouse, camera);
   return !!ray.ray.intersectPlane(ground, cursor);
@@ -444,8 +445,11 @@ const aim = () => {
 // Mouse events and not pointer events: those say nothing about a second button while the first is down
 renderer.domElement.addEventListener('mousedown', e => {
   if (lab.mode !== 'play') return;
-  if (e.button === 0) held = click = true;
-  else {
+  if (e.button === 0) {
+    held = true;
+    aim();
+    click = { at: cursor.clone(), who: target.now };
+  } else {
     keys.add('Mouse' + e.button);
     press('Mouse' + e.button);
   }
@@ -455,7 +459,8 @@ renderer.domElement.addEventListener('contextmenu', e => {
 });
 const letGo = () => {
   held = false;
-  target.release();
+  world.release();
+  if (!world.chase) target.release();
 };
 addEventListener('mouseup', e => {
   keys.delete('Mouse' + e.button);
@@ -471,14 +476,17 @@ function press(key: string, again = false) {
   world.press(s.id, { at: cursor, who: target.now }, again);
 }
 function input() {
-  target.step(hero);
+  if (!held && ran && !world.chase) target.release();
+  ran = !!world.chase;
+  target.step(hero, world.chase?.who);
   for (const s of world.skills) if (s.repeat && keys.has(s.key)) press(s.key, true);
   if (held || click) {
-    click = false;
-    if (aim() || target.now) {
-      const e = world.attack(cursor, target.now);
-      if (e && held) target.take(e);
+    const c = click ?? { at: cursor, who: target.now };
+    if (click || aim() || target.now) {
+      const e = world.attack(c.at, c.who);
+      if (e && (held || world.chase)) target.take(e);
     }
+    click = null;
   }
   hero.wish.set((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), 0, (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0));
   if (hero.wish.lengthSq()) hero.wish.normalize().multiplyScalar(RUN);

@@ -10,6 +10,33 @@ export class Level {
   inside(x: number, z: number) {
     return this.floor.some(([a, b, c, d]) => x >= a && x <= b && z >= c && z <= d);
   }
+  /** Whether she can walk straight on from (x, z) for l metres. r: how wide she is */
+  private open(x: number, z: number, dx: number, dz: number, l: number, r: number) {
+    if (!this.inside(x + dx * Math.min(l, 0.5), z + dz * Math.min(l, 0.5)) || !this.inside(x + dx * l, z + dz * l)) return false;
+    return this.posts.every(([X, Z, R]) => {
+      const a = X - x,
+        b = Z - z,
+        s = Math.min(l, Math.max(0, a * dx + b * dz));
+      return s <= 0 || Math.hypot(a - dx * s, b - dz * s) > R + r;
+    });
+  }
+  /** Which way to go for a point: straight at it, or past what stands between. side: the way round she took last (-1, 1, or 0), so that she does not waver. Angle and side come back. */
+  way(from: Vector3, to: Vector3, side = 0, r = 0.36): [yaw: number, side: number] {
+    const dx = to.x - from.x,
+      dz = to.z - from.z,
+      far = Math.hypot(dx, dz),
+      yaw = Math.atan2(dx, dz),
+      clear = (a: number, l: number) => this.open(from.x, from.z, Math.sin(a), Math.cos(a), l, r);
+    if (clear(yaw, far)) return [yaw, 0];
+    for (const look of [Math.min(far, 3), Math.min(far, 1.2)])
+      for (let k = 1; k <= 24; k++)
+        for (const s of side ? [side, -side] : [1, -1]) {
+          const a = k * 0.09;
+          if (s === -side && a < 1.2) continue; // only turn back when there is no way on
+          if (clear(yaw + s * a, look)) return [yaw + s * a, s];
+        }
+    return [yaw, side];
+  }
   /** Slides p out of obstacles and back onto the floor. */
   solve(p: Vector3, r = 0.32) {
     for (let k = 0; k < 3; k++) {

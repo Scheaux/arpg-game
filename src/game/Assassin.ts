@@ -43,6 +43,7 @@ export class Assassin extends Actor {
   target: Enemy | null = null;
   seg = -1;
   wish = new Vector3();
+  /** Where she runs by herself when there is no wish */ drive = new Vector3();
   aimYaw = 0;
   skill: Skill = IMPALE;
   /** The basic attack: which blow, how far into it, and what follows. */ blow = -1;
@@ -52,6 +53,7 @@ export class Assassin extends Actor {
   over?: Layer;
   /** Which blow follows the act */ private then = 0;
   private stride = 0;
+  /** m/s of running that goes into the blow */ private carry = 0;
   private ghost = 0;
   /** How far she is raised (metres, degrees), and what is left over from the blow before. */ private up = [0, 0];
   private rest = [0, 0];
@@ -93,6 +95,10 @@ export class Assassin extends Actor {
   get swing(): Swing | undefined {
     return SLASH[this.blow];
   }
+  /** Which way she is to run, m/s. */
+  get going() {
+    return this.wish.lengthSq() > 0.1 ? this.wish : this.drive;
+  }
   /** In an act that nothing may cut short. */
   get bound() {
     return !!this.act && !this.act.free;
@@ -117,6 +123,8 @@ export class Assassin extends Actor {
     this.hasRight = true;
     this.vel.set(0, 0, 0);
     this.wish.set(0, 0, 0);
+    this.drive.set(0, 0, 0);
+    this.carry = 0;
     this.idleT = this.locoT = this.runW = 0;
     this.lean.set(0, 0, 0);
     this.u.dissolve.value = 0;
@@ -172,6 +180,9 @@ export class Assassin extends Actor {
     if (e) this.target = e;
     this.aimYaw = e ? Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z) : yaw;
     this.stride = e ? Math.max(-0.25, e.pos.distanceTo(this.pos) - STAND) : SLASH[i].step;
+    this.carry = e ? Math.min(this.vel.dot(v.set(Math.sin(this.aimYaw), 0, Math.cos(this.aimYaw))), this.stride / SLASH[i].hit) : 0;
+    if (this.carry < 2) this.carry = 0;
+    this.stride -= this.carry * SLASH[i].hit;
     this.enter('blow' + i, i ? 0.025 : 0.035);
   }
   private stepSwing(dt: number) {
@@ -183,7 +194,7 @@ export class Assassin extends Actor {
       S = this.swing!;
     }
     const t = this.blowT;
-    if (t >= S.end || (t > S.free && this.wish.lengthSq() > 0.1)) {
+    if (t >= S.end || (t > S.free && this.going.lengthSq() > 0.1)) {
       this.blow = -1;
       this.blows++;
       this.enter('loco', t >= S.end && S.end > 0.5 ? 0.07 : 0.11);
@@ -192,7 +203,9 @@ export class Assassin extends Actor {
       return;
     }
     this.turn(this.aimYaw, 28, dt);
-    this.vel.multiplyScalar(Math.exp(-18 * dt));
+    if (this.carry && t < S.hit)
+      this.vel.lerp(v.set(Math.sin(this.aimYaw), 0, Math.cos(this.aimYaw)).multiplyScalar(this.carry), 1 - Math.exp(-30 * dt));
+    else this.vel.multiplyScalar(Math.exp(-18 * dt));
     const went = (x: number) => ease(Math.min(1, Math.max(0, x / S.hit)), 'inOut') * this.stride;
     this.pos.addScaledVector(this.forward(v), went(t) - went(t - dt)).addScaledVector(this.vel, dt);
     this.runW = 0;
@@ -220,6 +233,7 @@ export class Assassin extends Actor {
     this.blows++;
     this.aimYaw = this.yaw;
     this.stride = Math.max(-0.25, e.pos.distanceTo(this.pos) - STAND);
+    this.carry = 0;
     this.ghost = 1;
   }
   step(dt: number) {
@@ -233,7 +247,7 @@ export class Assassin extends Actor {
     else if (!acting) {
       this.enter('loco', 0.07);
       const acc = v.copy(this.vel);
-      this.vel.lerp(this.wish, 1 - Math.exp(-(this.wish.lengthSq() ? 13 : 17) * dt));
+      this.vel.lerp(this.going, 1 - Math.exp(-(this.going.lengthSq() ? 13 : 17) * dt));
       this.pos.addScaledVector(this.vel, dt);
       acc.sub(this.vel).divideScalar(-Math.max(dt, 1e-4));
       if (this.vel.lengthSq() > 0.3) this.turn(Math.atan2(this.vel.x, this.vel.z), 13, dt);
@@ -272,7 +286,7 @@ export class Assassin extends Actor {
   private stepAct(dt: number) {
     const a = this.act;
     if (!a) return false;
-    if (!(a.free && (this.next || this.wish.lengthSq() > 0.1)) && a.step(this, dt)) return true;
+    if (!(a.free && (this.next || this.going.lengthSq() > 0.1)) && a.step(this, dt)) return true;
     a.end?.(this);
     this.act = undefined;
     this.blows++;

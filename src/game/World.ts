@@ -3,7 +3,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Particles } from '../fx/Particles';
 import { Ribbon } from '../fx/Ribbon';
 import { BodyU, ghostMaterial } from '../fx/materials';
-import { Assassin } from './Assassin';
+import { Assassin, RUN } from './Assassin';
 import { Enemy } from './Enemy';
 import type { Level } from './Level';
 import { Skill } from './skill';
@@ -15,6 +15,19 @@ import type { Aim, Slot } from './skills/slot';
 export const DT = 1 / 120;
 /** s a key press waits until it is possible */
 const PATIENT = 0.2;
+/** Running to somebody: how close the first blow begins, m; how long without getting closer until she gives up, and how long a button is down until it counts as held, s */
+const NEAR = 1.9,
+  STUCK = 0.5,
+  HELD = 0.2;
+/** She is running to somebody to strike him. */
+interface Chase {
+  who: Enemy;
+  best: number;
+  stuck: number;
+  age: number;
+  held: boolean;
+  side: number;
+}
 const v = new Vector3(),
   w = new Vector3(),
   UPV = new Vector3(0, 1, 0);
@@ -45,6 +58,8 @@ export class World {
   /** A skill has made somebody her target */ onTake = (_: Enemy) => {};
   readonly skills: Slot[] = makeSkills();
   /** The key press that is still waiting */ private want?: { slot: Slot; aim: Aim; left: number };
+  chase?: Chase;
+  /** She could not get to him. No second try before the button is let go */ private barred?: Enemy;
   /** Loose body parts */ parts?: Pieces;
   private cuts: (() => void)[] = [];
   private landed = false;
@@ -90,7 +105,7 @@ export class World {
     this.kick.set(0, 0, 0);
     this.fired.clear();
     this.cuts = [];
-    this.want = undefined;
+    this.want = this.chase = this.barred = undefined;
     this.blowAt = -1;
     this.stuck = false;
     this.knife.visible = false;
@@ -117,8 +132,10 @@ export class World {
     for (const s of this.skills) s.pool.step(real); // also during the freeze of a hit
     const w = this.want;
     if (!w) return;
-    if (w.slot.pool.left && w.slot.use(this, w.aim)) w.slot.pool.spend();
-    else if ((w.left -= real) > 1e-6) return;
+    if (w.slot.pool.left && w.slot.use(this, w.aim)) {
+      w.slot.pool.spend();
+      this.chase = undefined;
+    } else if ((w.left -= real) > 1e-6) return;
     this.want = undefined;
   }
   /** The living thrall closest to a point. */
@@ -144,9 +161,56 @@ export class World {
       h.attack(e, h.yaw);
       return e;
     } // remembered for after the teleport
+    if (who?.alive && (who === this.chase?.who || who.pos.distanceTo(h.pos) > SEEK)) return this.runTo(who);
+    this.chase = undefined;
     const { e, yaw } = this.choose(at, who);
     h.attack(e, yaw, h.bound ? () => this.choose(at, who) : undefined);
     return e;
+  }
+  /** Out of reach: she runs up to him first. */
+  private runTo(who: Enemy) {
+    const c = this.chase;
+    if (c?.who === who) {
+      if (c.age > HELD) c.held = true;
+      return who;
+    }
+    if (this.barred === who) return null;
+    this.barred = undefined;
+    this.chase = { who, best: 1e9, stuck: 0, age: 0, held: false, side: 0 };
+    return who;
+  }
+  /** The button is up. A click is carried through, holding is over. */
+  release() {
+    this.barred = undefined;
+    if (this.chase?.held) this.chase = undefined;
+  }
+  private stepChase(dt: number) {
+    const h = this.hero,
+      c = this.chase;
+    h.drive.set(0, 0, 0);
+    if (!c) return;
+    c.age += dt;
+    if (!c.who.alive || h.wish.lengthSq() > 0.1 || h.casting) {
+      this.chase = undefined;
+      return;
+    }
+    const d = c.who.pos.distanceTo(h.pos);
+    if (d <= NEAR && !h.busy) {
+      this.chase = undefined;
+      h.attack(c.who, h.yaw);
+      return;
+    }
+    if (d < c.best - 0.02) {
+      c.best = d;
+      c.stuck = 0;
+    } else if (!h.busy && (c.stuck += dt) > STUCK) {
+      this.chase = undefined;
+      this.barred = c.who;
+      return;
+    }
+    const [yaw, side] = this.level?.way(h.pos, c.who.pos, c.side) ?? [Math.atan2(c.who.pos.x - h.pos.x, c.who.pos.z - h.pos.z), 0];
+    c.side = side;
+    h.drive.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(RUN);
   }
   private choose(at: Vector3, who: Enemy | null): { e: Enemy | null; yaw: number } {
     const h = this.hero;
@@ -207,6 +271,7 @@ export class World {
     if (this.cuts.length) this.cuts.shift()!(); // one per step, during the freeze
     this.enemies.forEach(x => x.step(dt, real));
     if (dt > 0) this.parts?.step(dt);
+    this.stepChase(dt);
     h.step(dt);
     if (this.level && !h.casting) this.level.solve(h.pos);
     if (h.casting && e && dt > 0) this.skillEvents(e, h.t);

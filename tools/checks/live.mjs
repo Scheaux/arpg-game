@@ -84,6 +84,7 @@ export async function drive({ open, ok, fast, say, soft }) {
             f.pos.copy(e.pos);
             f.pos.x += x1;
             f.pos.z += z1;
+            lab.enemies[2].pos.x -= 9; // the ground beside them stays empty: she runs to whoever is under the cursor
           },
           [x1, z1],
         ),
@@ -207,6 +208,30 @@ export async function drive({ open, ok, fast, say, soft }) {
     await live.keyboard.up('d');
     ok('Space rolls where WASD points, and does not pause', n === 1 && vx > 5 && playing, `${vx.toFixed(1)} m/s`);
     await wait(500);
+  }
+  {
+    // one click on a thrall out of reach
+    await live.evaluate(() => {
+      const e = lab.enemies[0];
+      lab.world.reset();
+      lab.target.clear();
+      lab.hero.pos.copy(e.pos);
+      lab.hero.pos.x -= 4;
+    });
+    await wait(700);
+    const at = await live.evaluate(() => {
+      const p = lab.enemies[0].pos.clone().setY(1).project(lab.camera);
+      return [((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight];
+    });
+    await live.mouse.move(...at);
+    await wait(80);
+    await live.mouse.click(...at);
+    await live.mouse.move(120, 420);
+    await wait(150);
+    const runs = await live.evaluate(() => lab.hero.vel.x > 2 && lab.target.now === lab.enemies[0]);
+    await wait(1500);
+    const [hp, lock] = await live.evaluate(() => [lab.enemies[0].hp, !!lab.target.lock]);
+    ok('one click on a thrall out of reach: she runs up and strikes once', runs && hp === 240 && !lock, `hp ${hp}`);
   }
   await live.click('#mode [data-v=cut]');
   await live.waitForTimeout(300);

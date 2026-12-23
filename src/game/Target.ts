@@ -44,9 +44,10 @@ export class Target {
     this.hover = this.lock = null;
     this.kept = false;
   }
-  step(hero: Assassin) {
+  /** after: whom she is running to. He stays, however far away he is. */
+  step(hero: Assassin, after?: Enemy) {
     const e = this.lock;
-    if (e && (!e.alive || (!hero.casting && e.pos.distanceTo(hero.pos) > SEEK + 0.6))) {
+    if (e && (!e.alive || (!hero.casting && e !== after && e.pos.distanceTo(hero.pos) > SEEK + 0.6))) {
       this.lock = null;
       this.kept = false;
     }
