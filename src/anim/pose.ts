@@ -68,6 +68,16 @@ export function normalize(p: Pose) {
   for (let o = 0; o < q.length; o += 4) { const l = 1 / Math.hypot(q[o], q[o + 1], q[o + 2], q[o + 3]); q[o] *= l; q[o + 1] *= l; q[o + 2] *= l; q[o + 3] *= l; }
 }
 
+/** The pose a clip moves around. */
+export function average(bank: ClipBank, name: string, out: Pose) {
+  const c = bank.get(name), t = new Pose(out.n), n = c.frames - 1; bank.sample(name, 0, true, out); const first = out.q.slice();
+  for (let f = 1; f < n; f++) {
+    bank.sample(name, (f / n) * c.dur, true, t); out.p.add(t.p);
+    for (let o = 0; o < first.length; o += 4) { const s = first[o] * t.q[o] + first[o + 1] * t.q[o + 1] + first[o + 2] * t.q[o + 2] + first[o + 3] * t.q[o + 3] < 0 ? -1 : 1; for (let j = 0; j < 4; j++) out.q[o + j] += s * t.q[o + j]; }
+  }
+  out.p.divideScalar(n); normalize(out);
+}
+
 /** out = mix(out, b, w), optionally weighted per bone. */
 export function blend(out: Pose, b: Pose, w: number, mask?: Float32Array) {
   const x = out.q, y = b.q;
@@ -100,23 +110,28 @@ export function addDelta(out: Pose, src: Pose, ref: Pose, w: number, mask?: Floa
 export class Inertializer {
   off: Float32Array; vel: Float32Array; po = new Vector3(); pv = new Vector3();
   private last: Pose; private prev: Pose; private started = 0;
+  /** What her last two poses looked like in the end, where something was moved after the step, and for how many steps in a row that was so */ private shown: Pose[]; private seen = 0; private sure = false;
   /** s that lay between its last two poses. Not always one step: the one that freezes on a hit has no length */ private took = 1;
   halflife = .05;
-  constructor(private n: number) { this.off = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.last = new Pose(n); this.prev = new Pose(n); }
+  constructor(private n: number) { this.off = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.last = new Pose(n); this.prev = new Pose(n); this.shown = [new Pose(n), new Pose(n)]; }
   /** What came out of the step before the last one. */
-  get before() { return this.started > 1 ? this.prev : this.last; }
-  reset() { this.off.fill(0); this.vel.fill(0); this.po.set(0, 0, 0); this.pv.set(0, 0, 0); this.started = 0; }
-  /** Call every step with the raw pose. Pass a halflife on the step where the source switches. */
-  update(pose: Pose, dt: number, switchHalflife = 0) {
+  /** What she looks like now, if something was moved after the step */ get now() { return this.seen && this.sure ? this.shown[0] : undefined; }
+  get before() { return this.seen && !this.sure ? this.shown[0] : this.seen > 1 ? this.shown[1] : this.started > 1 ? this.prev : this.last; }
+  reset() { this.off.fill(0); this.vel.fill(0); this.po.set(0, 0, 0); this.pv.set(0, 0, 0); this.started = this.seen = 0; }
+  /** Her bones were moved after that step: this is what she really looked like in it, and what another motion starts from. */
+  saw(bones: Bone[], hips: Vector3) { const t = this.shown.reverse()[0]; for (let i = 0; i < this.n; i++) bones[i].quaternion.toArray(t.q, i * 4); t.p.copy(hips); this.seen++; this.sure = true; }
+  /** Call every step with the raw pose. Pass a halflife on the step where the source switches. same: whatever moves her afterwards goes on doing so. */
+  update(pose: Pose, dt: number, switchHalflife = 0, same = false) {
+    if (!this.sure) this.seen = 0; this.sure = false;
     if (switchHalflife && this.started > 1) {
-      this.halflife = switchHalflife;
+      this.halflife = switchHalflife; const last = this.seen && !same ? this.shown[0] : this.last, prev = this.seen > 1 && !same ? this.shown[1] : this.prev;
       for (let i = 0; i < this.n; i++) {
         const o = i * 4, v = i * 3;
-        rotvec(this.last.q, pose.q, o, this.off, v);
-        rotvec(this.last.q, this.prev.q, o, _rv, 0); // outgoing velocity; the incoming clip's own is unknown on frame one
+        rotvec(last.q, pose.q, o, this.off, v);
+        rotvec(last.q, prev.q, o, _rv, 0); // outgoing velocity; the incoming clip's own is unknown on frame one
         for (let k = 0; k < 3; k++) this.vel[v + k] = Math.max(-25, Math.min(25, _rv[k] / this.took));
       }
-      this.po.subVectors(this.last.p, pose.p); this.pv.subVectors(this.last.p, this.prev.p).divideScalar(this.took).clampLength(0, 4);
+      this.po.subVectors(last.p, pose.p); this.pv.subVectors(last.p, prev.p).divideScalar(this.took).clampLength(0, 4);
     }
     const y = 2 * .6931 / this.halflife, e = Math.exp(-y * dt);
     for (let i = 0; i < this.n; i++) {

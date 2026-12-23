@@ -1,5 +1,5 @@
 import { Matrix4, Object3D, Vector3 } from 'three/webgpu';
-import { ClipBank, Pose, blend } from '../anim/pose';
+import { ClipBank, Pose, average, blend } from '../anim/pose';
 import { Cloak } from '../fx/Cloak';
 import { cloakMaterial } from '../fx/materials';
 import { Actor } from './Actor';
@@ -7,6 +7,7 @@ import { Enemy } from './Enemy';
 import { HURT } from './fall';
 import { IMPALE } from './impale';
 import { Skill, ease, track } from './skill';
+import { HERS, WEIGHT } from './stride';
 import { DASH, SLASH, STAND, Swing, clipTime, lifted } from './slash';
 
 export const RUN = 5.4;
@@ -70,16 +71,22 @@ export class Assassin extends Actor {
   private bend = 0;
   /** m/s she is pushed, whichever way she runs or looks */ private shove = new Vector3();
   private upper: Float32Array;
+  /** Her left arm in the middle of its swing */ private calm: Pose;
+  private arm: Float32Array;
+  /** rad her head is turned ahead of her body */ private look = 0;
   /** The blow is meant for somebody on the ground */ private deep = false;
   private fist: Pose;
   private fingers: Float32Array;
   constructor(bank: ClipBank, model: Object3D, dagger: Object3D) {
-    super(bank, model, 'Sword_Idle', 'Jog_Fwd_Loop', 6.45);
+    super(bank, model, 'Sword_Idle', 'Jog_Fwd_Loop', HERS);
     this.cloak = new Cloak(this.rig, cloakMaterial(this.u));
     this.fist = new Pose(bank.bones.length);
     bank.sample('Melee_Hook', 0.1, false, this.fist);
     this.fingers = this.mask(b => (/^(index|middle|ring|pinky|thumb)/.test(b) ? 1 : 0));
     this.upper = this.mask(b => (/^(spine|neck|Head|clavicle)/.test(b) ? 1 : /^(upperarm|lowerarm)/.test(b) ? 0.6 : 0));
+    this.arm = this.mask(b => (/^(clavicle|upperarm|lowerarm|hand)_l$/.test(b) ? 1 : 0));
+    this.calm = new Pose(bank.bones.length);
+    average(bank, 'Jog_Fwd_Loop', this.calm);
     // Grip sockets, defined in rest pose: fingers run along X, thumb side is +Z.
     for (const [o, s, bone, blade] of [
       [this.right, -1, 'hand_r', new Vector3(-0.25, -0.1, 1)],
@@ -156,8 +163,10 @@ export class Assassin extends Actor {
     this.wish.set(0, 0, 0);
     this.drive.set(0, 0, 0);
     this.carry = 0;
-    this.idleT = this.locoT = this.runW = 0;
+    this.idleT = this.runW = 0;
+    this.legs.reset();
     this.lean.set(0, 0, 0);
+    this.look = 0;
     this.u.dissolve.value = 0;
     this.inert.reset();
     this.feet.reset();
@@ -232,7 +241,7 @@ export class Assassin extends Actor {
       this.blows++;
       this.enter('loco', t >= S.end && S.end > 0.5 ? 0.07 : 0.11);
       this.idleT = 0;
-      this.locomotion(dt, this.pose);
+      this.locomotion(dt, this.pose, this.going);
       return;
     }
     this.turn(this.aimYaw, 28, dt);
@@ -293,7 +302,7 @@ export class Assassin extends Actor {
       acc.sub(this.vel).divideScalar(-Math.max(dt, 1e-4));
       if (this.vel.lengthSq() > 0.3) this.turn(Math.atan2(this.vel.x, this.vel.z), 13 * Math.min(1, (this.idleT + dt) / 0.08), dt); // not all at once out of a blow: her feet are wide apart then
       this.lean.lerp(acc.clampLength(0, 40), 1 - Math.exp(-9 * dt));
-      this.locomotion(dt, this.pose);
+      this.locomotion(dt, this.pose, this.going);
     }
     blend(this.pose, this.fist, 1, this.grip());
     if (this.over && !this.over.step(this, dt)) this.lay();
@@ -304,12 +313,12 @@ export class Assassin extends Actor {
       if (this.flinch > 0.42) this.flinch = -1;
     }
     this.commit(dt);
-    const f = this.forward(w),
-      ln = this.lean.dot(f) * 0.28;
-    if (!this.casting && !this.act && !this.swing && Math.abs(ln) > 0.05) {
-      this.pitch('spine_01', ln);
-      this.pitch('spine_02', ln * 0.6);
+    if (this.loco) this.weigh(dt);
+    else {
+      this.lean.set(0, 0, 0); // what she looks like now is where the next motion starts from
+      this.look = 0;
     }
+    this.stand(dt);
     {
       const S = this.swing,
         k = S ? lifted(S, this.blowT) : 0,
@@ -328,6 +337,42 @@ export class Assassin extends Actor {
     this.ground();
     this.cloak.wind.copy(this.vel).multiplyScalar(-1.5);
     this.cloak.step(dt, this.yaw);
+  }
+  locomotion(dt: number, out: Pose, goal: Vector3) {
+    super.locomotion(dt, out, goal);
+    if (this.runW > 0.001) blend(out, this.calm, WEIGHT.hand * this.walks, this.arm);
+  }
+  /** She leans with every change of her speed, her head goes first, and hips and shoulders turn against each other. */
+  private weigh(dt: number) {
+    const f = this.forward(w),
+      on = this.lean.dot(f) * WEIGHT.start,
+      into = Math.max(-WEIGHT.over, Math.min(WEIGHT.over, (this.lean.z * f.x - this.lean.x * f.z) * WEIGHT.curve)),
+      go = this.going,
+      off = go.lengthSq() > 0.1 && !this.over ? Math.atan2(go.x, go.z) - this.yaw : 0,
+      most = (WEIGHT.look * Math.PI) / 180,
+      to = Math.atan2(Math.sin(off), Math.cos(off)),
+      by = ((Math.abs(to) > 2.6 ? 0 : Math.max(-most, Math.min(most, to))) - this.look) * (1 - Math.exp(-25 * dt)); // right behind her there is no side to begin with
+    this.look += Math.max(-9 * dt, Math.min(9 * dt, by));
+    if (Math.abs(into) > 0.05) {
+      this.roll('pelvis', into * 0.5);
+      this.roll('spine_01', into * 0.5);
+    }
+    if (this.runW > 0.01) {
+      const x = -Math.cos(2 * Math.PI * this.legs.phase) * this.walks; // the left foot is furthest forward where the clip begins
+      this.yawBone('pelvis', WEIGHT.twist * x);
+      this.yawBone('spine_01', -(WEIGHT.twist + WEIGHT.against * 0.5) * x);
+      this.yawBone('spine_03', -WEIGHT.against * 0.5 * x);
+      this.yawBone('neck_01', WEIGHT.against * x);
+    }
+    if (Math.abs(on) > 0.05) {
+      this.pitch('spine_01', on);
+      this.pitch('spine_02', on * 0.6);
+    }
+    if (Math.abs(this.look) > 0.01) {
+      const deg = (this.look * 180) / Math.PI;
+      this.yawBone('neck_01', deg * 0.4);
+      this.yawBone('Head', deg * 0.6);
+    }
   }
   /** False if there is no act, or it has just ended: then whatever follows gets this step. */
   private stepAct(dt: number) {

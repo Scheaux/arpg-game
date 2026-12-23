@@ -60,6 +60,7 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `src/Lab.ts`, `index.html` | The bottom bar with its three modes: Timeline, Free play, Cut |
 | `src/game/World.ts` | The simulation: one step, hits, particles, freeze and shake |
 | `src/game/Assassin.ts`, `Enemy.ts`, `Actor.ts` | The characters. `Actor` has what both share: running, blending, posing |
+| `src/game/stride.ts` | Legs: steps that fit the ground, starts, stops and turns, and the numbers of how everybody walks |
 | `src/game/feet.ts` | When a foot comes down or is dragged. For now only to be heard |
 | `src/game/slash.ts`, `impale.ts`, `skill.ts` | Timing and feel of the attacks, as plain numbers |
 | `src/game/fight.ts`, `fall.ts`, `limbs.ts` | How thralls fight, what happens when she has no health left, which limb comes off when |
@@ -448,7 +449,7 @@ Hits add up per limb: he loses an arm and strikes with the other, loses a leg an
 These need decisions from the owner first.
 
 - **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first four steps are built, all but the last can start.
-- **Running and walking** too: [walking-plan.md](walking-plan.md). Researched and measured, nothing is built.
+- **Running and walking** too: [walking-plan.md](walking-plan.md). Its first four steps are built, the last one needs a decision.
 
 ## For the owner: how to hand this out
 

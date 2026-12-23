@@ -21,13 +21,13 @@ export class Rig {
   rotateWorld(bone: string, r: Quaternion) {
     const b = this.map[bone]; b.parent!.getWorldQuaternion(q1); q2.copy(q1).invert(); b.quaternion.premultiply(q2.multiply(r).multiply(q1)); b.updateMatrixWorld(true);
   }
-  /** Two-bone IK: moves the end joint to target, keeping the current bend plane. */
-  ik(a: string, b: string, c: string, target: Vector3, w: number, keepEnd = true) {
+  /** Two-bone IK: moves the end joint to target, keeping the current bend plane. side: the axis the joint bends about where it is almost straight and has no plane of its own */
+  ik(a: string, b: string, c: string, target: Vector3, w: number, keepEnd = true, side?: Vector3) {
     if (w <= 0) return;
     const A = this.pos(a, v1), B = this.pos(b, v2), C = this.pos(c, v3), endRot = this.map[c].getWorldQuaternion(new Quaternion());
     const T = v4.lerpVectors(C, target, w), l1 = A.distanceTo(B), l2 = B.distanceTo(C);
     const d = Math.min(l1 + l2 - .004, Math.max(Math.abs(l1 - l2) + .01, A.distanceTo(T)));
-    const axis = new Vector3().crossVectors(v5.subVectors(B, A), new Vector3().subVectors(C, B)); if (axis.lengthSq() < 1e-8) axis.set(1, 0, 0); axis.normalize();
+    const axis = new Vector3().crossVectors(v5.subVectors(B, A), new Vector3().subVectors(C, B)); if (side) axis.addScaledVector(side, .15 * l1 * l2); if (axis.lengthSq() < 1e-8) axis.set(1, 0, 0); axis.normalize();
     const ang = (x: number, y: number, z: number) => Math.acos(Math.min(1, Math.max(-1, (x * x + y * y - z * z) / (2 * x * y))));
     const cur = ang(l1, l2, A.distanceTo(C)), want = ang(l1, l2, d);
     this.rotateWorld(b, new Quaternion().setFromAxisAngle(axis, cur - want));

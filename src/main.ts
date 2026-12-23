@@ -201,9 +201,9 @@ const ghostSrc = clone(heroG.scene),
   hero = new Assassin(bank, heroG.scene, steel);
 bindMaterials(heroG.scene, assassinMaterials(hero.u, tex));
 const thrallLook = thrallMaterials(sharedUniforms(), tex);
-const enemies = [[0, 0, 0], [3.4, -2.2, 0.5], [-3.6, -1.8, -0.4], ...(look?.level?.spawns ?? [])].map(([x, z, yaw]) => {
+const enemies = [[0, 0, 0], [3.4, -2.2, 0.5], [-3.6, -1.8, -0.4], ...(look?.level?.spawns ?? [])].map(([x, z, yaw], i) => {
   const root = clone(thrallG.scene),
-    e = new Enemy(bank, root);
+    e = new Enemy(bank, root, i);
   e.home.set(x, 0, z);
   e.homeYaw = yaw;
   e.look = thrallLook;

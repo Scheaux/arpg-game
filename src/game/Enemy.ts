@@ -3,6 +3,7 @@ import { ClipBank, Pose, blend } from '../anim/pose';
 import { Actor } from './Actor';
 import { calm } from './fight';
 import { ease } from './skill';
+import { OWN, THEIRS } from './stride';
 import type { Loose } from '../gore/Pieces';
 import type { Carcass } from '../gore/slice';
 
@@ -55,6 +56,7 @@ const CLAW = {
     pull: [0.45, 0.85],
   },
   SWIM = 'Swim_Fwd_Loop',
+  WALK = 'Zombie_Walk_Fwd_Loop',
   LEG = /^(thigh|calf|foot|ball)/,
   /** How deep his hands and feet may go, m */ FLOOR = [
     ['upperarm_l', 'lowerarm_l', 'hand_l', 0.05],
@@ -109,7 +111,7 @@ export class Enemy extends Actor {
   private low = 0;
   private stroke = 0;
   private side: Pose;
-  private legs: Pose;
+  private trail: Pose;
   /** How he will fall, worked out ahead */ ready?: Pick<Loose, 'body' | 'bones' | 'stiff' | 'links'>;
   /** Material by name */ look: (n: string) => Material = () => {
     throw new Error('no materials');
@@ -117,12 +119,20 @@ export class Enemy extends Actor {
   onReset = () => {};
   /** He makes a noise: groans, or drags himself along */ onVoice = (_: 'grunt' | 'die' | 'scrape') => {};
   /** He has just died of h */ onDie = (_: Hit) => {};
-  constructor(bank: ClipBank, model: Object3D) {
-    super(bank, model, 'Zombie_Idle_Loop', 'Zombie_Walk_Fwd_Loop', 0.8);
+  /** What is his own in the way he walks: length of step, and degrees he is bent, askew and holds his head */ private own: number[];
+  static own(nth: number) {
+    return [OWN.long, OWN.bent, OWN.askew, OWN.head].map((most, i) => most * (2 * ((0.5 + nth * [0.618, 0.755, 0.57, 0.82][i]) % 1) - 1));
+  }
+  /** nth: which of them he is */
+  constructor(bank: ClipBank, model: Object3D, nth = 0) {
+    if (nth % 2) bank.mirror(WALK, WALK + '_L'); // every other one limps on the other leg
+    super(bank, model, 'Zombie_Idle_Loop', WALK + (nth % 2 ? '_L' : ''), THEIRS);
+    this.own = Enemy.own(nth);
+    this.legs.long = 1 + this.own[0];
     bank.mirror('Zombie_Scratch', 'Zombie_Scratch_L');
     this.side = new Pose(bank.bones.length);
-    this.legs = new Pose(bank.bones.length);
-    bank.sample(SWIM, 0.44, true, this.legs);
+    this.trail = new Pose(bank.bones.length);
+    bank.sample(SWIM, 0.44, true, this.trail);
   }
   reset() {
     this.onReset();
@@ -145,7 +155,8 @@ export class Enemy extends Actor {
     this.pos.copy(this.home);
     this.yaw = this.homeYaw;
     this.idleT = this.home.x * 3 + 5;
-    this.runW = this.locoT = 0;
+    this.runW = 0;
+    this.legs.reset();
     this.u.dissolve.value = this.u.wound.value = this.u.flash.value = 0;
     this.inert.reset();
     this.feet.reset();
@@ -268,7 +279,7 @@ export class Enemy extends Actor {
     this.left ??= this.mask(b => (/_l$/.test(b) && !LEG.test(b) ? 1 : 0));
     this.leg ??= this.mask(b => (LEG.test(b) ? 1 : 0));
     blend(P, Q, 1, this.left);
-    blend(P, this.legs, 1, this.leg);
+    blend(P, this.trail, 1, this.leg);
     P.p.z += CRAWL.lift; // the bones of this skeleton lie on their backs: z is up
     const k = this.low / CRAWL.fall;
     blend(this.pose, P, k * k * (3 - 2 * k));
@@ -326,10 +337,13 @@ export class Enemy extends Actor {
         this.bank.sample(this.arm === 'l' ? 'Zombie_Scratch_L' : 'Zombie_Scratch', at(S.keys, this.strike), false, this.pose);
       } else {
         this.enter('loco', this.mode === 'strike' ? 0.14 : 0.1);
-        this.locomotion(dt, this.pose);
+        this.locomotion(dt, this.pose, this.go);
       }
       if (this.strike >= 0) this.lunge(this.claw.lunge, dt);
-      if (this.crawls) this.prone(dt);
+      if (this.crawls) {
+        this.prone(dt);
+        this.loco = false;
+      }
       if (this.flinch >= 0) {
         this.flinch += dt;
         this.additive(this.pose, this.flinchClip, this.flinch, this.bend * Math.min(1, this.flinch / 0.025));
@@ -337,6 +351,16 @@ export class Enemy extends Actor {
       }
     }
     this.commit(dt);
+    if (this.loco && this.runW > 0.01) {
+      const [, bent, askew, head] = this.own,
+        k = this.walks;
+      this.pitch('spine_01', bent * 0.6 * k);
+      this.pitch('spine_03', bent * 0.4 * k);
+      this.pitch('neck_01', -bent * 0.5 * k); // he still looks ahead
+      this.roll('spine_02', askew * k);
+      this.roll('Head', head * k);
+    }
+    this.stand(dt);
     if (this.crawls && this.alive) this.touch();
     if (this.shake > 0.02) {
       const x = Math.sin(this.clock * 190) * 0.022 * this.shake,
