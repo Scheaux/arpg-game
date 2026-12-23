@@ -41,7 +41,7 @@ export const HERS: Style = {
     look: 45, // her head is ahead of her body by at most so much
     twist: 5, // her hips turn with each step
     against: 8, // and her shoulders against them
-    hand: 0.35, // 0..1: how much less the empty hand swings
+    hand: 0.45, // 0..1: how much less the empty hand swings
   },
   /** How much each of them differs from the others, at most, to either side */ OWN = {
     long: 0.1, // length of step

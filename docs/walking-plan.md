@@ -168,6 +168,10 @@ The free clips have no sideways and no backwards. The larger version of the same
 
 **This changes how the game plays, not only how it looks,** so it needs the owner first.
 
+## Found on the way
+
+In a blow her hips were pushed 13 cm backwards instead of being lifted by as much: `raise()` moved them along the wrong axis, and she sat in a deep squat while she struck. She stands up into a blow now, and goes down for one at somebody on the ground. If blows look too upright, turn `lift` in `src/game/slash.ts`.
+
 ## Risks
 
 | Risk | What we do about it |

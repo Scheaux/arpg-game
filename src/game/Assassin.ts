@@ -434,7 +434,7 @@ export class Assassin extends Actor {
     if (Math.abs(m) > 0.001) {
       const L = r.pos('foot_l', new Vector3()),
         R = r.pos('foot_r', new Vector3());
-      r.map.pelvis.position.y += m;
+      r.map.pelvis.position.z += m; // the bones of this skeleton lie on their backs: z is up
       r.map.pelvis.updateMatrixWorld(true);
       r.ik('thigh_l', 'calf_l', 'foot_l', L, 1);
       r.ik('thigh_r', 'calf_r', 'foot_r', R, 1);
