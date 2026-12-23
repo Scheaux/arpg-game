@@ -1,0 +1,201 @@
+# Sound plan
+
+Status: nothing is built yet. The game is silent today.
+
+Written like [game-plan.md](game-plan.md): each step can be done from this file by an agent that starts from a fresh clone, one step per session. Read "Working without a graphics card" and "Rules" there first. They hold here too.
+
+**The aim:** every blow has weight, she can hear a thrall behind her, and the castle feels cold and empty. Sound follows the picture and never the other way round. It is not allowed to change the game or slow it down.
+
+**Agents cannot hear.** They can measure loudness, timing and pitch, and that is what the checks do. Whether something sounds *good* only the owner can say. So step 1 builds a page to listen to and compare sounds, and every step ends with a short list of what to listen for.
+
+| | Step | Needs | Can run beside | Status |
+|---|---|---|---|---|
+| 1 | [Foundation](#step-1-foundation) | nothing | nothing: do it alone | ready |
+| 2 | [Blades and hits](#step-2-blades-and-hits) | 1 | 3, 4 | ready |
+| 3 | [Bodies: feet, voices, falls](#step-3-bodies-feet-voices-falls) | 1 | 2, 4 | ready |
+| 4 | [The place](#step-4-the-place) | 1 | 2, 3 | ready |
+| 5 | [Her skills](#step-5-her-skills) | 2 | 3, 4 | ready |
+| 6 | [The mix](#step-6-the-mix) | 2 to 5 | nothing | ready |
+| 7 | [Music](#step-7-music) | 6 | | needs a decision |
+
+After steps 1 and 2 the game already sounds like a fight. That is a good moment to listen and change direction.
+
+## What we start from
+
+- `World.onEvent(name)` already fires at most of the right moments, on the right 1/120 s step: `swing`, `slash`, `sever`, `limb`, `claw`, `hurt`, `fall`, `rise`, `notice`, `release`, `vanish`, `dagger`, `teleport`, `throw`, `knife`, `clink`, `roll`, `through`, `cuts`, `flash`, `land`, `apart`. It says *what*, but not *where* or *how hard*.
+- Missing: feet touching the ground, bodies and parts landing, voices.
+- `record()` in `main.ts` borrows `onEvent` to put marks on the Timeline, and `seek()` plays hundreds of steps at once. Both must stay silent.
+- Measured in a fight against five thralls: about four events a second, never more than four within a tenth of a second, and 53 of her steps in 30 s. 32 sounds at once are plenty.
+- Measured in the Chrome the checks use: Web Audio runs without a sound card, Opus and Vorbis files decode, and 32 sounds with a filter and a place each take about 3% of one core, beside the game and not inside its frame. The same mix rendered twice differs in the last digits, so **checks compare which sounds were played and when, never the samples.**
+
+## Decisions
+
+Defaults, all easy to change. Change them here before step 1 starts.
+
+| Question | Default |
+|---|---|
+| Library | None. Web Audio directly, about 200 lines. howler.js would add little to that |
+| Style | Real recordings, dry and close, a little darker than real. No cartoon swooshes |
+| Her voice | Breath and effort only, no words, and rare |
+| Thralls | Groans and rasping breath. Eight of them must not become a choir: two voices at once at most |
+| Gore | Wet sounds follow the gore setting: Full has all, Blood only no bones, Off neither |
+| Starts | On, at 70%. Browsers allow sound only after a click or a key, so it begins with the first one |
+| Controls | A volume slider and mute (M) in the bottom bar, both remembered |
+| Download | At most 3 MB, loaded after the first picture is there |
+| Music | None until step 7 |
+
+## Where the sounds come from
+
+**The repository is public, so every file in it is given away again. Only CC0 is allowed**, as for the models and textures. That rules out the Sonniss GDC bundles (free to use, but not to pass on), and everything on Freesound or OpenGameArt that is not marked CC0.
+
+| Source | For | Licence |
+|---|---|---|
+| [Kenney](https://kenney.nl/assets/category:Audio): RPG Audio, Impact Sounds | Steps, cloth, metal, knives, thuds | CC0, all packs |
+| [OpenGameArt](https://opengameart.org), filter CC0 | Thrall voices, flesh, wind, fire | differs per entry: check each one |
+| [Freesound](https://freesound.org), filter CC0 | Whatever is still missing | differs per sound; originals need an account |
+| Made with `ffmpeg` | Deep thumps, risers, the hum of frozen time, filtered wind | ours |
+
+These three sites are not reachable from a cloud session unless the owner allows them in the environment's network settings. The sound packs on npm were looked at: they are clicks and swooshes for interfaces and videos, and do not fit.
+
+`tools/build-sounds.mjs` (step 1) does for sound what `build-environment.mjs` does for stone:
+
+- Reads a list of source, file, licence and page address. It downloads into `assets-src/sounds/` once and checks the checksum. Anything whose licence is not CC0 stops it.
+- With `ffmpeg`: cuts silence from the start so that the sound begins within 5 ms, mono for everything that has a place, 48 kHz, evens out loudness within a group, fades the end.
+- Writes `public/assets/sound/*.ogg` (Opus, 64 kbit/s, 96 for the surroundings) and `assets-src/sounds/SOURCES.md` with where each one is from.
+- Every sound that is heard often has 4 to 6 versions. The same one is never played twice in a row.
+
+## How it works
+
+```
+World ── event(name, where, how hard) ──> list of this frame ──> Sound ──> loudspeaker
+ (fixed steps, knows nothing of sound)      (main.ts, only while      (picks a version, place,
+                                             the game really plays)     pitch; Web Audio)
+```
+
+- **The simulation does not know about sound.** `onEvent` gets two more, optional values: a place and a strength from 0 to 1. `main.ts` collects events while it plays and hands them over once per frame. In `seek`, `record` and on `?test` pages the list is thrown away.
+- **Sound never asks the simulation for random numbers.** It has its own.
+- **Place:** left and right come from where it is on the screen, at most 70% to one side. Volume comes from the distance to *her*, not to the camera: full within 3 m, gone at 18 m. Through a wall (`Level.clear`) it is duller.
+- **Four groups** with a volume each: blows, bodies, place, music. A limiter at the end, so that Thousand Cuts does not distort.
+- **32 voices.** When they run out, the quietest one goes. Each sound also has a limit of its own and a shortest gap between two.
+- **Blows duck the rest:** the surroundings drop by 4 dB for .2 s when a killing blow lands.
+- **Time:** at ½ speed sounds play at ½ speed, deeper. Below ¼ only new ones start and nothing loops. Pause, a hidden tab and the Cut mode stop everything within 50 ms. The freeze on a hit does *not* stop the sound: the crack rings on while the picture stands, which is what gives it weight.
+
+| New file | What |
+|---|---|
+| `src/sound/Sound.ts` | Loading, voices, groups, limiter, volume. Nothing about this game |
+| `src/sound/sounds.ts` | The table: event, files, volume, spread in pitch, limit, gap, group. **All tuning happens here** |
+| `src/sound/place.ts` | Wind, fires, echo |
+| `tools/build-sounds.mjs` | Fetches and packs |
+| `sounds.html` | The page to listen to (not part of the game) |
+
+## Rules for every step
+
+- No new cost in the simulation, and at most .1 ms per frame on the page outside of it.
+- With the sound off, or before the first click, nothing is played, and nothing piles up to be played later.
+- A missing or broken file means one warning and silence, never a stopped game.
+- Every step gets its own file in `tools/checks/`. The game with sound has to give bit for bit the same as without.
+
+## Step 1: foundation
+
+**Goal:** one sound (`slash`) works from end to end, and adding another is one line in a table.
+
+1. `onEvent(name, at?, power?)`. Give both at every place that fires one. `record()` and existing checks keep working unchanged.
+2. `Sound.ts` with everything under "How it works", and `sounds.ts` with a first entry.
+3. `tools/build-sounds.mjs` with the first files.
+4. Volume slider and M in the bottom bar. M must not do anything while a slider has the focus. The hint line and README.
+5. **`sounds.html`**: every sound in the table with a button for each version, its volume and a graph, a button that plays it ten times the way the game would, and a "not this one" tick. The ticks can be copied as text, for the owner to paste into a session.
+6. `lab.sound.log`: what was played, when, where, how loud. The checks read it.
+
+**Done when** (`tools/checks/sound.mjs`)
+
+- a slash is heard in the same frame its event fires, once, on the side where it is on the screen
+- `seek`, `record`, pause, a hidden tab and mute play nothing
+- before the first click nothing plays, and afterwards nothing is made up for
+- 200 events in one frame stay within 32 voices, and the mix stays under -1 dB
+- the same version is never played twice in a row
+- a file that does not exist gives one warning and the game goes on
+- `seek(3)` gives the same with sound on and off
+
+## Step 2: blades and hits
+
+The most important step. A blow is **three layers**: the blade through the air, the hit, and what the hit does.
+
+| Event | Sound |
+|---|---|
+| `swing` | Blade through the air. A different one for each of the three blows, rising in weight. Its loudest moment lies on the hit (`hit` in `slash.ts`), so it starts early enough for that. If nothing is hit, this is all there is |
+| `slash` | Blade into cloth and flesh, short and dry, with a low thump under it. Strength from the damage. Several thralls in one blow: one hit, a little louder, not several |
+| `sever` | The killing blow: a crack, then wet, and the deepest thump in the game |
+| `limb` | Bone, shorter and higher than `sever` |
+| `clink` | A knife or blade on stone |
+| `claw` | An arm through the air, dull, so she can hear it coming before it hits |
+| `hurt` | A thud on leather, and her breath |
+
+**Done when** each of them plays exactly once per event, the loudest moment of each swing is within 10 ms of its hit, `sever` measures louder than `slash` and `slash` louder than `swing`, and gore on Off plays neither wet sounds nor bones.
+
+**Listen for:** does the third blow feel heavier than the first? Is a miss clearly different from a hit with closed eyes? Is it still pleasant after a minute of holding the button?
+
+## Step 3: bodies: feet, voices, falls
+
+- **Feet.** New event `step`, from the height of the foot bones: up above 16 cm, then down below 12 cm (measured, works for running). For her and for walking thralls. Three grounds from her position: stone in the chapel and on the bridge, earth in the graveyard, and puddles where the floor is wet if that can be read cheaply. Hers are quiet, because she is an assassin; theirs drag. A crawler scrapes with every pull.
+- **Voices.** On `notice` a groan, before a strike a rasp, when hit a short grunt, at death a last breath, and now and then one while standing around. A fixed pitch per thrall (by his number, within 12%), so that eight sound like eight. The head being off means no voice.
+- **Falling.** New event `drop`, when a solid that fell faster than 1.5 m/s is stopped by the ground, with its mass and speed as strength. Bodies thud, arms slap, heads knock. At most three in a tenth of a second.
+- **Her.** Cloth and leather when she starts and stops running, breath when she gets hurt. Below 35 health a heartbeat, together with the red edge that is already there. Falling and getting up.
+
+**Done when** her steps match her feet within one frame at every speed, nobody steps while standing, rolling or lying, there are never more than two voices, a body that lies still makes no sound, and both new events cost nothing measurable.
+
+**Listen for:** can you tell where a thrall is that you cannot see? Do the steps get on your nerves?
+
+## Step 4: the place
+
+- **Wind**, two loops of different length that never line up, stronger on the bridge, with gusts that also move with where she is.
+- **Fires**: the two fire pits and the candles on the altar, only the three nearest, with their real places from `castle.ts`.
+- **Echo**: a short impulse made in code, not a file. Stone and long in the chapel, open and short outside, crossing over within a second on the way through the gate.
+- **Far away**, every 20 to 60 s: a chain, a crow, a door, a stone falling into the drop beside the bridge.
+- The other looks get only a wind of their own. The test room is silent.
+
+**Done when** loops have no click where they begin again (measured), walking from the chapel to the graveyard has no jump louder than 1 dB per frame, changing the look stops the old sounds, and the surroundings stay at least 12 dB below a hit.
+
+**Listen for:** is it better with than without? Switch it off after five minutes and see whether you miss it.
+
+## Step 5: her skills
+
+| Skill | Sound |
+|---|---|
+| Impale (Q) | `release` the dagger leaves · `vanish` air pulled inwards · `dagger` into him · `teleport` the same backwards and out |
+| Knives | `throw` small and quick · `knife` a short stab · the knife coming back, very quiet |
+| Shadow Step (Space) | `roll` cloth, and a breath of dark air · `through` a cut in passing |
+| Thousand Cuts (R) | `cuts` everything is sucked away: the place goes dull and quiet within .15 s · `flash` one clean blade each, each a little higher than the last · `land` **real silence** · `apart` everything at once, the loudest moment in the game, and the place comes back |
+| All | A soft tone when the cooldown of R is over |
+
+**Done when** the place is at least 20 dB quieter while time stands still, `land` is followed by silence until `apart`, and stopping it at any moment (mode, reset, look) brings everything back to normal.
+
+**Listen for:** Thousand Cuts. If one sound in this game deserves extra rounds, it is this one.
+
+## Step 6: the mix
+
+All sounds exist now, and it is about how they sit together. One minute of a scripted fight is rendered to a file with `OfflineAudioContext` (`tools/mix.mjs`), with a picture of its loudness over time.
+
+**Done when** the fight measures -18 LUFS ±1, peaks stay under -1 dB, no group hides another (blows at least 6 dB over bodies at their events), and everything together is under 3 MB. The owner gets the file to listen to, without having to start the game.
+
+## Step 7: music
+
+Not ready to start. It needs the owner's answers: is there any at all? Path of Exile 2 mostly has quiet, dark surfaces that thicken in a fight. A cheap version of that is two loops of the same length, calm and fight, crossing over with the number of thralls that are after her (`mind.after`). Good CC0 music of that kind is rare, so this may mean writing or buying it. Bought music usually may not lie in a public repository.
+
+## Risks
+
+| Risk | What we do about it |
+|---|---|
+| It sounds bad, and no agent notices | The page to listen to in step 1, the lists to listen for, few sounds per step |
+| No good CC0 sound for flesh or voices | Layers: a vegetable snap, wet cloth and a low thump make a better cut than most recordings of one. Voices: one good recording at different pitches |
+| Firefox starts sound late or not at all | Start it in the first click or key itself, not after a wait. The checks only run Chrome, so the owner tries this after step 1 |
+| The same sound again and again | 4 to 6 versions, never the same twice, pitch ±6%, volume ±2 dB |
+| The first blow is silent because files are still loading | Load blows first. Events before that are dropped, not saved up |
+| Sound and picture drift apart | Everything starts from events of the same frame. Nothing longer than 2 s except loops |
+
+## For the owner
+
+Answer these whenever you like; the defaults hold until then.
+
+1. **Should thralls be scary or sad?** Default: sad and tired until they notice her, then rasping.
+2. **Do you want to hear her voice?** Default: breath only.
+3. **Music?** See step 7.

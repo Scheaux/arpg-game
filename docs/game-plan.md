@@ -445,7 +445,7 @@ Hits add up per limb: he loses an arm and strikes with the other, loses a leg an
 
 These need decisions from the owner first.
 
-- **Sound.** Nothing is planned yet.
+- **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). All but its last step can start.
 
 ## For the owner: how to hand this out
 
