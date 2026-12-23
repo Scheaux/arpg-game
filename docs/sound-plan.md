@@ -46,21 +46,39 @@ Defaults, all easy to change. Change them here before step 1 starts.
 
 ## Where the sounds come from
 
-**The repository is public, so every file in it is given away again. Only CC0 is allowed**, as for the models and textures. That rules out the Sonniss GDC bundles (free to use, but not to pass on), and everything on Freesound or OpenGameArt that is not marked CC0.
+**The repository is public, so every file in it is given away again. Only CC0 is allowed**, as for the models and textures. That rules out everything that is not marked CC0 on [OpenGameArt](https://opengameart.org), and bundles like Sonniss GDC, which come with a licence of their own.
 
-| Source | For | Licence |
+**OpenGameArt alone is enough.** These were downloaded and measured on 23 December 2026; each page said CC0. Nobody has *listened* to them yet, so take them as candidates.
+
+| For | Entry (`opengameart.org/content/...`) | What is in it |
 |---|---|---|
-| [Kenney](https://kenney.nl/assets/category:Audio): RPG Audio, Impact Sounds | Steps, cloth, metal, knives, thuds | CC0, all packs |
-| [OpenGameArt](https://opengameart.org), filter CC0 | Thrall voices, flesh, wind, fire | differs per entry: check each one |
-| [Freesound](https://freesound.org), filter CC0 | Whatever is still missing | differs per sound; originals need an account |
-| Made with `ffmpeg` | Deep thumps, risers, the hum of frozen time, filtered wind | ours |
+| Blade through the air | `swishes-sound-pack` | 13, .07 to .2 s: the two quick blows, knives |
+| | `20-sword-sound-effects-attacks-and-clashes` | 10 swings, .5 to 1.4 s, loudest after 25 to 860 ms: the leaping blow |
+| | `50-rpg-sound-effects` (Kenney) | 2 knife slices, 3 knives drawn, 1 chop |
+| Hits, flesh, bone | `impact` | 2 on meat, 1 each on metal, stone, wood, all .5 s |
+| | `squish-sounds-effects` | 5 short wet ones |
+| | `2-wooden-squish-splatter-sequences`, `ripping-into-meat` | 8, 7 and 29 s in one piece: cut single cracks and tears out of them |
+| Thrall voices | `zombies-sound-pack` | 24, .3 to 1.6 s: enough for groan, rasp, grunt and death |
+| | `80-cc0-creature-sfx` | 5 grunts, 5 hurt, 7 monster, 1 breath |
+| Her voice | `female-rpg-voice-starter-pack` | 3 voices with 3 attacks and 3 hurt each. Leave out the spoken spell names |
+| Feet | `fantozzis-footsteps-grasssand-stone` | 6 on stone, 6 on sand, left and right |
+| | `50-rpg-sound-effects` (Kenney) | 10 more |
+| Cloth, leather, falling | `50-rpg-sound-effects`, `80-cc0-rpg-sfx` | 4 cloth, 2 belts, 1 leather dropped, 4 stones, 3 metal, 5 wood |
+| Wind | `wind1` | 2 of 60 s, very quiet: raise by about 20 dB |
+| Fire | `fireplace-sound-loop`, `fire-crackling` | 23 s and 3.6 s |
+| Far away | `chain-winch-sounds`, `loopable-dungeon-ambience` | 9 chains, one hum of 94 s |
+| Deep thumps, risers, frozen time | made with `ffmpeg` | ours |
 
-These three sites are not reachable from a cloud session unless the owner allows them in the environment's network settings. The sound packs on npm were looked at: they are clicks and swooshes for interfaces and videos, and do not fit.
+- `footsteps-leather-cloth-armor` offers CC0 *or* OGA-BY. Not needed, so leave it out.
+- The site asks for ten seconds between two requests (`robots.txt`): fetch one after the other, and only what is not there yet.
+- The owner has allowed `opengameart.org` in the network settings of the Default environment. In another environment that has to be done again.
+- The websites of Kenney and Sonniss turn automatic downloads away, and so does the search of Freesound. An agent must not try to get around that. If something is missing, the owner can download it in a browser and add it.
+- The sound packs on npm are clicks and swooshes for interfaces and videos, and do not fit.
 
 `tools/build-sounds.mjs` (step 1) does for sound what `build-environment.mjs` does for stone:
 
-- Reads a list of source, file, licence and page address. It downloads into `assets-src/sounds/` once and checks the checksum. Anything whose licence is not CC0 stops it.
-- With `ffmpeg`: cuts silence from the start so that the sound begins within 5 ms, mono for everything that has a place, 48 kHz, evens out loudness within a group, fades the end.
+- Reads a list of source, file, licence and page address. It downloads into `assets-src/sounds/` once, checks the checksum, and commits only the few originals that are used. Anything whose licence is not CC0 stops it.
+- With `ffmpeg`: cuts silence from the start so that the sound begins within 5 ms, mono for everything that has a place, 48 kHz, evens out loudness within a group, fades the end. Most of these files are as loud as they can be, and turning stereo into mono with `-ac 1` pushed them up to 3 dB over the limit: turn them down first.
 - Writes `public/assets/sound/*.ogg` (Opus, 64 kbit/s, 96 for the surroundings) and `assets-src/sounds/SOURCES.md` with where each one is from.
 - Every sound that is heard often has 4 to 6 versions. The same one is never played twice in a row.
 
@@ -186,7 +204,7 @@ Not ready to start. It needs the owner's answers: is there any at all? Path of E
 | Risk | What we do about it |
 |---|---|
 | It sounds bad, and no agent notices | The page to listen to in step 1, the lists to listen for, few sounds per step |
-| No good CC0 sound for flesh or voices | Layers: a vegetable snap, wet cloth and a low thump make a better cut than most recordings of one. Voices: one good recording at different pitches |
+| The flesh and the voices turn out to be poor | There are plenty of candidates, but nobody has listened yet. Layers help: a vegetable snap, wet cloth and a low thump make a better cut than most recordings of one. For voices, one good recording at different pitches |
 | Firefox starts sound late or not at all | Start it in the first click or key itself, not after a wait. The checks only run Chrome, so the owner tries this after step 1 |
 | The same sound again and again | 4 to 6 versions, never the same twice, pitch ±6%, volume ±2 dB |
 | The first blow is silent because files are still loading | Load blows first. Events before that are dropped, not saved up |
