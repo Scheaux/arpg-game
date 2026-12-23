@@ -1,0 +1,138 @@
+# Dismemberment plan
+
+Status: planned, nothing built yet.
+
+**Goal:** a blade cuts a thrall wherever it actually passes through, at the angle it was swung. The halves separate, show flesh and bone inside, fall with weight, and leave blood behind.
+
+**First version (steps 1–6):** a slash on E that cuts on killing blows, and a test mode where you draw a line across a thrall and it splits there.
+**Later (steps 7–8):** bodies that collapse with physics, and thralls that lose limbs and keep fighting.
+
+## Decisions
+
+| Question | Decision | Why |
+|---|---|---|
+| Fixed cut points or cut anywhere? | Anywhere, from the blade's path | Fixed cuts always land in the same place. Warlander dropped them for that reason; Dead Island 2 also splits along a plane |
+| How are the halves animated? | Both stay attached to the skeleton | A living thrall can lose an arm and keep moving. Freezing the pose first would be simpler but rules that out |
+| Partial cuts? | No, every cut goes all the way through | Half-attached parts need a different technique. Dead Island 2 has the same limit |
+| Physics | Rapier (`@dimforge/rapier3d-compat`, Apache-2.0), loaded only when a look with enemies starts | Joints, joint limits and stable contacts are hard to write well by hand |
+| Blood stains | Painted into a mask that the floor material reads | Cost stays the same however much blood there is. Killing Floor 2 used the same idea |
+
+## What we start from
+
+Measured on `public/assets/thrall.glb` (29,555 triangles, 24,666 vertices, 65 bones):
+
+- **Cuts close cleanly.** The skin outline had no gaps at the neck, waist, chest, upper arm or forearm. Splitting head to toe left 4 loose ends in the skin, so small gaps must be bridged.
+- **There is no body under the trousers.** Skin stops at the belt (1.00 m). Below that the trousers are the body, and their outline is closed at thigh and shin, so that is what gets filled.
+- **Clothing is made of separate shells:** 12 pieces of outfit, 19 of iron, 3 of wrap. Each must be told which half it belongs to.
+- **Speed:** a simplified cut took about 1.2 ms, and 15 ms the first time. That test left out filling the wound, uploading the result and physics.
+- **Frame rate to protect** (castle level): 86 fps on the RX 6800M at high quality, about 75 fps on the built-in chip at low.
+
+Things in the code this has to respect:
+
+- `World` runs in fixed 1/120 s steps, and `seek()` replays from zero. Cuts and physics must give the same result every time, or the timeline breaks.
+- Dissolve, wound glow and character shaders read positions in the rest pose. Cut geometry must keep rest-pose positions, or those effects will jump.
+- All thralls share one geometry. A cut one needs its own copy, and must get the shared one back in `Enemy.reset()`.
+- The `Skill` type is written around Impale (throw, teleport, stab). A slash has none of those, so those fields must become optional.
+
+## How a cut works
+
+1. **Find the plane.** Take the blade's base and tip from two moments either side of contact. The blade's direction and its movement define the plane.
+2. **Limit it to what the blade reached.** A plane is endless: a waist cut would also take off both hands. Only outlines inside the blade's sweep count. The reach is stretched past the real blade, since a 35 cm dagger could never pass through a chest.
+3. **Pose the body.** Work out where each vertex is right now, on the CPU, using the same bone matrices as the graphics card.
+4. **Split the triangles.** Each one goes to one side or is divided at the plane. New vertices blend position, normal, texture coordinate and bone weights from the edge they sit on. Weights keep the four strongest bones and are scaled back to a total of 1.
+5. **Find the pieces.** Group connected skin and trouser triangles. Assign each clothing shell to the piece that shares its bones and side of the plane.
+6. **Fill the wound.** Join the cut edges into closed outlines, bridge gaps under 1 cm, and fill them. Where trousers surround skin, fill only the skin. Both halves get a matching surface.
+7. **Hand over.** The piece with the pelvis stays the enemy. The others become loose pieces with the cut's own speed added.
+
+**Inside the wound:** one flesh material for every cut. It measures the distance to the edge and to the nearest bone, both in the rest pose: thin skin rim, pale fat, dark muscle, then bone. The chest also gets ribs and a darker cavity. It is wet at first and dries over about 20 seconds.
+
+## New files
+
+| File | Job |
+|---|---|
+| `src/gore/slice.ts` | Steps 3–6 above. Plain arrays in and out, no scene, so it can be tested alone |
+| `src/gore/flesh.ts` | Wound material |
+| `src/gore/Pieces.ts` | Loose pieces: physics bodies, limits, fading, clean-up |
+| `src/gore/Stains.ts` | Blood mask for floors |
+| `src/gore/physics.ts` | Rapier setup, level colliders, stepping, reset |
+| `src/game/slash.ts` | Timing and feel of the slash, like `impale.ts` |
+
+Changed: `skill.ts` (optional fields), `Assassin.ts` and `World.ts` (second skill, blade path), `Enemy.ts` (cut state, reset), `Lab.ts` and `index.html` (skill picker, Cut mode), `kit.ts` (floors read the blood mask), `quality.ts` (limits), `tools/check.mjs`.
+
+## Steps
+
+Each step ends with something to look at and new checks in `npm run check`.
+
+### 1. The slicer
+Build `slice.ts` and run it on the thrall in several poses.
+**Done when** 500 random cuts give no invalid numbers, no open wounds in the skin or trousers, weights that total 1, and the same result twice. The two halves' surface area, without the wounds, matches the original within 0.1%.
+
+### 2. The wound
+Build `flesh.ts`, and check cuts at the neck, chest, waist, arm and thigh up close.
+**Done when** no view shows a hollow body, and the wound does not swim when the thrall moves.
+
+### 3. Cut mode
+A third mode beside Timeline and Free play: pause, drag a line across a thrall, and it splits. Pieces can be cut again.
+**Done when** any line across a thrall gives a clean split from every camera.
+
+### 4. Falling pieces
+Add Rapier, with one solid shape per piece built from its outline. Pieces hit the floor, walls and graves, and can fall off the bridge.
+**Done when** pieces come to rest without jittering or sinking, and replaying the timeline lands them in the same place.
+
+### 5. The slash on E
+Start from the sword swings already in the clip library (`Sword_Regular_A`, `B`, `C`) and judge them in the test room before choosing. A killing blow cuts, with a short freeze as the blade passes through. Other hits stagger. Impale stays as it is.
+**Done when** the cut matches the visible blade within 5 cm and 5°, and her arms and blades clear her own body, as already checked for Impale.
+
+### 6. Blood
+Stumps spurt with a slowing heartbeat, and pieces trail blood. Drops paint the mask where they land, and pools grow under bodies. Two 2048-pixel masks, one per half of the level, give about 2 cm per pixel. Walls get a small, limited number of decals.
+**Done when** 200 kills cost no more per frame than one.
+
+**First version ends here.**
+
+### 7. Bodies that collapse
+Replace the fixed death animation with jointed bodies: about 15 parts, with knees and elbows that only bend the right way. The current animation leads into it, so there is no visible switch. Pieces use the same system, so a severed arm bends at the elbow.
+
+### 8. Losing limbs while alive
+Needs thralls that chase and attack first. Hits then add up per body region: lose an arm and attack with the other, lose a leg and crawl. Losing the head or being cut through the torso always kills.
+
+## Limits per quality level
+
+| | High | Medium | Low |
+|---|---|---|---|
+| Loose pieces | 24 | 14 | 8 |
+| Collapsing bodies at once (step 7) | 6 | 4 | 2 |
+| Pieces fade after | 60 s | 40 s | 20 s |
+| Wall stains | 128 | 64 | 24 |
+| Blood mask size | 2048 | 1024 | 1024 |
+
+Over the limit, the oldest piece off screen goes first.
+
+**Time budget:** at most 4 ms for a cut on this laptop, and 1 ms per frame for physics. At most one cut per frame; others wait for the next.
+
+## Risks
+
+| Risk | What we do about it |
+|---|---|
+| Stutter on the first cut | Run one hidden cut and prepare the flesh material while loading |
+| The outline crosses itself or stays open, so the wound fills badly | Bridge small gaps. If that fails, nudge the plane 2 mm and retry, then fall back to a simple fan |
+| Clothing goes with the wrong half | Assign by bones, then distance. Check visually in Cut mode |
+| Physics breaks timeline replay | Rebuild the physics world on every reset, step it inside `World.step`, and add bodies in a fixed order |
+| Too slow on the built-in chip | Limits above. If a cut still takes too long, move the slicer to a background worker and show the result a frame or two later |
+| Rapier makes the first load slower | Load it alongside the models and measure the difference |
+
+## To decide
+
+Work can start with the defaults.
+
+1. **When does the slash cut?** Default: killing blows only. Alternative: any strong hit, once step 8 exists.
+2. **Does Impale get its own finisher?** Default: no. Alternative: on a kill, she tears the blade out sideways through the ribs.
+3. **Is there a gore setting?** Default: yes, with Full, Blood only and Off.
+
+## References
+
+- [Dead Island 2 developers on splitting zombies along a plane](https://kotaku.com/ama-reddit-dead-island-2-weapons-flesh-system-ps5-xbox-1850415887)
+- [Warlander: from fixed cuts to real-time ones](https://store.steampowered.com/news/posts/?appids=1054040&appgroupname=Warlander&enddate=1563388673)
+- [Cutting rigged models and blending bone weights (paper)](https://arxiv.org/pdf/2511.15398), read only as a search summary so far
+- [Metal Gear Rising slicing, an outside analysis](https://simonschreibt.de/gat/metal-gear-rising-slicing/)
+- [Killing Floor 2 gore and blood](https://en.wikipedia.org/wiki/Killing_Floor_2)
+- [Killing Floor 3: M.E.A.T. 2](https://killingfloor3.com/news/meat-2/). Tripwire has not published how it works, as far as we found

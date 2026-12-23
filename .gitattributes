@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.glb binary
+*.bin binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.gif binary
+
+# Third-party files stay exactly as downloaded
+assets-src/** -text

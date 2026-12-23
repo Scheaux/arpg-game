@@ -1,0 +1,25 @@
+# ARPG: animation test room
+
+Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one assassin skill, Impale (Q), in a test room.
+
+- `npm install`, then `npm run dev` and open http://localhost:5173
+- `npm run play`: opens the game in its own window on the fastest graphics chip (laptops with two chips usually put the browser on the slow one). Starts the dev server if it is not running
+- **Quality**: automatic, or Low / Medium / High in the bottom bar (`?q=low`). Resolution also adapts while playing (`src/quality.ts`)
+- **Level**: castle chapel, bridge, graveyard in `src/looks/castle.ts` (layout, walls, enemies). Moonlight presets in `src/looks/mood.ts`
+- **Tune the skill** in `src/game/impale.ts`: timing, hit-stop, reach, damage. The page reloads on save.
+- `npm run check`: behaviour and frame-rate checks (dev server must be running)
+- `node tools/shots.mjs '[{"out":"name","view":"close","t":[0,0.13,0.6]}]'`: frame sheets in `.shots/`
+- `node tools/pack-assets.mjs`: repacks the animation clips from `assets-src/`
+- `node tools/gif.mjs close 1`: records the skill as a GIF in `media/` (view, speed)
+- `npm run characters`: builds the assassin and the crypt thrall (`tools/build-characters.mjs`: outfit + head/hands + straps, wraps, irons)
+- `npm run textures`: packs their textures and derives the wear masks (`tools/build-textures.mjs`)
+- **Looks**: pick one with the Look buttons or `?look=castle|crypt|graveyard|temple|desert|room` (`room` is the plain test room). Light, fog, grade and layout are in `src/looks/looks.ts`, the shared stonework, ground, water, fire and mist in `src/looks/kit.ts`
+- `node tools/build-environment.mjs`: fetches and packs the scanned ground, stone and props for the looks
+- **Tune the look** of the characters (leather, dirt, blood, rot, tears) in `src/fx/characters.ts`
+- `flatpak run org.blender.Blender -b --factory-startup --python "$PWD/tools/blender/build_props.py"`: rebuilds the dagger and hood
+
+Plans: [dismemberment](docs/dismemberment-plan.md)
+
+The capture tools expose only the discrete GPU (`GPU=1002:73df!`); change `GPU` on another machine.
+
+Ground, stone and scanned props: CC0 by Poly Haven (polyhaven.com). Characters and animation, all CC0 by Quaternius (licences in `assets-src/quaternius/`): Universal Animation Library 1 and 2, Modular Character Outfits - Fantasy, Universal Base Characters.

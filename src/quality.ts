@@ -1,0 +1,29 @@
+/** Picks how much to render. Weak graphics chips start low; everyone gets live resolution scaling on top (see Scaler). */
+export interface Tier { px: number; min: number; msaa: number; ao: boolean; rays: boolean; mirror: boolean; shadow: number; grass: number; mist: number; lights: number }
+const TIERS: Record<string, Tier> = {
+  high: { px: 1.5, min: .75, msaa: 4, ao: true, rays: true, mirror: true, shadow: 4096, grass: 1, mist: 3, lights: 6 },
+  medium: { px: 1, min: .6, msaa: 4, ao: true, rays: false, mirror: false, shadow: 2048, grass: .7, mist: 2, lights: 4 },
+  low: { px: .75, min: .45, msaa: 0, ao: false, rays: false, mirror: false, shadow: 1536, grass: .4, mist: 1, lights: 3 },
+};
+const params = new URLSearchParams(location.search), gpu = (navigator as any).gpu, adapter = params.has('webgl') ? null : await gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
+const soft = !!adapter && (adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter || /google|swiftshader/i.test(`${adapter.info?.vendor} ${adapter.info?.architecture}`)); // software WebGPU is far slower than hardware WebGL
+export const useWebGL = !adapter || soft;
+function glName() { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'), n = g ? String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)) : 'none'; g?.getExtension('WEBGL_lose_context')?.loseContext(); return n; }
+export const gpuName = glName().replace(/^ANGLE \(|\)$/g, '');
+/** Built-in or software graphics. */
+export const weak = /intel|renoir|cezanne|lucienne|barcelo|vega \d|radeon graphics|\buhd\b|iris|llvmpipe|swiftshader|mali|adreno|powervr/i.test(gpuName) || /^(gcn-5|gen-)/i.test(adapter?.info?.architecture ?? '');
+export const choice = params.get('q') ?? localStorage.getItem('quality') ?? 'auto';
+export const tierName = choice in TIERS ? choice : params.has('test') ? 'high' : weak ? 'low' : 'high';
+export const Q = TIERS[tierName];
+
+/** Lowers the render resolution when frames take too long and raises it again when there is room. */
+export class Scaler {
+  px: number; private sum = 0; private n = 0; private wait = 1.5; private calm = 0;
+  constructor(private apply: (px: number) => void, dpr: number) { this.px = Math.min(Q.px, Math.max(dpr, Q.px < 1 ? Q.px : 1)); apply(this.px); }
+  frame(ms: number) {
+    if (ms > 400) return; // a hitch or a hidden tab says nothing about speed
+    if (this.wait > 0) { this.wait -= ms / 1000; return; } this.sum += ms; this.n++; if (this.sum < 900) return; const avg = this.sum / this.n; this.sum = this.n = 0; const top = Math.min(Q.px, Math.max(devicePixelRatio, .75));
+    if (avg > 19.5 && this.px > Q.min) { this.set(Math.max(Q.min, this.px * Math.max(.7, Math.sqrt(16 / avg)))); this.calm = 0; } else if (avg < 11 && this.px < top - .01 && ++this.calm > 3) { this.set(Math.min(top, this.px * 1.12)); this.calm = -6; }
+  }
+  private set(px: number) { this.px = px; this.wait = .6; this.apply(px); }
+}

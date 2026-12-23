@@ -1,0 +1,120 @@
+import { ACESFilmicToneMapping, Color, Group, DirectionalLight, FogExp2, HemisphereLight, Mesh, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, PointLight, Raycaster, RenderPipeline, Scene, SkeletonHelper, SpotLight, Vector2, Vector3, WebGPURenderer } from 'three/webgpu';
+import { builtinAOContext, exp, float, fog, max, mix, mrt, normalView, pass, positionView, positionWorld, screenUV, smoothstep, time, uniform, vec3 } from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
+import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { ClipBank } from './anim/pose';
+import { assassinMaterials, loadCharTextures, thrallMaterials } from './fx/characters';
+import { floorMaterial } from './fx/materials';
+import { Assassin, RUN } from './game/Assassin';
+import { Enemy } from './game/Enemy';
+import { DT, World, bindMaterials } from './game/World';
+import { IMPALE } from './game/impale';
+import { Lab } from './Lab';
+import { cloud1, heroAt } from './looks/kit';
+import { LOOKS, envScene } from './looks/looks';
+import { Mood } from './looks/mood';
+import { nightSky } from './looks/sky';
+import { Q, Scaler, choice, gpuName, tierName, useWebGL, weak } from './quality';
+
+const params = new URLSearchParams(location.search), lookId = params.get('look') ?? (params.has('test') ? 'room' : 'castle'), look = LOOKS[lookId]; // 'room' is the plain test room, which the behaviour checks use
+const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: useWebGL });
+renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; document.body.prepend(renderer.domElement); await renderer.init();
+
+const scene = new Scene(); scene.background = new Color(0x07080b); scene.fog = new FogExp2(0x07080b, .038);
+scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .24;
+const camera = new PerspectiveCamera(30, innerWidth / innerHeight, .5, 80);
+let mood: Mood | undefined, sun: DirectionalLight | undefined, tick = (_t: number, _f: Vector3) => {};
+if (look) {
+  const k = look.key, [sky, gnd, hi] = look.hemi, root = new Group(); scene.background = new Color(look.bg); scene.fog = null; const pm = new PMREMGenerator(renderer), reflect = (sky: number, mid: number) => { scene.environment?.dispose(); scene.environment = pm.fromScene(envScene({ key: k, env: { ...look.env, sky, mid } }), .03).texture; }; reflect(look.env.sky, look.env.mid); scene.environmentIntensity = look.env.i;
+  const d = positionView.length(), low = smoothstep(look.lowTop, 0, max(positionWorld.y, 0)).mul(cloud1(positionWorld.xz.mul(.3).add(time.mul(.05))).add(.1)).mul(look.low); // thin everywhere, thicker near the ground. Counted from 9 m, so the fight itself stays clear
+  const sunL = new DirectionalLight(k.color, k.i), rl = new DirectionalLight(look.rim.color, look.rim.i), hemi = new HemisphereLight(sky, gnd, hi);
+  if (look.moonlit) mood = new Mood({ scene, key: sunL, rim: rl, hemi, base: { key: k.i, rim: look.rim.i, hemi: hi, env: look.env.i, exposure: look.grade.exposure }, expose: e => { renderer.toneMappingExposure = e; }, env: reflect });
+  const air = mood ? mood.air : vec3(...new Color(look.bg).toArray()); if (mood) scene.backgroundNode = nightSky(mood);
+  scene.fogNode = fog(air as any, float(1).sub(exp(max(d.sub(9), 0).mul(low.add(look.fog)).negate())));
+  sun = sunL; sun.castShadow = true; const c = sun.shadow.camera; c.left = c.bottom = -12; c.right = c.top = 12; c.near = 1; c.far = 46; sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.bias = -.0004; sun.shadow.normalBias = .025; sun.shadow.radius = k.soft; sun.shadow.autoUpdate = false; // redrawn once per frame in draw(), not again for the reflection
+  rl.position.set(...look.rim.from); scene.add(sun, sun.target, rl, hemi, root); if (!mood) renderer.toneMappingExposure = look.grade.exposure; const build = await look.build(root, mood?.haze), aura = new PointLight(look.aura.color, look.aura.i * 1.7, 11, 1.35); scene.add(aura); tick = (t, f) => { build(t, f); (heroAt.value as Vector3).copy(hero.pos); aura.position.set(hero.pos.x + .5, 2.9, hero.pos.z + 1.5); };
+} else { const floor = new Mesh(new PlaneGeometry(80, 80).rotateX(-Math.PI / 2), floorMaterial()); floor.receiveShadow = true; scene.add(floor); }
+if (!look) scene.add(new HemisphereLight(0x6f86ad, 0x1a120c, .34));
+const key = new SpotLight(0xffc595, 340, 26, .62, .75, 1.7); key.position.set(-5.5, 8.5, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.camera.near = 2; key.shadow.radius = 4; if (!look) scene.add(key, key.target);
+const rim = new DirectionalLight(0x8fb0ff, 3.1); rim.position.set(6, 6, -8); if (!look) scene.add(rim);
+
+const L = new GLTFLoader(), [[clipsG, heroG, thrallG, props], tex] = await Promise.all([Promise.all(['enemy_and_clips', 'assassin', 'thrall', 'props'].map(n => L.loadAsync(`assets/${n}.glb`))), loadCharTextures()]);
+const bank = new ClipBank(clipsG.scene, clipsG.animations);
+
+const steel = props.scene.getObjectByName('Dagger')!;
+steel.traverse(o => { const m = o as Mesh; if (m.isMesh) { m.castShadow = true; (m.material as MeshStandardMaterial).envMapIntensity = 6; } });
+const ghostSrc = clone(heroG.scene), hero = new Assassin(bank, heroG.scene, steel);
+bindMaterials(heroG.scene, assassinMaterials(hero.u, tex));
+const enemies = [[0, 0, 0], [3.4, -2.2, .5], [-3.6, -1.8, -.4], ...(look?.level?.spawns ?? [])].map(([x, z, yaw]) => {
+  const root = clone(thrallG.scene), e = new Enemy(bank, root); e.home.set(x, 0, z); e.homeYaw = yaw; bindMaterials(root, thrallMaterials(e.u, tex)); return e;
+});
+const world = new World(scene, hero, enemies, steel.clone(), ghostSrc, look?.level), START = new Vector3(-4.3, 0, 2.7), AXIS = Math.atan2(START.x, START.z);
+enemies[0].homeYaw = AXIS;
+function resetAll() { hero.pos.copy(START); hero.yaw = AXIS + Math.PI; world.reset(); }
+resetAll();
+
+// Post: ambient occlusion only darkens indirect light, then bloom, a cold/warm grade and a vignette.
+const pre = pass(scene, camera); pre.transparent = false; pre.setMRT(mrt({ output: normalView }));
+const depth = pre.getTextureNode('depth'), nrm = pre.getTextureNode(), aoP = ao(depth, nrm, camera); aoP.resolutionScale = .5; aoP.radius.value = .45; // the depth pre-pass only runs if occlusion or light shafts use it
+const main = pass(scene, camera, { samples: Q.msaa }); const aoClean = (denoise(aoP.getTextureNode(), { depth, normal: nrm, camera }) as any).getTextureNode();
+if (Q.ao) main.contextNode = builtinAOContext(aoClean.sample(screenUV).r);
+const col = main.getTextureNode(), pulse = uniform(0);
+const G = look?.grade ?? { sat: .9, shadow: [.9, .97, 1.12], high: [1.06, 1, .93], bloom: .5, vignette: .8, contrast: 1 }; let lit: any = col.rgb;
+if (look?.rays && sun && Q.rays) { const R = godrays(depth as any, camera, sun as any); R.raymarchSteps.value = 32; R.density.value = 7 * look.rays; R.maxDensity.value = .8; R.distanceAttenuation.value = 1.2; lit = lit.add((bilateralBlur(R.getTextureNode() as any) as any).r.mul((mood ? mood.disc.mul(.38) : vec3(...new Color(look.key.color).toArray())) as any).mul(.16 * look.rays)); }
+if (G.contrast !== 1) lit = lit.div(.18).max(1e-5).pow(G.contrast).mul(.18);
+const gl = lit.dot(vec3(.2126, .7152, .0722)), graded = mix(vec3(gl), lit, mood ? mood.sat : float(G.sat)).mul(mix(mood ? mood.shadow as any : vec3(...G.shadow as [number, number, number]), mood ? mood.high as any : vec3(...G.high as [number, number, number]), smoothstep(0, .5, gl)));
+const vig = smoothstep(1.05, .3, screenUV.sub(.5).length().mul(1.25)).mul(G.vignette).add(1 - G.vignette);
+const pipe = new RenderPipeline(renderer); pipe.outputNode = graded.add(bloom(col, G.bloom, .55, .85).rgb).mul(vig).add(vec3(.3, .01, .006).mul(pulse).mul(float(1).sub(vig)));
+
+// Camera
+const focus = new Vector3(0, 0, 2.4), cams: Record<string, { off: Vector3; fov: number; y: number; on?: 'hero' | 'enemy' }> = {
+  game: { off: new Vector3(0, 9.4, 7.6), fov: 27, y: .8 }, close: { off: new Vector3(4.6, 2.5, 3.4), fov: 30, y: 1 }, side: { off: new Vector3(7.2, 1.5, .3), fov: 34, y: .9 }, back: { off: new Vector3(-2.7, 2, -3.7), fov: 30, y: 1.05, on: 'enemy' },
+};
+const lab = new Lab(IMPALE, { seek, setView: () => snap(), reset: resetAll, world }), want = new Vector3();
+function goal() { const c = cams[lab.view], f = hero.target ?? enemies[0]; if (lab.mode === 'play' && !c.on) return want.copy(hero.pos).setY(0); return c.on === 'enemy' ? want.copy(f.pos).setY(0) : lab.view === 'close' ? want.lerpVectors(hero.pos, f.pos, !hero.casting ? (world.time > .5 ? .1 : .12) : hero.t > hero.skill.events.rip ? .1 : hero.t > .24 ? .85 : .12).setY(0) : want.lerpVectors(hero.pos, f.pos, .5).setY(0); }
+for (const k of ['close', 'side', 'back']) cams[k].off.applyAxisAngle(new Vector3(0, 1, 0), AXIS); // these three are framed relative to the attack line
+function snap() { focus.copy(goal()); }
+function aimCamera(dt: number) {
+  focus.lerp(goal(), 1 - Math.exp(-(hero.casting ? 7 : 6) * dt)); const c = cams[lab.view], s = world.shake * (lab.view === 'game' ? .55 : .22), t = world.time;
+  camera.fov = c.fov * (innerWidth / innerHeight < 1.2 ? 1.3 : 1); camera.position.copy(focus).add(c.off).add(world.kick); camera.position.x += Math.sin(t * 97) * s; camera.position.y += Math.sin(t * 113 + 1) * s; camera.lookAt(focus.x + world.kick.x, c.y, focus.z + world.kick.z); camera.updateProjectionMatrix();
+  key.position.set(focus.x - 5.5, 8.5, focus.z + 5); key.target.position.set(focus.x, .5, focus.z);
+  if (sun) { sun.target.position.set(Math.round(focus.x), 0, Math.round(focus.z)); sun.position.set(...look.key.from).normalize().multiplyScalar(22).add(sun.target.position); }
+}
+/** Replays the skill from zero to t, so scrubbing backwards is exact. */
+function seek(t: number) { resetAll(); snap(); for (let i = 0; i < 40; i++) hero.cloak.step(DT, hero.yaw); world.cast(enemies[0], lab.skill); const n = Math.round(t / DT); for (let i = 0; i < n; i++) { world.step(); aimCamera(DT); } acc = 0; }
+
+// Input
+const keys = new Set<string>(), mouse = new Vector2(), ray = new Raycaster(), ground = new Plane(new Vector3(0, 1, 0), 0), cursor = new Vector3();
+addEventListener('pointermove', e => mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2));
+addEventListener('blur', () => keys.clear()); addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (/^Key[WASDQ]$/.test(e.code)) { if (lab.mode !== 'play') lab.setMode('play'); if (e.code === 'KeyQ') castAtCursor(); } });
+function castAtCursor() { ray.setFromCamera(mouse, camera); ray.ray.intersectPlane(ground, cursor); const e = enemies.filter(x => x.alive).sort((a, b) => a.pos.distanceTo(cursor) - b.pos.distanceTo(cursor))[0]; if (e) world.cast(e, IMPALE); }
+function input() {
+  hero.wish.set((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), 0, (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0)); if (hero.wish.lengthSq()) hero.wish.normalize().multiplyScalar(RUN);
+  for (const e of enemies) if (e.alive && e.debuff < 4.6 && !hero.casting && e.pos.distanceTo(hero.pos) < 11) e.turn(Math.atan2(hero.pos.x - e.pos.x, hero.pos.z - e.pos.z), 1.6, DT);
+}
+
+for (const [id, name] of [...Object.entries(LOOKS).map(([k, l]) => [k, l.name]), ['room', 'Test room']]) { const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', String(id === (look ? lookId : 'room'))); b.onclick = () => { const q = new URLSearchParams(location.search); q.set('look', id); location.search = q.toString(); }; document.getElementById('look')!.append(b); }
+for (const id of ['auto', 'low', 'medium', 'high']) { const b = document.createElement('button'); b.textContent = id[0].toUpperCase() + id.slice(1); b.title = id === 'auto' ? `Now using ${tierName}` : ''; b.setAttribute('aria-pressed', String(id === (['low', 'medium', 'high'].includes(choice) ? choice : 'auto'))); b.onclick = () => { localStorage.setItem('quality', id); const q = new URLSearchParams(location.search); q.delete('q'); location.search = q.toString(); }; document.getElementById('quality')!.append(b); }
+if (mood) mood.panel(document.getElementById('mood')!);
+if (weak) { const n = document.getElementById('slow')!; n.hidden = false; n.title = gpuName; }
+const skel = [hero, ...enemies].map(a => { const s = new SkeletonHelper(a.group as Object3D); s.visible = false; scene.add(s); return s; });
+let last = performance.now(), acc = 0, fps = 60;
+function frame(now: number) {
+  const dtReal = now - last, dt = Math.min(.05, dtReal / 1000); last = now; fps += (1 / Math.max(dt, .001) - fps) * .05; skel.forEach(s => s.visible = lab.skeleton); hero.cloak.mesh.visible = lab.cloak; world.vfx = lab.vfx;
+  if (lab.playing) { acc += dt * lab.speed; while (acc >= DT) { if (lab.mode === 'play') input(); world.step(); aimCamera(DT); acc -= DT; } if (lab.mode === 'lab' && world.time > lab.length) { if (lab.loop) seek(0); else lab.pause(); } }
+  draw(); if (!params.has('test')) scaler.frame(dtReal); lab.update(fps, hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
+}
+function draw() { aimCamera(0); pulse.value = world.shake; tick(world.time, focus); if (sun) sun.shadow.needsUpdate = true; world.sync(); pipe.render(); }
+const scaler = new Scaler(px => { renderer.setPixelRatio(px); }, params.has('test') ? 1.5 : devicePixelRatio);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; renderer.setSize(innerWidth, innerHeight); });
+await renderer.compileAsync(scene, camera); seek(0);
+if (!params.has('test')) renderer.setAnimationLoop(frame);
+Object.assign(window, { lab: { cams, focus, IMPALE, seek, draw, world, hero, enemies, ui: lab, mood, level: look?.level, camera, renderer, step: (n: number) => { for (let i = 0; i < n; i++) { world.step(); aimCamera(DT); } } }, ready: true });
