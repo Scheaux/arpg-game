@@ -384,12 +384,28 @@ export class Pieces {
       rest: false,
       look: 0,
     };
+    if (e.ready?.body === l.body) {
+      l.stiff = e.ready.stiff;
+      l.links = e.ready.links;
+    }
+    e.ready = undefined;
     e.loose.push(l);
     e.corpse = l;
     e.down = true;
     this.bleed?.hand(e, l);
     this.onSplit({ from: e, into: this.newest(e.loose, 1) });
     this.trim(e);
+  }
+  /** Works out ahead of time how he will fall if he dies exactly as he stands now, so that many can die in one step. */
+  prepare(of: Enemy | Loose) {
+    if ('skeleton' in of) {
+      if (!of.stiff) this.build(of);
+      return;
+    }
+    const body = of.body ?? this.whole,
+      l = { body, bones: this.pose(of), stiff: undefined, links: [] };
+    this.build(l);
+    of.ready = l;
   }
   /** Too many parts. While they are kept the smallest go first, otherwise the oldest out of sight. */
   private trim(e: Enemy) {
@@ -402,7 +418,7 @@ export class Pieces {
       return;
     }
     for (let L = this.parts(); L.length > Q.parts; L = this.parts()) {
-      const old = L.sort((a, b) => b.age - a.age),
+      const old = L.sort((a, b) => Math.floor(b.age) - Math.floor(a.age) || a.body.mat.length - b.body.mat.length), // of those that came off together the crumbs go first
         l = old.find(l => !this.seen(l.at)) ?? old[0];
       this.lose(l);
     }
@@ -464,7 +480,7 @@ export class Pieces {
   }
 
   /** Finds out what bends in it. */
-  private build(l: Loose) {
+  private build(l: Pick<Loose, 'body' | 'bones' | 'stiff' | 'links'>) {
     const s = shapeOf(l.body, l.bones, this.limb),
       N = SEGMENTS.length,
       own = Array.from({ length: N }, (_, i) => s.limbs.includes(i) && s.size[i] >= this.full[i] * SLIVER);
@@ -717,7 +733,14 @@ export class Pieces {
       const S = SEGMENTS[k.limb];
       return S.hinge && bend(S, this.between(l, k.limb, turn)) < (S.hinge.from - 2) * RAD;
     });
-    for (const s of l.stiff!) if (this.physics.calm(s.solid!) > WHIRL) hard = true;
+    mid.set(0, 0, 0);
+    let m = 0;
+    for (const { solid } of l.stiff!) {
+      mid.addScaledVector(solid!.linvel() as Vector3, solid!.mass());
+      m += solid!.mass();
+    }
+    mid.divideScalar(m);
+    for (const s of l.stiff!) if (this.physics.calm(s.solid!, mid) > WHIRL) hard = true;
     if (hard !== l.hard) for (const s of l.stiff!) this.physics.care(s.solid!, hard);
     l.hard = hard;
   }

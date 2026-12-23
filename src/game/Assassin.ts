@@ -214,18 +214,23 @@ export class Assassin extends Actor {
   tip(out: Vector3, y = 0.345, o = this.right) {
     return out.set(0, y, 0).applyMatrix4(o.matrixWorld);
   }
+  /** Is somewhere else at once, cloak and all. */
+  jump(to: Vector3, yaw: number) {
+    const before = this.matrix();
+    this.pos.copy(to);
+    this.yaw = yaw;
+    this.cloak.transform(this.matrix().multiply(before.invert()));
+    this.inert.reset();
+    this.vel.set(0, 0, 0);
+  }
   /** Moves behind the target instantly, carrying the cloak along, and comes out of it cutting. */
   teleport(fit = (_: Vector3) => {}) {
     const e = this.target!,
       S = this.skill,
-      before = this.matrix();
-    this.pos.copy(e.pos).addScaledVector(e.forward(v), -S.behind);
-    fit(this.pos);
-    this.yaw = Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
-    this.cloak.transform(this.matrix().multiply(before.invert()));
+      to = e.pos.clone().addScaledVector(e.forward(v), -S.behind);
+    fit(to);
+    this.jump(to, Math.atan2(e.pos.x - to.x, e.pos.z - to.z));
     this.cloak.kick(e.forward(v).multiplyScalar(-0.014));
-    this.inert.reset();
-    this.vel.set(0, 0, 0);
     this.t = this.seg = -1;
     this.blow = DASH;
     this.blowT = 0;
@@ -250,7 +255,7 @@ export class Assassin extends Actor {
       this.vel.lerp(this.going, 1 - Math.exp(-(this.going.lengthSq() ? 13 : 17) * dt));
       this.pos.addScaledVector(this.vel, dt);
       acc.sub(this.vel).divideScalar(-Math.max(dt, 1e-4));
-      if (this.vel.lengthSq() > 0.3) this.turn(Math.atan2(this.vel.x, this.vel.z), 13, dt);
+      if (this.vel.lengthSq() > 0.3) this.turn(Math.atan2(this.vel.x, this.vel.z), 13 * Math.min(1, (this.idleT + dt) / 0.08), dt); // not all at once out of a blow: her feet are wide apart then
       this.lean.lerp(acc.clampLength(0, 40), 1 - Math.exp(-9 * dt));
       this.locomotion(dt, this.pose);
     }

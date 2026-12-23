@@ -210,6 +210,32 @@ export async function drive({ open, ok, fast, say, soft }) {
     await wait(500);
   }
   {
+    // R: Thousand Cuts in Free play, putting back together in Cut mode
+    await live.evaluate(() => {
+      lab.world.reset();
+      window.apart = 0;
+      lab.world.onEvent = n => n === 'apart' && window.apart++;
+    });
+    await live.keyboard.press('KeyR');
+    for (let i = 0; i < 60 && !(await live.evaluate(() => window.apart)); i++) await wait(200);
+    const [n, dead] = await live.evaluate(() => [window.apart, lab.enemies.filter(e => !e.alive).length]);
+    const cut = await live.evaluate(() => {
+      lab.ui.setMode('cut');
+      const e = lab.enemies[0];
+      lab.pieces.cut(e, lab.plane(e.rig.pos('spine_02', lab.hero.pos.clone()), lab.hero.pos.clone().set(0.1, 1, 0)));
+      return !!e.main;
+    });
+    await live.keyboard.press('KeyR');
+    await live.waitForTimeout(200); // the game's own time stands still in there
+    const [mended, mode] = await live.evaluate(() => [lab.enemies.every(e => !e.main), lab.ui.mode]);
+    await live.evaluate(() => lab.ui.setMode('play'));
+    ok(
+      'R is Thousand Cuts in Free play, and still mends in Cut mode',
+      n === 1 && dead === 3 && cut && mended && mode === 'cut',
+      `${dead} dead`,
+    );
+  }
+  {
     // one click on a thrall out of reach
     await live.evaluate(() => {
       const e = lab.enemies[0];

@@ -40,6 +40,7 @@ export class Enemy extends Actor {
   /** Nothing of him stands any more: he lies there as something loose */ down = false;
   /** The part of that with his hips */ corpse?: Loose;
   stands?: [Carcass, boolean];
+  /** How he will fall, worked out ahead */ ready?: Pick<Loose, 'body' | 'bones' | 'stiff' | 'links'>;
   /** Material by name */ look: (n: string) => Material = () => {
     throw new Error('no materials');
   };
@@ -50,6 +51,7 @@ export class Enemy extends Actor {
   }
   reset() {
     this.onReset();
+    this.ready = undefined;
     this.life++;
     this.hp = this.maxHp;
     this.debuff = 0;

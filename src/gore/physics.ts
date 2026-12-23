@@ -11,8 +11,10 @@ export async function loadPhysics() {
   await R.init();
 }
 
-/** Fastest a jointed limb may turn, rad/s */
-const SPIN = 12;
+/** Fastest a jointed limb may turn, rad/s, and move against the rest of the body, m/s */
+const SPIN = 12,
+  FLING = 6,
+  rel = new Vector3();
 /** Who touches whom: the level stops everything, parts also hit each other and the limbs of a thrall who is still standing. */
 const LEVEL = 1,
   PART = 2,
@@ -71,10 +73,11 @@ export function shapeOf(b: Carcass, bones: Float32Array, limb: ArrayLike<number>
   const n = b.rep.length,
     at = new Float32Array(n * 3),
     of: number[][] = [],
+    cloth: number[][] = [],
     used = new Uint8Array(n);
   for (const v of b.tri) used[b.weld[v]] = 1;
   for (let w = 0; w < n; w++) {
-    if (!used[w] || !b.body[w]) continue;
+    if (!used[w]) continue;
     const v = b.rep[w],
       X = b.pos[v * 3],
       Y = b.pos[v * 3 + 1],
@@ -99,14 +102,16 @@ export function shapeOf(b: Carcass, bones: Float32Array, limb: ArrayLike<number>
     at[w * 3] = x;
     at[w * 3 + 1] = y;
     at[w * 3 + 2] = z;
-    (of[limb[j]] ??= []).push(w);
+    ((b.body[w] ? of : cloth)[limb[j]] ??= []).push(w);
   }
   const hulls: Float32Array[] = [],
     limbs: number[] = [],
     size: number[] = [];
+  cloth.forEach((_, i) => (of[i] ??= []));
   of.forEach((l, i) => {
     size[i] = l.length;
-    const h = rim(at, COARSE, l);
+    // Clothes give way, unless there is hardly anything else, like the scarf around his neck
+    const h = rim(at, COARSE, cloth[i]?.length > l.length * 4 ? l.concat(cloth[i]) : l);
     if (h) {
       hulls.push(h);
       limbs.push(i);
@@ -220,13 +225,15 @@ export class Physics {
   }
   /** hard: work its joints out more exactly, which costs twice as much. */
   care(b: RigidBody, hard: boolean) {
-    b.setAdditionalSolverIterations(hard ? 10 : 4);
+    b.setAdditionalSolverIterations(hard ? 14 : 4);
   }
-  /** A limb caught between its joints may not whirl. Returns how fast it was turning. */
-  calm(b: RigidBody) {
+  /** A limb caught between its joints may not whirl. mean: how fast the whole of him moves. Returns how fast it was turning. */
+  calm(b: RigidBody, mean: Vector3) {
     const w = b.angvel(),
       n = Math.hypot(w.x, w.y, w.z);
     if (n > SPIN) b.setAngvel({ x: (w.x / n) * SPIN, y: (w.y / n) * SPIN, z: (w.z / n) * SPIN }, true);
+    const v = rel.copy(b.linvel() as Vector3).sub(mean);
+    if (v.lengthSq() > FLING * FLING) b.setLinvel(v.setLength(FLING).add(mean), true);
     return n;
   }
   /** Nails b to where it is, or lets go of it again. */

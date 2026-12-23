@@ -9,7 +9,7 @@ Written for coding agents that start from a fresh clone, on a machine without a 
 | 3 | [Shadow Step](#task-3-shadow-step-space) | 1 | 2, 4, 5, 6 | built |
 | 4 | [Running to the target](#task-4-running-to-the-target) | 1 | 2, 3, 5, 6 | built |
 | 5 | [Bodies that collapse](#task-5-bodies-that-collapse) | 1 | 2, 3, 4, 6 | built |
-| 6 | [Thousand Cuts](#task-6-thousand-cuts-r) | 1 | 2, 3, 4, 5 | open |
+| 6 | [Thousand Cuts](#task-6-thousand-cuts-r) | 1 | 2, 3, 4, 5 | built |
 | 7 | [Thralls that fight back](#later-not-ready-to-start) | 3 | | not ready |
 | 8 | [Losing limbs while alive](#later-not-ready-to-start) | 5, 7 | | not ready |
 
@@ -341,14 +341,15 @@ In `Pieces.ts`, add `bone(of: Enemy | Loose, i: number, out: Matrix4)`: where bo
 - Frame sheets of at least six different deaths, looked at one by one: no crossed limbs, no spinning, no standing on the head.
 
 **Built.** `tools/checks/collapse.mjs`; the segments and their limits are in `src/gore/joints.ts`. What turned out differently:
-- **Limits count from the middle of their range.** Rapier goes by the sine of half the angle, so counted from straight a folded elbow slipped past half a turn and was thrown back. Elbows stop 12° and knees 3° before they are straight, because they give a little under his weight.
+- **Limits count from the middle of their range.** Rapier goes by the sine of half the angle, so counted from straight a folded elbow slipped past half a turn and was thrown back. Elbows stop 20° and knees 3° before they are straight, because they give a little under his weight.
 - **Twist he dies with stays in the joint.** The clips turn his forearms by up to a quarter turn, far outside any limit.
-- **No hard continuous collision on jointed parts.** It stops a body halfway through a step and tears its joints open (42 cm). Heads, feet and forearms use the soft kind. Thin limbs get a least resistance to turning, or the joints make them whirl.
+- **No hard continuous collision on jointed parts.** It stops a body halfway through a step and tears its joints open (42 cm). Heads, feet and forearms use the soft kind. Thin limbs get a least resistance to turning, or the joints make them whirl, and no limb may move much faster than the rest of him.
 - **Jointed bodies never sleep in Rapier.** In 0.21 they sometimes went half to sleep: no contacts any more, but gravity, so they sank through the floor. `Pieces.pin` nails down what has not moved for half a second, and lets go when a piece beside it disappears.
 - **Left alone, a third of them stayed on their knees.** After the first .35 s legs and back stretch a little, and whatever is highest leans to one side, more the longer it stays up.
 - **Beyond `bodies`** the oldest is only stopped once it is slow, so nobody freezes in the air.
 - **A fresh piece passes through those limbs of its thrall that are right beside it.** A limp piece would catch on them.
 - **The solver works harder on a body only while it needs to:** when an elbow or knee is forced past its end, or a limb is flung about. Otherwise elbows gave way by up to 20°.
+- **The scarf counts as part of his neck.** Shapes are otherwise made from flesh alone, and it sank into the floor.
 - **Knives go with the skin** once he is dead, not with one bone: at the neck the skin follows two.
 - **In the first step** the push of the blow is not counted. Without it no bone moves more than twice as far as before.
 - He used to dissolve before he came back. Now his body stays, so `cutting` and `blood` check that instead.
@@ -388,6 +389,15 @@ It hits **every living enemy** within 12 m of her, wounded or not. It needs at l
 - Never two cuts within three steps. With gore off nobody is cut and all die.
 - She ends on the floor, facing away from the last one. Replay is exact.
 - Frame sheets from the `game` camera at 12 moments, in the chapel and in the graveyard: every thrall is in the picture, and the lines can be told apart.
+
+**Built.** `tools/checks/cuts.mjs`. What turned out differently:
+- **The half second of silence counts from when she has landed.** The whole thing takes 1.6 s with up to six enemies, and .1 s more for each one above that.
+- **She goes straight on through each of them unless there is no floor behind him,** or somebody else stands there: then along the closest way that is free. When she comes round again she takes another direction, so that the lines cross.
+- **The camera stays wide for .8 s after the end,** or the ones at the edge would fall outside the picture.
+- **Each line is two strips across each other,** so that it shows from every side without knowing where the camera is.
+- **How they will fall is worked out in the silence as well,** one body per step, so that the end does not stutter (`Pieces.prepare`).
+- **On Low there is only room for some of the cuts:** three with five enemies. The others drop whole. Over the limit, the crumbs of a cut now go before its big pieces.
+- **Out of a blow or an act she no longer turns by up to 12° in one step** when she runs on. This goes for every blow.
 
 ---
 

@@ -62,6 +62,8 @@ export class World {
   /** She could not get to him. No second try before the button is let go */ private barred?: Enemy;
   /** Loose body parts */ parts?: Pieces;
   private cuts: (() => void)[] = [];
+  /** Time stands still for everything but her */ still = false;
+  /** The camera shows all of this: its middle, and how far out it reaches */ view: { at: Vector3; wide: number } | null = null;
   private landed = false;
   private was = new Vector3();
   private blowAt = -1;
@@ -70,24 +72,16 @@ export class World {
     public hero: Assassin,
     public enemies: Enemy[],
     dagger: Object3D,
-    ghostSrc: Object3D,
-    private level?: Level,
+    private ghostSrc: Object3D,
+    readonly level?: Level,
   ) {
     const fx = new Group();
     fx.name = 'fx';
     this.knife = dagger;
     this.knife.visible = false;
-    const g = ghostMaterial();
+    const g = this.makeGhost();
+    this.ghost = g.body;
     this.ghostFade = g.fade;
-    this.ghost = clone(ghostSrc);
-    this.ghost.traverse(o => {
-      if ((o as Mesh).isMesh) {
-        (o as Mesh).material = g.m;
-        o.castShadow = o.receiveShadow = false;
-        o.frustumCulled = false;
-        o.renderOrder = 1;
-      }
-    });
     fx.add(this.smoke.mesh, this.blood.mesh, this.spark.mesh, this.slash.mesh, this.throwTrail.mesh, this.flash);
     scene.add(hero.group, hero.cloak.mesh, ...enemies.map(e => e.group), this.knife, this.ghost, fx);
     for (const s of this.skills) s.init?.(this);
@@ -106,6 +100,8 @@ export class World {
     this.fired.clear();
     this.cuts = [];
     this.want = this.chase = this.barred = undefined;
+    this.still = false;
+    this.view = null;
     this.blowAt = -1;
     this.stuck = false;
     this.knife.visible = false;
@@ -254,7 +250,9 @@ export class World {
     const dt = this.stop > 0 ? 0 : real,
       h = this.hero,
       S = h.skill,
-      fxdt = this.stop > 0 ? real * 0.3 : real;
+      still = this.still,
+      fxdt = this.stop > 0 ? real * 0.3 : real,
+      rest = still ? 0 : fxdt; // for whatever is not hers
     const T = h.casting ? h.t + dt : -1,
       e = h.target;
     if (T >= 0 && e && T >= S.events.teleport && !this.fired.has('teleport')) {
@@ -269,29 +267,29 @@ export class World {
       this.stuck = false;
     }
     if (this.cuts.length) this.cuts.shift()!(); // one per step, during the freeze
-    this.enemies.forEach(x => x.step(dt, real));
-    if (dt > 0) this.parts?.step(dt);
+    if (!still) this.enemies.forEach(x => x.step(dt, real));
+    if (dt > 0 && !still) this.parts?.step(dt);
     this.stepChase(dt);
     h.step(dt);
     if (this.level && !h.casting) this.level.solve(h.pos);
     if (h.casting && e && dt > 0) this.skillEvents(e, h.t);
     if (h.swing && dt > 0) this.swingEvents(dt);
     if (this.knife.visible && e) this.fly(e, h.t);
-    for (const s of this.skills) s.step(this, dt);
+    for (const s of this.skills) s.step(this, still ? 0 : dt);
     h.right.visible = h.hasRight;
     this.slash.step(fxdt);
-    this.throwTrail.step(fxdt);
-    this.smoke.step(fxdt);
-    this.blood.step(fxdt);
-    this.spark.step(fxdt);
+    this.throwTrail.step(rest);
+    this.smoke.step(still ? fxdt * 0.1 : fxdt);
+    this.blood.step(rest);
+    this.spark.step(still ? fxdt * 0.1 : fxdt);
     this.ghostFade.value = Math.max(0, this.ghostFade.value - fxdt * 2.1);
     this.flash.intensity *= Math.exp(-19 * real);
     this.shake *= Math.exp(-11 * real);
     this.kick.multiplyScalar(Math.exp(-10 * real));
     for (const x of this.enemies)
       if (x.debuff > 0 && x.alive) {
-        this.drip -= fxdt;
-        if (this.drip < 0 && this.gore) {
+        this.drip -= rest;
+        if (this.drip < 0 && this.gore && !still) {
           this.drip = 0.055;
           x.wound(v);
           this.blood.emit({
@@ -412,22 +410,38 @@ export class World {
   }
   /** An echo of her stays where she is right now, and fades. */
   leaveGhost() {
+    this.poseGhost(this.ghost);
+    this.ghostFade.value = 1;
+  }
+  makeGhost() {
+    const { m, fade } = ghostMaterial(),
+      body = clone(this.ghostSrc);
+    body.traverse(o => {
+      if ((o as Mesh).isMesh) {
+        (o as Mesh).material = m;
+        o.castShadow = o.receiveShadow = false;
+        o.frustumCulled = false;
+        o.renderOrder = 1;
+      }
+    });
+    return { body, fade };
+  }
+  poseGhost(ghost: Object3D) {
     const h = this.hero;
-    this.ghost.position.copy(h.group.position);
-    this.ghost.quaternion.copy(h.group.quaternion);
+    ghost.position.copy(h.group.position);
+    ghost.quaternion.copy(h.group.quaternion);
     const map: Record<string, Object3D> = {};
     h.group.traverse(o => {
       if ((o as any).isBone) map[o.name] = o;
     });
-    this.ghost.traverse(o => {
+    ghost.traverse(o => {
       const s = map[o.name];
       if (s) {
         o.position.copy(s.position);
         o.quaternion.copy(s.quaternion);
       }
     });
-    this.ghost.updateMatrixWorld(true);
-    this.ghostFade.value = 1;
+    ghost.updateMatrixWorld(true);
   }
   /** Smoke and blue sparks around a point on the ground. */
   puff(at: Vector3, n: number) {

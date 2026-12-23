@@ -345,9 +345,11 @@ const lab = new Lab({
     world.blood.step(dt);
   }),
   want = new Vector3();
+let far = 1; // how much further away the camera is than usual
 function goal() {
   const c = cams[lab.view],
     f = hero.target ?? enemies[0];
+  if (world.view) return want.copy(world.view.at).setY(0);
   if (lab.mode === 'play' && !c.on) return want.copy(hero.pos).setY(0);
   return c.on === 'enemy'
     ? want.copy(f.pos).setY(0)
@@ -360,6 +362,7 @@ function goal() {
 for (const k of ['close', 'side', 'back']) cams[k].off.applyAxisAngle(new Vector3(0, 1, 0), AXIS); // these three are framed relative to the attack line
 function snap() {
   focus.copy(goal());
+  far = 1;
 }
 function aimCamera(dt: number) {
   if (cutter.active) focus.copy(cutter.spot);
@@ -367,8 +370,13 @@ function aimCamera(dt: number) {
   const c = cams[lab.view],
     s = world.shake * (lab.view === 'game' ? 0.55 : 0.22),
     t = world.time;
-  camera.fov = c.fov * (innerWidth / innerHeight < 1.2 ? 1.3 : 1);
-  camera.position.copy(focus).add(c.off).add(world.kick);
+  const wide = innerWidth / innerHeight;
+  camera.fov = c.fov * (wide < 1.2 ? 1.3 : 1);
+  const half = c.off.length() * Math.tan((camera.fov * Math.PI) / 360) * Math.min(1.15, wide), // m from the middle to the edge of the picture
+    all = world.view && !cutter.active ? Math.min(2.2, Math.max(1, (world.view.wide + 1) / half)) : 1;
+  far += (all - far) * (1 - Math.exp(-(all > far ? 7 : 3) * dt));
+  if (cutter.active) far = 1;
+  camera.position.copy(focus).addScaledVector(c.off, far).add(world.kick);
   camera.position.x += Math.sin(t * 97) * s;
   camera.position.y += Math.sin(t * 113 + 1) * s;
   camera.lookAt(focus.x + world.kick.x, c.y, focus.z + world.kick.z);
@@ -494,7 +502,7 @@ function input() {
   hero.wish.set((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), 0, (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0));
   if (hero.wish.lengthSq()) hero.wish.normalize().multiplyScalar(RUN);
   for (const e of enemies)
-    if (e.alive && e.debuff < 4.6 && !hero.casting && e.pos.distanceTo(hero.pos) < 11)
+    if (e.alive && !world.still && e.debuff < 4.6 && !hero.casting && e.pos.distanceTo(hero.pos) < 11)
       e.turn(Math.atan2(hero.pos.x - e.pos.x, hero.pos.z - e.pos.z), 1.6, DT);
 }
 
