@@ -3,7 +3,7 @@ import { ribbonMaterial } from '../../fx/materials';
 import { plane, within } from '../../gore/Pieces';
 import { Q } from '../../quality';
 import type { Act, Assassin } from '../Assassin';
-import type { Enemy } from '../Enemy';
+import { type Enemy, KNEELS } from '../Enemy';
 import { ease } from '../skill';
 import type { World } from '../World';
 import { type Aim, Pool, type Slot } from './slot';
@@ -60,6 +60,7 @@ class Flurry implements Act {
   safe = true;
   private t = 0;
   private prey: Enemy[] = [];
+  /** Those of them who will not survive it */ private falls: Enemy[] = [];
   private way: Pass[] = [];
   private land = new Vector3();
   private yaw = 0;
@@ -209,14 +210,15 @@ class Flurry implements Act {
     const w = this.world,
       P = w.parts;
     if (!P) return;
+    const falls = (this.falls = this.prey.filter(e => e.hp <= C.damage * e.weak && !(e.kind.yields && e.knees < KNEELS)));
     if (w.gore > 1)
-      for (let round = 0; round < (this.prey.length <= C.twice ? 2 : 1); round++)
-        for (const e of this.prey) {
+      for (let round = 0; round < (falls.length <= C.twice ? 2 : 1); round++)
+        for (const e of falls) {
           const p = this.way.filter(x => x.who === e)[round];
           if (!p) continue;
           this.jobs.push(() => {
             // each of them leaves a body besides what comes off
-            if (this.prey.length + ++this.done > Q.parts) return;
+            if (falls.length + ++this.done > Q.parts) return;
             const cut = within(plane(p.at, p.n), p.at, p.along, 1.6, 1.6),
               push = p.d.clone().multiplyScalar(C.push),
               top = e.loose.length ? e.loose.reduce((a, b) => (b.body.mat.length > a.body.mat.length ? b : a)) : undefined;
@@ -232,7 +234,7 @@ class Flurry implements Act {
       this.jobs.shift()!();
       return;
     }
-    const e = this.prey.find(e => !e.ready || e.loose.some(l => !l.stiff));
+    const e = this.falls.find(e => !e.ready || e.loose.some(l => !l.stiff));
     if (e && P) P.prepare(e.ready ? e.loose.find(l => !l.stiff)! : e);
   }
   private finish() {

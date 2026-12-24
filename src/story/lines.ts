@@ -10,5 +10,6 @@ export const LINES = {
   thief: { who: 'Guard', text: 'Just a thief. Stay there, I have her.' },
   earnest: { who: 'Guard', text: 'She killed him. All of you, now!' },
   away: { who: 'Guard', text: 'That is no thief. That is a beast!' },
+  graves: { who: 'Gravekeeper', text: 'Nothing to steal here. Go home.' },
 } satisfies Record<string, Line>;
 export type LineId = keyof typeof LINES;

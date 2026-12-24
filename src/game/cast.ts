@@ -1,14 +1,15 @@
 import { type Material, Object3D, Matrix4, Sprite, Vector3 } from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { ClipBank } from '../anim/pose';
-import { sword, torch } from '../fx/arms';
-import { type CharTextures, GUARDS, type Garb, livingMaterials, thrallMaterials } from '../fx/characters';
+import { lantern, spade, sword, torch } from '../fx/arms';
+import { type CharTextures, GARBS, GUARDS, type Garb, livingMaterials, thrallMaterials } from '../fx/characters';
 import { sharedUniforms } from '../fx/materials';
 import { Fire, flame } from '../looks/kit';
 import { Enemy } from './Enemy';
 import { Held, fixed, socket } from './held';
-import { GUARD, type Kind, THRALL } from './kinds';
-import { bindMaterials } from './World';
+import { Keeper, openGrave } from './keeper';
+import { BEAST, GUARD, KEEPER, type Kind, THRALL } from './kinds';
+import { type World, bindMaterials } from './World';
 
 /** Somebody who is there: what he is, where, and which way he looks. */
 export interface Role {
@@ -21,6 +22,8 @@ export interface Role {
 export const ROLES = {
   thrall: { kind: THRALL, file: 'thrall' },
   guard: { kind: GUARD, file: 'guard', garb: GUARDS },
+  beast: { kind: BEAST, file: 'beast', garb: GARBS.beast },
+  keeper: { kind: KEEPER, file: 'keeper', garb: GARBS.keeper },
 } satisfies Record<string, { kind: Kind; file: string; garb?: Garb }>;
 const roleOf = (r: Role): { kind: Kind; file: string; garb?: Garb } => ROLES[r.who];
 export const filesOf = (cast: Role[]) => [...new Set(cast.map(r => roleOf(r).file))];
@@ -35,6 +38,7 @@ interface Lit {
   full: number;
   y: number;
   size: number;
+  /** Whether it burns at all right now */ on: () => boolean;
 }
 const v = new Vector3();
 
@@ -51,6 +55,8 @@ export class Cast {
     if (bank.clips.has('Sword_Regular_A_Rec')) {
       bank.join('Cut_A', 'Sword_Regular_A', 'Sword_Regular_A_Rec');
       bank.join('Cut_B', 'Sword_Regular_B', 'Sword_Regular_B_Rec');
+      bank.mirror('OverhandThrow', 'OverhandThrow_L');
+      bank.join('Leap', 'NinjaJump_Start', 'NinjaJump_Land');
     }
   }
   /** One set of materials for all who wear the same. */
@@ -82,27 +88,45 @@ export class Cast {
       e.held.sword = new Held(this.scene, sword(), e.belt, 0.85);
       if (r.torch) this.burn(e, (e.held.torch = new Held(this.scene, torch(), e.hands.l, 0.5, 0.03)), 0.26, 13);
     }
+    if (kind.id === 'keeper') {
+      e.hands = { r: socket(e.rig, 'r'), l: socket(e.rig, 'l') };
+      e.held.spade = new Held(this.scene, spade(), e.hands.r, 1.05);
+      // it stands beside him while he digs
+      const by = new Object3D();
+      by.position.set(r.at[0] + Math.sin(r.at[2] + 1.25) * 0.75, 0.272, r.at[1] + Math.cos(r.at[2] + 1.25) * 0.75);
+      this.scene.add(by, openGrave(r.at[0] + Math.sin(r.at[2]) * 0.95, r.at[1] + Math.cos(r.at[2]) * 0.95));
+      e.held.lantern = new Held(this.scene, lantern(), by, 0.27, 0.06);
+      e.held.lantern.hangs = true;
+      this.burn(e, e.held.lantern, 0.12, 15, () => e.held.lantern.thing.visible);
+      this.burn(e, e.held.spade, 0.42, 26, () => this.keeper?.burning ?? false);
+    }
     return e;
   }
+  private keeper?: Keeper;
+  /** Once there is a world: those with a name get a mind of their own. */
+  wake(w: World) {
+    for (const e of w.enemies) if (e.kind.id === 'keeper') w.fight.minds.push((this.keeper = new Keeper(w, e)));
+  }
   /** Sets something in somebody's hand on fire. size: of the flame, m. i: how bright */
-  burn(who: Enemy, held: Held, size: number, i: number) {
+  burn(who: Enemy, held: Held, size: number, i: number, on = () => true) {
     const f = flame(size, [1, 0.42, 0.1], this.lit.length * 2.3 + 1);
     this.scene.add(f);
     this.lit.push({
       held,
       who,
       flame: f,
-      light: Fire.here?.light(0, 1, 0, 0xff9040, i, 7.5),
+      light: Fire.here?.light(0, 1, 0, 0xff9040, i, i > 20 ? 10 : 7.5),
       full: i,
       y: held.thing.userData.burns,
       size,
+      on,
     });
   }
   /** Before drawing: flames are where their torches are, and go out on the ground. */
   sync() {
     for (const l of this.lit) {
       const o = l.held.thing,
-        there = o.visible && !l.who.gone;
+        there = o.visible && !l.who.gone && l.on();
       const k = there ? Math.min(1, Math.max(0, 1 - (l.held.loose - 1) / 3)) : 0;
       l.flame.visible = k > 0;
       if (l.light) l.light.i = l.full * k;

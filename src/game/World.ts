@@ -10,11 +10,12 @@ import { Feed } from './feed';
 import { Hunger } from './hunger';
 import { FIGHT, Fight } from './fight';
 import type { Level } from './Level';
+import type { Fate } from './mark';
 import type { LineId } from '../story/lines';
 import { holds, met, sever } from './limbs';
 import { Skill } from './skill';
 import { REACH, SEEK, SEVER, THROUGH } from './slash';
-import { fan, plane, type Pieces } from '../gore/Pieces';
+import { fan, plane, within, type Pieces } from '../gore/Pieces';
 import { makeSkills } from './skills';
 import type { Aim, Slot } from './skills/slot';
 
@@ -69,6 +70,12 @@ export class World {
   onEvent = (_name: string, _at: Vector3, _power: number, _who?: Enemy) => {};
   /** A skill has made somebody her target */ onTake = (_: Enemy) => {};
   /** Somebody says something, or she reads it */ onSay = (_: LineId, _who?: Enemy) => {};
+  /** Somebody with a name was on his knees, and this is what became of him */ onFate = (_: Fate, _who: Enemy) => {};
+  /** Whatever else goes on in this place: the scripts in src/story */ readonly scenes: {
+    step(w: World, dt: number): void;
+    reset(): void;
+    sync?(): void;
+  }[] = [];
   /** How many have got away from her */ escaped = 0;
   readonly hunger = new Hunger();
   readonly feed: Feed = new Feed(this);
@@ -94,6 +101,7 @@ export class World {
   private cuts: (() => void)[] = [];
   /** Time stands still for everything but her */ still = false;
   /** The camera shows all of this: its middle, and how far out it reaches */ view: { at: Vector3; wide: number } | null = null;
+  /** How dark it is, 0..1: somebody has put out the light */ dim = 0;
   readonly fight = new Fight();
   private fall = new Fall(this);
   /** The picture reddens: 0..1 */ pain = 0;
@@ -148,6 +156,7 @@ export class World {
     this.hunger.reset();
     this.feed.reset();
     this.fight.reset();
+    for (const s of this.scenes) s.reset();
     this.seed = 20261;
     this.kick.set(0, 0, 0);
     this.fired.clear();
@@ -339,6 +348,7 @@ export class World {
     if (h.casting && e && dt > 0) this.skillEvents(e, h.t);
     if (h.swing && dt > 0) this.swingEvents(dt);
     if (this.knife.visible && e) this.fly(e, h.t);
+    for (const s of this.scenes) s.step(this, still ? 0 : dt);
     for (const s of this.skills) s.step(this, still ? 0 : dt);
     h.right.visible = h.hasRight;
     this.slash.step(fxdt);
@@ -385,6 +395,29 @@ export class World {
       this.fall.start(h);
     }
   }
+  /** She stands in something that burns: no blow, but it adds up. */
+  scorch(damage: number) {
+    const h = this.hero;
+    h.hp = Math.max(0, h.hp - damage * this.hunger.takes);
+    h.sound = 0;
+    this.pain = Math.max(this.pain, 0.4);
+    if (h.hp > 0) return;
+    this.chase = this.want = undefined;
+    this.fall.start(h);
+  }
+  /** Somebody else kills one of them with one blow, across n. */
+  cleave(e: Enemy, dir: Vector3, n: Vector3) {
+    const at = e.chest(new Vector3());
+    if (!e.hit({ dir, damage: e.maxHp * 9, knock: 1.4, bend: 1, clip: 'Hit_Chest', flat: true })) return;
+    this.bleed(at, dir.clone().setY(0.3), 50, 3.6);
+    if (this.gore) this.parts?.bleed?.spray(at, dir, 8, 0.5);
+    this.onEvent('slash', at, 1);
+    if (this.gore > 1)
+      this.cuts.push(() => {
+        this.parts?.cut(e, within(plane(at, n), at, dir, 1.4, 1.4), dir.clone().multiplyScalar(2.2).setY(0.8));
+        this.onEvent('sever', at, 1, e);
+      });
+  }
   /** She gets up, and whoever stands around her is thrown back. */
   rise() {
     const h = this.hero;
@@ -407,7 +440,7 @@ export class World {
   }
   /** Damage to one of his limbs, which comes off once it has had enough. at and n: where the blade goes through him. */
   maim(e: Enemy, i: number, damage: number, at: Vector3, n: Vector3, push: Vector3) {
-    if (i < 0 || !e.alive || e.lost[i]) return;
+    if (i < 0 || !e.alive || e.lost[i] || e.kind.yields) return; // whoever has a name is cut apart by the last blow only
     e.wear[i] += damage * e.weak;
     if (e.wear[i] < holds(i) || this.gore < 2 || !this.parts) return;
     this.stop = Math.max(this.stop, 0.05);
@@ -665,6 +698,8 @@ export class World {
     this.throwTrail.sync();
     this.ghost.visible = this.ghostFade.value > 0.01;
     for (const s of this.skills) s.sync?.(this);
+    for (const m of this.fight.minds) m.sync?.();
+    for (const s of this.scenes) s.sync?.();
   }
 }
 /** body: values for materials made with sharedUniforms. */

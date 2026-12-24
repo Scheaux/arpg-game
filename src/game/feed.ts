@@ -2,6 +2,7 @@ import { Vector3 } from 'three/webgpu';
 import type { Act, Assassin } from './Assassin';
 import type { Enemy } from './Enemy';
 import { HURT } from './fall';
+import { Glide } from './skill';
 import type { World } from './World';
 
 /** FEEDING (E). On the living only. She is open to everybody for as long as it takes. Seconds, m, degrees. */
@@ -33,13 +34,13 @@ export class Feed implements Act {
   private hp = 0;
   private from = new Vector3();
   private sips = 0;
-  /** 0..1: how much of her hold on him is there. Never lets go all at once */ private hold = 0;
-  private pull = 0; // how fast that changes: neither taking hold nor letting go starts with a jerk
+  /** 0..1: how much of her hold on him is there. Never lets go all at once */ private hold = new Glide();
   private hands = [new Vector3(), new Vector3()];
   constructor(private world: World) {}
   reset() {
     this.who = undefined;
-    this.hold = this.pull = this.t = 0;
+    this.hold.set(0);
+    this.t = 0;
   }
   /** Whoever she could feed on right now: he does not expect it, or cannot keep her off. */
   prey(): Enemy | undefined {
@@ -101,6 +102,7 @@ export class Feed implements Act {
     this.world.hunger.feed(1);
     h.hp = HURT.health;
     e.gripped = false;
+    e.drained = true;
     e.hit({ dir: to.clone().negate(), damage: e.maxHp * 2, knock: 0.3, bend: 0.2, clip: 'Hit_Chest', flat: true });
     this.onDone(e);
     this.who = undefined;
@@ -130,14 +132,11 @@ export class Feed implements Act {
     const h = this.world.hero,
       e = this.who,
       on = e && h.act === this;
-    if (!on && this.hold < 0.004) {
-      this.hold = this.pull = 0;
+    if (!on && this.hold.x < 0.004) {
+      this.hold.set(0);
       return;
     }
-    const w = on ? 22 : 18;
-    this.pull += (((on ? 1 : 0) - this.hold) * w * w - 2 * w * this.pull) * dt;
-    this.hold += this.pull * dt;
-    const k = this.hold;
+    const k = this.hold.to(on ? 1 : 0, on ? 22 : 18, dt);
     h.pitch('spine_01', F.bend * 0.35 * k);
     h.pitch('spine_03', F.bend * 0.45 * k);
     h.roll('neck_01', -16 * k);

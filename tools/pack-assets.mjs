@@ -6,8 +6,8 @@ import { dedup, mergeDocuments, prune, resample, unpartition } from '@gltf-trans
 const KEEP1 = ['Idle_Loop', 'Sword_Idle', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Walk_Loop', 'Crouch_Idle_Loop', 'Hit_Chest', 'Hit_Head', 'Death01', 'Roll', 'Punch_Cross', 'Sword_Attack', 'Swim_Fwd_Loop'];
 const KEEP2 = ['OverhandThrow', 'Melee_Hook', 'Melee_Hook_Rec', 'Sword_Regular_A', 'Sword_Regular_B', 'Sword_Regular_B_Rec', 'Sword_Regular_C', 'Sword_Dash', 'Hit_Knockback', 'LayToIdle', 'NinjaJump_Start', 'NinjaJump_Land', 'Zombie_Idle_Loop', 'Zombie_Walk_Fwd_Loop', 'Zombie_Scratch'];
 /** What people do. Only the clips are read from this file. */
-const LIVE1 = ['Walk_Formal_Loop', 'Idle_Torch_Loop', 'Idle_Talking_Loop', 'Interact', 'Fixing_Kneeling', 'Punch_Jab', 'PickUp_Table', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Crouch_Fwd_Loop'];
-const LIVE2 = ['Idle_FoldArms_Loop', 'Idle_Lantern_Loop', 'Idle_No_Loop', 'Sword_Block', 'Sword_Regular_A_Rec', 'Sword_Regular_Combo', 'Sword_Heavy_Combo', 'TreeChopping_Loop', 'Walk_Carry_Loop', 'Consume', 'Yes'];
+const LIVE1 = ['Walk_Formal_Loop', 'Idle_Torch_Loop', 'Idle_Talking_Loop', 'Interact', 'Fixing_Kneeling', 'Punch_Jab', 'PickUp_Table', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Crouch_Fwd_Loop', 'Pistol_Aim_Neutral', 'Pistol_Shoot'];
+const LIVE2 = ['Idle_FoldArms_Loop', 'Idle_Lantern_Loop', 'Idle_No_Loop', 'Sword_Block', 'Sword_Regular_A_Rec', 'Sword_Regular_Combo', 'Sword_Heavy_Combo', 'TreeChopping_Loop', 'Walk_Carry_Loop', 'Consume', 'Yes', 'Idle_Rail_Loop'];
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const src = 'assets-src/quaternius/';
 /** bare: nothing but how bones turn, and where the hips are */

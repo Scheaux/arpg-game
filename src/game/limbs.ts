@@ -45,6 +45,7 @@ export function sever(parts: Pieces, e: Enemy, i: number, at: Vector3, n: Vector
     // from here to there along the limb, 1 is the knee or the elbow. Not through the rim of a boot: that leaves crumbs
     [from, to] = leg ? [0.55, 0.65] : [0.45, 1.5],
     place = (k: number, out: Vector3) => (k < 1 ? out.lerpVectors(a, b, k) : out.lerpVectors(b, c, k - 1));
+  const wide = WIDE[+leg] * (e.kind.thick ?? 1);
   let k = 0.7,
     best = 1e9;
   for (let x = from; x <= to + 1e-6; x += 0.05) {
@@ -72,7 +73,7 @@ export function sever(parts: Pieces, e: Enemy, i: number, at: Vector3, n: Vector
     // a blade that runs along the limb would only peel it
     for (let t = 0; t < 8 && N.dot(along) < FLAT; t++) N.addScaledVector(along, 0.25).normalize();
     const side = new Vector3().crossVectors(N, Math.abs(N.y) < 0.9 ? v.set(0, 1, 0) : v.set(1, 0, 0)).normalize(),
-      cut: Cut = within(plane(p, N), p, side, WIDE[+leg], WIDE[+leg]);
+      cut: Cut = within(plane(p, N), p, side, wide, wide);
     if (!e.kind.mortal) e.crawls ||= leg; // before he is cut: whoever has lost a foot would fall down dead otherwise
     if (parts.cut(e, cut, push, most)) {
       e.lost[i] = true;

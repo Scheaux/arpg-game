@@ -711,8 +711,59 @@ export interface Garb {
   felt?: Col;
   beard?: Col;
   /** How weathered his face is, 0..1 */ skin?: number;
+  /** Not skin any more */ hide?: Col;
 }
 export const GUARDS: Garb = { shirt: [0.055, 0.052, 0.055], legs: [0.05, 0.043, 0.036], tabard: [0.17, 0.017, 0.02], eye: true, skin: 0.3 };
+
+/** What everybody else wears. Dark and dull, one colour each to tell them apart from above. */
+export const GARBS = {
+  beast: { shirt: [0.03, 0.026, 0.022], legs: [0.045, 0.021, 0.011], beard: [0.028, 0.024, 0.022], hide: [0.075, 0.066, 0.066], skin: 1 },
+  keeper: {
+    shirt: [0.05, 0.047, 0.04],
+    legs: [0.04, 0.036, 0.03],
+    tabard: [0.09, 0.08, 0.055],
+    coat: [0.062, 0.054, 0.038],
+    felt: [0.036, 0.03, 0.022],
+    beard: [0.2, 0.19, 0.17],
+    skin: 0.9,
+  },
+  hangman: { shirt: [0.045, 0.04, 0.04], legs: [0.035, 0.032, 0.03], tabard: [0.085, 0.045, 0.028], felt: [0.03, 0.026, 0.026], skin: 0.6 },
+  inquisitor: {
+    shirt: [0.03, 0.028, 0.03],
+    legs: [0.028, 0.026, 0.026],
+    coat: [0.13, 0.012, 0.016],
+    felt: [0.022, 0.018, 0.02],
+    skin: 0.35,
+  },
+  clerk: { shirt: [0.045, 0.05, 0.062], legs: [0.04, 0.04, 0.045], coat: [0.04, 0.046, 0.062], felt: [0.03, 0.034, 0.046], skin: 0.15 },
+  lookout: { shirt: [0.09, 0.07, 0.042], legs: [0.05, 0.043, 0.034], tabard: [0.13, 0.065, 0.022], felt: [0.07, 0.05, 0.03], skin: 0.25 },
+  oldwoman: {
+    shirt: [0.1, 0.09, 0.08],
+    legs: [0.05, 0.045, 0.04],
+    coat: [0.055, 0.045, 0.052],
+    tabard: [0.17, 0.155, 0.125],
+    felt: [0.12, 0.11, 0.1],
+    skin: 0.75,
+  },
+  locksmith: {
+    shirt: [0.05, 0.06, 0.05],
+    legs: [0.04, 0.04, 0.035],
+    coat: [0.042, 0.058, 0.044],
+    tabard: [0.085, 0.052, 0.03],
+    felt: [0.12, 0.04, 0.025],
+    skin: 0.3,
+  },
+  farmer: {
+    shirt: [0.12, 0.1, 0.07],
+    legs: [0.06, 0.05, 0.038],
+    coat: [0.085, 0.07, 0.045],
+    felt: [0.12, 0.095, 0.05],
+    beard: [0.07, 0.045, 0.028],
+    skin: 0.7,
+  },
+  pilgrim: { shirt: [0.08, 0.075, 0.065], legs: [0.05, 0.045, 0.04], coat: [0.1, 0.09, 0.072], felt: [0.085, 0.078, 0.066], skin: 0.5 },
+  widow: { shirt: [0.03, 0.03, 0.034], legs: [0.03, 0.03, 0.03], coat: [0.026, 0.026, 0.03], felt: [0.028, 0.028, 0.032], skin: 0.35 },
+} satisfies Record<string, Garb>;
 
 /** Cloth somebody has worn for years. */
 function wornCloth(u: BodyU, T: CharTextures, c: Col, o: { eye?: boolean; hem?: number; tile?: number } = {}) {
@@ -768,7 +819,7 @@ function folkOutfit(u: BodyU, T: CharTextures, shirt: Col, legs: Col) {
   m.normalNode = bump(nrw.rg, mix(dc.rg, dl.rg, boots), float(0.7));
   return effects(m, u);
 }
-function folkSkin(u: BodyU, T: CharTextures, worn: number) {
+function folkSkin(u: BodyU, T: CharTextures, worn: number, hide?: Col) {
   const m = new MeshStandardNodeMaterial(),
     t = uv(),
     c = texture(T.skin_m.color, t).rgb,
@@ -784,6 +835,14 @@ function folkSkin(u: BodyU, T: CharTextures, worn: number) {
   let col: any = c.mul(mix(vec3(0.72, 0.66, 0.62), vec3(0.6, 0.47, 0.4), worn)).mul(big.mul(0.4).add(0.8));
   col = mix(col, vec3(0.32, 0.12, 0.09), red.mul(0.28));
   col = mix(col, vec3(0.06, 0.048, 0.042), beard.mul(fine.mul(0.5).add(0.2)));
+  if (hide) {
+    // grey and scarred, dark around the muzzle
+    const muzzle = smoothstep(0.06, 0.13, P.z).mul(smoothstep(1.55, 1.6, P.y));
+    col = mix(vec3(...hide), vec3(0.16, 0.06, 0.055), smoothstep(0.58, 0.68, big).mul(0.5))
+      .mul(c.dot(vec3(0.3, 0.6, 0.1)).mul(1.2).add(0.45))
+      .mul(fine.mul(0.8).add(0.5));
+    col = mix(col, vec3(0.012, 0.01, 0.01), muzzle.mul(0.85));
+  }
   m.colorNode = col;
   m.roughnessNode = float(0.6);
   m.normalNode = bump(nrw.rg, vec2(0.5), 0);
@@ -804,7 +863,7 @@ function mailMaterial(u: BodyU) {
 export function livingMaterials(u: BodyU, T: CharTextures, g: Garb): (n: string) => any {
   const M: Record<string, any> = {
     Outfit: folkOutfit(u, T, g.shirt, g.legs),
-    Skin: folkSkin(u, T, g.skin ?? 0.5),
+    Skin: folkSkin(u, T, g.skin ?? 0.5, g.hide),
     Eyes: eyeMaterial(u, T),
     Brows: bodyMaterial(u, { color: 0x1a120d, rough: 0.9, cloth: true }),
     Mail: mailMaterial(u),
@@ -815,8 +874,12 @@ export function livingMaterials(u: BodyU, T: CharTextures, g: Garb): (n: string)
     Gown: wornCloth(u, T, g.coat ?? [0.05, 0.045, 0.04], { hem: 0.5 }),
     Felt: wornCloth(u, T, g.felt ?? [0.03, 0.027, 0.025], { hem: 0, tile: 12 }),
     Beard: bodyMaterial(u, { color: 0x000000, rough: 0.95, grain: 90, cloth: true }),
+    Horn: bodyMaterial(u, { color: 0x2b241c, rough: 0.45 }),
     [FLESH]: fleshMaterial(u),
   };
+  if (g.hide) M.Outfit = wrapMaterial(u, T, { a: g.legs, b: g.legs.map(x => x * 2.2) as Col, tile: 14 });
+  if (g.hide) M.Eyes.emissiveNode = M.Eyes.emissiveNode.add(vec3(1.1, 0.75, 0.2).mul(smoothstep(0.02, 0.12, texture(T.eye, uv()).rgb.g)));
+  M.Beard.side = DoubleSide;
   const [r, gr, b] = g.beard ?? [0.05, 0.035, 0.025],
     hair = fbm(vec3(150, 22, 90), 2);
   M.Beard.colorNode = vec3(r, gr, b).mul(hair.mul(1.5).add(0.3));

@@ -160,6 +160,57 @@ export const SOUNDS: Record<string, Sound> = {
   // He lets go of what he held
   clatter: { layers: [{ of: 'clink', loud: -12, pitch: 0.8 }], group: 'bodies', most: 3, gap: 0.05 },
 
+  // The gravekeeper: a spade into the earth, what comes off it, a chop that hits only ground, his lantern on iron, and oil that catches fire
+  dig: {
+    layers: [
+      { of: 'earth', loud: -9, pitch: 0.7 },
+      { of: 'stone', loud: -16, pitch: 0.8 },
+    ],
+    group: 'bodies',
+    most: 1,
+    gap: 0.2,
+  },
+  dirt: { layers: [{ of: 'rubble', loud: -21, pitch: 1.2 }], group: 'bodies', most: 1, gap: 0.2 },
+  chop: {
+    layers: [
+      { of: 'thump', loud: -3, pitch: 0.8 },
+      { of: 'earth', loud: -7, pitch: 0.55 },
+      { of: 'clash', loud: -17, pitch: 0.7 },
+    ],
+    group: 'blows',
+    most: 2,
+    gap: 0.1,
+  },
+  glass: {
+    layers: [
+      { of: 'clash', loud: -7, pitch: 1.25 },
+      { of: 'clink', loud: -8, pitch: 1.3 },
+      { of: 'boom', loud: -4, pitch: 1.2 },
+    ],
+    group: 'blows',
+    most: 1,
+    gap: 0.2,
+    duck: 4,
+  },
+  oil: {
+    layers: [
+      { of: 'boom', loud: -8, pitch: 1.35 },
+      { of: 'heavy', loud: -14, pitch: 0.55 },
+    ],
+    group: 'bodies',
+    most: 2,
+    gap: 0.1,
+  },
+  knees: {
+    layers: [
+      { of: 'thump', loud: -6 },
+      { of: 'cloth', loud: -9, pitch: 0.8 },
+    ],
+    group: 'bodies',
+    most: 1,
+    gap: 0.2,
+  },
+
   // She feeds on him
   bite: {
     layers: [

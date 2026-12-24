@@ -279,11 +279,11 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 | 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | **done**. The maid is still the one who starts, see *For the owner* |
 | 3 | **The guard,** the first living enemy: a sword and a torch. He underestimates her, the others watch, and the last one may run | **done**. See *What is built of the others* |
 | 4 | **Hunger** and feeding on him. A switch in the panel until there is a den | **done** |
-| 5 | **The gravekeeper,** the fight: what is written above, up to his knees | after 3 |
+| 5 | **The gravekeeper,** the fight: what is written above, up to his knees | **done** |
 | 6 | **The choice** over him, the slip before, and the graveyard afterwards | after 4 and 5 |
 | 7 | **Noon and night:** the gallows in full sun, the cart, the hangman. A daylight look, and the first text | can start |
 | 8 | **The den:** the table, the five, the cup | after 6 and 7 |
-| 9 | **The beast.** Upright and hunched. We have no clips for four legs | can start |
+| 9 | **The beast.** Upright and hunched. We have no clips for four legs | **done** |
 | 10 | **The inquisitor's deal,** and the fight if she refuses | after 8 |
 
 **After step 6 a contract can be judged by playing, after step 7 the story.** The other marks are not planned in detail before that.
@@ -300,7 +300,11 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 
 **Hunger** (*Hunger* in the panel, `?hunger=off|hungry|fed`; `src/game/hunger.ts`, `src/game/feed.ts`, `tools/checks/hunger.mjs`): 15% less and 10% more as planned. E feeds on a living person within 2.3 m who does not expect it or has less than 40% of his health left. It takes 2.5 s, then she is whole and fed for 150 s. A hit, a roll or a skill ends it early: he lives, weaker, and she has had a little. The others of his band fight at once.
 
-Two old faults came to light with him and are mended: a joint could jump when an action changed in the middle of a hit-stop, and whoever died in one piece could be flung up by whatever had moved his feet in the last step.
+**The gravekeeper** (`?foes=keeper`; `src/game/keeper.ts`, `src/game/oil.ts`, `tools/checks/keeper.mjs`): he digs, his lantern stands on a post beside him, and the light of the yard is his. A wide sweep of the spade, a chop that leaves it stuck in the ground, handfuls of earth. Then he smashes the lantern, the yard goes dark and his spade burns: from then on only it and the oil on the ground can be seen well. At the end he goes down on his knees and waits. The thralls that come out of his graves are after him as much as after her.
+
+**The beast** (`?foes=beasts`; `src/game/beasts.ts`, `tools/checks/beast.mjs`): it goes round her at about 4 m, comes for one or two swipes (12 each) or jumps from up to 5 m (22, and a heavy blow stops it in the air). Never more than two at once. It dies for good, and there is nothing in it to drink. It is made of the same body as everybody else, with a muzzle, fur and claws, bent down on the clips for crouching. On about one in a hundred cuts through the thick of its neck the head stays on (`node tools/check-slice.mjs --who=beast`).
+
+Two old faults came to light with the guard and are mended: a joint could jump when an action changed in the middle of a hit-stop, and whoever died in one piece could be flung up by whatever had moved his feet in the last step.
 
 ## For the owner
 

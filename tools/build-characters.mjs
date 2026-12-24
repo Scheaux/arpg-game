@@ -230,7 +230,7 @@ function leathers(R, B, D) {
   const mark = (m, part, rub = () => 0) => m.each(x => { x.c = [rub(x), 0, part, 0]; });
   // The hands are the heroic kind and get smaller
   for (const s of [1, -1]) { const h = j(s > 0 ? 'hand_l' : 'hand_r'); body.move(p => { const a = p[0] * s - h[0] * s; if (p[0] * s < .3) return p; const k = 1 - .14 * ss(-.03, .03, a); return [0, 1, 2].map(i => h[i] + (p[i] - h[i]) * (i ? k : a > 0 ? k : 1)); }); }
-  const torso = body.clone().clip(x => .02 - arm(x)).clip(x => x.p[1] - .93).clip(x => 1.5 - x.p[1]).subdivide();
+  const torso = body.clone().clip(x => .02 - arm(x)).clip(x => x.p[1] - .965).clip(x => 1.5 - x.p[1]).subdivide();
   // Jerkin: stiff leather, laced flat over the chest, and it bridges what is hollow
   torso.move(p => { const f = ss(1.13, 1.2, p[1]) * ss(1.44, 1.36, p[1]); return p[2] > .035 ? [p[0], p[1], p[2] - (p[2] - .035) * .42 * f] : p; });
   { const cols = new Map(), high = (x, y) => { let z = -1; for (const [k, q] of cols.get(Math.round(y / .012)) ?? []) if (Math.abs(k - Math.abs(x)) < .012) z = Math.max(z, q); return z; };
@@ -415,8 +415,38 @@ async function man(name, o) {
   if (o.bracers) for (const [s, side] of SIDES) { const m = body.clone().clip(x => x.p[0] * side - (Math.abs(j('lowerarm_' + s)[0]) + .06)).clip(x => Math.abs(j('hand_' + s)[0]) - .012 - x.p[0] * side); put('Strap', m.shell(.012, .003)); }
   await write(file, `public/assets/${name}.glb`, { ...parts, ...worn });
 }
+// ---------- The beast ----------
+/** What is left of a Noonwalker who has been bled empty: a man's body, far too strong, with a muzzle, ears, claws and fur, in what remains of his trousers. */
+async function beast() {
+  const file = Q + 'outfits/Male_Peasant.gltf', O = load(file), B = load(Q + 'base/Superhero_Male_FullBody.gltf'), rest = O.rest, j = b => org(rest, b), HEAD = { Head: 1 }, SIDES = [['l', 1], ['r', -1]];
+  const body = B.get(/MI_Superhero_Male/).repose(B.rest, rest), axes = {};
+  for (const [s] of SIDES) { axes['lowerarm_' + s] = [j('lowerarm_' + s), j('hand_' + s), 1.22]; axes['upperarm_' + s] = [j('upperarm_' + s), j('lowerarm_' + s), 1.08]; axes['calf_' + s] = [j('calf_' + s), j('foot_' + s), .86]; }
+  body.move((p, n, w) => {
+    let q = [...p]; for (const b in w) { const a = axes[b]; if (a) { const d = V.norm(V.sub(a[1], a[0])), r = V.sub(p, a[0]), perp = V.add(r, d, -V.dot(r, d)); q = V.add(q, perp, w[b] * (a[2] - 1)); } }
+    q = V.add(q, n, .035 * Math.exp(-((p[1] - 1.47) ** 2 / .012 + Math.max(0, p[2] + .02) ** 2 / .004)) * (1 - (w.Head ?? 0))); // a hump between the shoulders
+    const x = p[1] - 1.05; if (x > 0 && x < .22) { const k = Math.sin(x / .22 * Math.PI) * .13; q[0] -= p[0] * k; q[2] -= p[2] * k; } // starved around the waist
+    const h = (w.Head ?? 0) * ss(.012, .075, p[2]); if (h > 0) { const m = Math.exp(-((p[1] - 1.638) ** 2 / .0017)) * Math.exp(-(p[0] ** 2 / .0016)); q[2] += .075 * h * m; q[1] -= .012 * h * m; q[2] -= .02 * h * ss(1.7, 1.76, p[1]); q[1] += .006 * h * Math.exp(-((p[1] - 1.705) ** 2 / .0002)); } // the muzzle, and a flat brow
+    return V.add(q, n, .003 * noise(p[0] * 34, p[1] * 34, p[2] * 34)); }).normals();
+  const legs = body.clone().clip(x => 1.0 + .012 * noise(x.p[0] * 30, 1, x.p[2] * 30) - x.p[1]).clip(x => x.p[1] - .52 - .05 * noise(x.p[0] * 22, 3, x.p[2] * 22) - .03 * noise(x.p[0] * 60, 5, x.p[2] * 60)).clip(x => .45 - Math.abs(x.p[0])).smooth(.5, 5).normals().move((p, n) => V.add(p, n, .016 + .012 * ss(.75, .5, p[1]) + .005 * noise(p[0] * 40, p[1] * 18, p[2] * 40))), bare = Mesh3.merge(body.clone().clip(x => x.p[1] - .965), body.clone().clip(x => .61 - x.p[1])); // torn off at the knees
+  const seed = (() => { let a = 77; return () => (a = a * 48271 % 2147483647) / 2147483647; })(), bits = [], fur = [], claws = [];
+  /** One tuft: three flat sides that run to a point. */
+  const tuft = (p, d, out, l, wd, w) => { const x = V.norm(V.cross(d, out)), fr = [0, 1].map(t => ({ o: V.add(V.add(p, d, l * t), out, .012 * Math.sin(t * 2.4) * l / .1 - .004), x: x.map(q => q * (1 - t * .92)), y: out.map(q => q * (1 - t * .9)) })); return sweep(fr, [[-wd, 0], [0, wd * .6], [wd, 0]], w); };
+  for (const v of body.v) {
+    const [a, b, c] = v.p, h = v.w.Head ?? 0, arm = Math.abs(a) > .24, back = c < .02, thick = h > .5 ? (c < .035 && b > 1.6 ? .5 : b < 1.62 && c < .06 ? .4 : 0) : arm ? (Math.abs(a) < Math.abs(j('hand_l')[0]) - .02 ? .3 : .06) * (b > 1.4 || back ? 1 : .4) : b > 1.24 ? (back ? .62 : b > 1.42 ? .42 : .1) : b > 1.0 ? (back && Math.abs(a) < .1 ? .55 : .06) : b < .5 && b > .1 ? .2 : 0;
+    if (seed() > thick * 1.45) continue; const n = v.n, down = arm ? [Math.sign(a) * .8, -.35, -.4] : h > .5 ? [0, -.35, -1] : [a * .8, -1, -.35], d = V.norm(V.add(V.add(down, n, -V.dot(down, n) * .8), n, .32));
+    fur.push(tuft(v.p, V.norm(V.add(d, [seed() - .5, seed() - .5, seed() - .5], .4)), n, (h > .5 ? .06 : arm ? .055 : back && b > 1.3 ? .12 : .075) * (.7 + .7 * seed()), .013 + .011 * seed(), v.w)); }
+  // ears, swept back
+  for (const [, side] of SIDES) { const o = [side * .072, 1.715, -.005], d = V.norm([side * .55, .75, -.6]); bits.push(sweep([0, .5, 1].map(t => ({ o: V.add(o, d, .1 * t), x: V.norm([0, .3, 1]).map(q => q * (1 - t * .93)), y: [side * (1 - t * .8), 0, 0] })), [[-.022, 0], [0, .008], [.022, 0], [0, -.004]], HEAD)); }
+  // claws on every finger, and teeth
+  for (const [s, side] of SIDES) for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) { const a = j(`${f}_03_${s}`), b = j(`${f}_02_${s}`), d = V.norm(V.add(V.sub(a, b), [0, -.004, 0])), k = f === 'thumb' ? .8 : 1; claws.push(sweep([0, .3, .65, 1].map(t => ({ o: V.add(V.add(a, d, .012 + .075 * k * t), [0, -.03 * t * t, 0]), x: [0, 0, 1 - t * .93], y: [0, 1 - t * .9, 0] })), Array.from({ length: 6 }, (_, i) => [Math.cos(i / 6 * TAU) * .0065, Math.sin(i / 6 * TAU) * .0085]), { [`${f}_03_${s}`]: 1 })); }
+  for (const [, side] of SIDES) for (const [x, y, l] of [[.017, 1.63, -.02], [.021, 1.612, .017]]) claws.push(sweep([0, .5, 1].map(t => ({ o: [side * x, y + l * t, .148 - x * .6], x: [1 - t * .9, 0, 0], y: [0, 0, 1 - t * .9] })), [[-.003, 0], [0, .003], [.003, 0], [0, -.003]], HEAD));
+  // the band the Chalice put on him
+  const a = V.norm(V.sub(j('hand_l'), j('lowerarm_l'))), iron = band(V.add(j('hand_l'), a, -.035), a, .043, .038, .036, .006, { lowerarm_l: .5, hand_l: .5 });
+  await write(file, 'public/assets/beast.glb', { Outfit: legs, Skin: bare, Beard: Mesh3.merge(...bits, ...fur), Horn: Mesh3.merge(...claws), Iron: iron, Eyes: B.get(/^Eyes/).repose(B.rest, rest) });
+}
+
 const guard = () => man('guard', { coif: 1, kettle: 1, tabard: .66, belt: 1, sheath: 1, bracers: 1 });
 const keeper = () => man('keeper', { hat: .1, beard: .055, gaunt: .5, coat: .42, scarf: 1, belt: 1 }), hangman = () => man('hangman', { hood: 1, apron: .5, bib: 1.38, belt: 1, bracers: 1 }), inquisitor = () => man('inquisitor', { hat: .14, gaunt: .8, coat: .3, mantlet: 1, belt: 1, sheath: 1, bracers: 1 });
 const clerk = () => man('clerk', { cap: 1, gaunt: 1, robe: 1, belt: 1 }), lookout = () => man('lookout', { cap: 1, scarf: 1 }), oldwoman = () => man('oldwoman', { she: 1, hood: 1, robe: 1, apron: .3, gaunt: 1.3, face: 1.632 }), locksmith = () => man('locksmith', { she: 1, robe: 1, apron: .5, bib: 1.36, belt: 1, hood: 1, face: 1.632 });
 const farmer = () => man('farmer', { hat: .08, coat: .55, beard: .03 }), pilgrim = () => man('pilgrim', { hood: 1, robe: 1, belt: 1 }), widow = () => man('widow', { she: 1, hood: 1, robe: 1, mantlet: 1, face: 1.632 });
-const all = { assassin, maid, tace, thrall, guard, keeper, hangman, inquisitor, clerk, lookout, oldwoman, locksmith, farmer, pilgrim, widow }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));
+const all = { beast, assassin, maid, tace, thrall, guard, keeper, hangman, inquisitor, clerk, lookout, oldwoman, locksmith, farmer, pilgrim, widow }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));

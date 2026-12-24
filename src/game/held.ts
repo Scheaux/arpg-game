@@ -6,7 +6,9 @@ const v = new Vector3(),
   q = new Quaternion(),
   s = new Vector3(),
   y = new Vector3(),
-  UP = new Vector3(0, 1, 0);
+  UP = new Vector3(0, 1, 0),
+  tip = new Quaternion(),
+  turn = new Quaternion();
 /** m/s², how much is left of its speed when it hits the ground, and s until it lies flat */
 const G = 9.8,
   BOUNCE = 0.28,
@@ -41,6 +43,11 @@ export class Held {
   /** s since it touched the ground */ private t = 0;
   /** s since he let go of it */ loose = 0;
   /** What came of it */ readonly thing: Object3D;
+  /** It hangs from the hand and swings, as a lantern does */ hangs = false;
+  private sway = new Vector3();
+  private rate = new Vector3();
+  private last?: Vector3;
+  private lastV = new Vector3();
   /** scene: where it lies once it has been dropped. long: how far its other end is from the handle, m. home: where it is when everything begins */
   constructor(
     private scene: Object3D,
@@ -54,6 +61,9 @@ export class Held {
     home.add(thing);
   }
   reset() {
+    this.last = undefined;
+    this.sway.set(0, 0, 0);
+    this.rate.set(0, 0, 0);
     this.put(this.home);
     this.thing.visible = true;
   }
@@ -64,6 +74,26 @@ export class Held {
     this.rests = false;
     this.thing.position.set(0, 0, 0);
     this.thing.quaternion.identity();
+  }
+  /** Straight down from the hand, but a little behind whatever the hand does. */
+  private swing(dt: number) {
+    this.at!.matrixWorld.decompose(p, q, s);
+    const V = v
+        .copy(p)
+        .sub(this.last ?? p)
+        .divideScalar(dt),
+      ax = Math.max(-40, Math.min(40, (V.x - this.lastV.x) / dt)),
+      az = Math.max(-40, Math.min(40, (V.z - this.lastV.z) / dt));
+    (this.last ??= new Vector3()).copy(p);
+    this.lastV.copy(V);
+    const W = this.sway,
+      R = this.rate;
+    R.x += (-ax * 2.2 - W.x * 60 - R.x * 5) * dt;
+    R.z += (-az * 2.2 - W.z * 60 - R.z * 5) * dt;
+    W.addScaledVector(R, dt).clampLength(0, 0.9);
+    y.set(-W.x, 1, -W.z).normalize();
+    const facing = Math.atan2(this.at!.matrixWorld.elements[8], this.at!.matrixWorld.elements[10]);
+    this.thing.quaternion.copy(q.invert()).multiply(tip.setFromUnitVectors(UP, y)).multiply(turn.setFromAxisAngle(UP, facing));
   }
   get lies() {
     return !this.at && this.rests;
@@ -88,7 +118,10 @@ export class Held {
   }
   /** hear: it hits the ground, and how hard from 0 to 1 */
   step(dt: number, hear?: (at: Vector3, power: number) => void) {
-    if (this.at) return;
+    if (this.at) {
+      if (this.hangs && dt > 0) this.swing(dt);
+      return;
+    }
     this.loose += dt;
     if (this.rests || dt <= 0) return;
     const o = this.thing;

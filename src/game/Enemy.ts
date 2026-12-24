@@ -2,7 +2,7 @@ import { Group, Material, Matrix4, Object3D, Vector3 } from 'three/webgpu';
 import { ClipBank, Pose, blend } from '../anim/pose';
 import { Actor } from './Actor';
 import { calm } from './fight';
-import { ease } from './skill';
+import { Glide, ease } from './skill';
 import { Held } from './held';
 import { type Kind, type Strike, THRALL } from './kinds';
 import { OWN, measure } from './stride';
@@ -24,6 +24,8 @@ export interface Hit {
 
 /** Seconds until he is whole again. */
 const BACK = 4.2;
+/** s it takes to go down on one's knees */
+export const KNEELS = 1.1;
 const /** A thrall's strike from the ground: one arm goes back, up and comes down on her */ GRAB: Strike = {
     clip: 'Swim_Fwd_Loop',
     aim: 0.45,
@@ -107,6 +109,12 @@ export class Enemy extends Actor {
   private push = new Vector3();
   deadT = -1;
   private clock = 0;
+  /** She has left nothing in him */ drained = false;
+  /** Put down for good: he does not get up again */ buried = false;
+  /** s since he went down on his knees, or -1. Until KNEELS nothing more can happen to him */ knees = -1;
+  /** Whoever a thrall is after, if it is not her */ prey?: Enemy;
+  /** He has just gone down on them */ onKnees = () => {};
+  /** His mind has the last word on his pose: hands that hold on to something */ after?: (dt: number) => void;
   /** Set by Pieces once he is cut: what is left of him, how it is drawn, and what came off. */ body?: Carcass;
   main?: Group;
   loose: Loose[] = [];
@@ -125,7 +133,8 @@ export class Enemy extends Actor {
   /** s since he raised his blade against hers, or -1 */ block = -1;
   /** What he looks at, if it is not straight ahead */ eyes?: Vector3;
   private head = [0, 0];
-  private sunk = -1;
+  /** How much his left arm only holds the lantern up */ private lamp = new Glide();
+  private sunk = NaN;
   private swoon = 0;
   private faint = 0;
   /** What is in his hands or at his belt */ readonly held: Record<string, Held> = {};
@@ -171,12 +180,12 @@ export class Enemy extends Actor {
     this.hp = this.maxHp = kind.hp;
     this.own = Enemy.own(nth).map(x => x * kind.own);
     this.legs.long = 1 + this.own[0];
-    if (kind === THRALL) bank.mirror('Zombie_Scratch', 'Zombie_Scratch_L');
-    else {
+    if (!kind.person) bank.mirror('Zombie_Scratch', 'Zombie_Scratch_L');
+    if (kind.person) {
       this.fist = new Pose(bank.bones.length);
       bank.sample('Melee_Hook', 0.1, false, this.fist);
-      if (kind.run) measure(bank, this.rig, kind.run, this.tmp);
     }
+    if (kind.run) measure(bank, this.rig, kind.run, this.tmp);
     this.side = new Pose(bank.bones.length);
     this.trail = new Pose(bank.bones.length);
     bank.sample(SWIM, 0.44, true, this.trail);
@@ -198,10 +207,13 @@ export class Enemy extends Actor {
     this.no = 0;
     this.play = this.eyes = undefined;
     this.stance = '';
-    this.gripped = false;
+    this.gripped = this.buried = this.drained = false;
+    this.knees = -1;
+    this.prey = undefined;
     this.fast = this.gone = false;
     this.head = [0, 0];
-    this.sunk = -1;
+    this.lamp.set(0);
+    this.sunk = NaN;
     this.twice = 0;
     this.swoon = this.faint = 0;
     this.draws = -1;
@@ -338,7 +350,7 @@ export class Enemy extends Actor {
   }
   /** Every way of hurting him. True if it kills. */
   hit(h: Hit) {
-    if (!this.alive) return false;
+    if (!this.alive || (this.knees >= 0 && this.knees < KNEELS)) return false;
     this.flinch = 0;
     this.hurt = true;
     if (h.knock >= (this.kind.steady ?? 1)) {
@@ -352,9 +364,18 @@ export class Enemy extends Actor {
       this.debuff = Math.max(this.debuff, h.open[0]);
       this.exposed = h.open[1];
     }
-    this.push.addScaledVector(h.dir, h.knock);
+    this.push.addScaledVector(h.dir, h.knock * (this.kind.heft ?? 1));
     this.shake = Math.max(this.shake, h.shake ?? 0);
     this.u.flash.value = h.flash ?? 1;
+    if (this.hp <= 0 && this.kind.yields && this.knees < 0) {
+      this.hp = 1;
+      this.knees = this.debuff = 0;
+      this.perform();
+      this.go.set(0, 0, 0);
+      this.onKnees();
+      this.onVoice('grunt');
+      return false;
+    }
     if (this.hp <= 0) {
       this.deadT = this.debuff = 0;
       this.go.set(0, 0, 0);
@@ -375,6 +396,8 @@ export class Enemy extends Actor {
   private lunge([from, to]: number[], dt: number) {
     const k = (t: number) => ease(Math.min(1, Math.max(0, (t - from) / (to - from))), 'inOut');
     this.pos.addScaledVector(this.forward(swimP), this.stride * (k(this.strike) - k(this.strike - dt)));
+    const S = this.claw;
+    if (S.leap) this.pos.y = S.leap * Math.sin(Math.PI * Math.min(1, Math.max(0, (this.strike - from) / (to - from))));
   }
   /** On the ground he only gets on while an arm pulls. */
   private drag(dt: number) {
@@ -466,15 +489,15 @@ export class Enemy extends Actor {
   }
   /** The clips were made for other legs: whoever stands in one would be up to his ankles in the floor. */
   private ground(dt: number) {
-    let low = 0;
+    let low = this.strike >= 0 && this.claw.stays ? 9 : 0;
     for (const s of ['l', 'r']) {
       this.rig.pos('ball_' + s, swimP);
       low = Math.min(low, swimP.y - 0.012);
       this.rig.pos('foot_' + s, swimP);
       low = Math.min(low, swimP.y - 0.06);
     }
-    this.sunk = this.sunk < 0 ? -low : this.sunk + (-low - this.sunk) * (1 - Math.exp(-14 * dt));
-    if (this.sunk < 1e-4) return;
+    this.sunk = Number.isNaN(this.sunk) ? -low : this.sunk + (-low - this.sunk) * (1 - Math.exp(-14 * dt));
+    if (Math.abs(this.sunk) < 1e-4) return;
     const p = this.rig.map.pelvis;
     p.position.z += this.sunk;
     p.updateMatrixWorld(true);
@@ -530,13 +553,14 @@ export class Enemy extends Actor {
     this.push.multiplyScalar(Math.exp(-6.5 * dt));
     this.reel -= dt;
     if (this.strike >= 0) this.strike += dt;
+    if (this.knees >= 0) this.knees += dt;
     this.walk.lerp(this.go, 1 - Math.exp(-7 * dt));
     this.vel.copy(this.push).add(this.walk);
     if (this.crawls && this.alive) this.drag(dt);
     this.pos.addScaledVector(this.vel, dt);
     if (this.deadT >= 0) {
       this.deadT += dt;
-      if (this.deadT > BACK && !this.hold && !this.kind.mortal) {
+      if (this.deadT > BACK && !this.hold && !this.buried && !this.kind.mortal) {
         this.reset();
         return;
       }
@@ -556,10 +580,21 @@ export class Enemy extends Actor {
           false,
           this.pose,
         );
+        if (S.legs) {
+          this.leg ??= this.mask(b => (LEG.test(b) ? 1 : 0));
+          const L = this.bank.sample(S.legs.clip, at(S.legs.keys, this.strike), false, this.tmp);
+          blend(this.pose, L, 1, this.leg);
+          this.pose.p.copy(L.p);
+        }
       } else if (this.block >= 0) {
         this.enter('block', 0.05);
         this.runW = 0;
         this.bank.sample('Sword_Block', at(BLOCK.keys, this.block), false, this.pose);
+      } else if (this.knees >= 0) {
+        this.enter('knees', 0.16);
+        this.runW = 0;
+        this.idleT += dt;
+        this.bank.sample('Fixing_Kneeling', 0.3 + 0.12 * Math.sin(this.idleT * 0.9), true, this.pose);
       } else if (this.play) this.perforce(dt);
       else {
         const S = this.kind.stances[this.stance];
@@ -571,6 +606,7 @@ export class Enemy extends Actor {
           blend(this.pose, this.bank.sample(S.idle, this.idleT, true, this.tmp), this.walks, this.one(S.keeps));
       }
       if (this.strike >= 0) this.lunge(this.claw.lunge, dt);
+      if (this.pos.y > 0 && !(this.strike >= 0 && this.claw.leap)) this.pos.y = Math.max(0, this.pos.y - 4 * dt); // struck down in the middle of a jump
       if (this.crawls) {
         this.prone(dt);
         this.loco = false;
@@ -584,11 +620,31 @@ export class Enemy extends Actor {
     // he keeps his torch away from his face, whatever the rest of him does
     if (this.held.torch && this.held.torch.at === this.hands.l)
       blend(this.pose, this.bank.sample('Idle_Torch_Loop', this.idleT, true, this.tmp), 0.85, this.one('l'));
+    if (this.held.lantern) {
+      const on = this.held.lantern.at === this.hands.l && !this.play && this.knees < 0 && !(this.strike >= 0 && this.no === 2);
+      this.lamp.to(on ? 0.9 : 0, 16, dt);
+      if (this.lamp.x > 0.002)
+        blend(this.pose, this.bank.sample('Idle_Lantern_Loop', this.idleT, true, this.tmp), this.lamp.x, this.one('l'));
+    }
     if (this.fist && this.fists) blend(this.pose, this.fist, 1, this.closed(this.fists));
     this.commit(dt);
     if (this.kind.mortal) this.ground(dt);
-    if (this.kind.person) this.gaze(dt);
+    if (this.kind.hunch && this.alive) {
+      const [back, up] = this.kind.hunch;
+      for (const b of ['spine_01', 'spine_02', 'spine_03']) this.pitch(b, back / 3);
+      this.pitch('neck_01', -up * 0.4);
+      this.pitch('Head', -up * 0.6);
+    }
+    if (this.kind.person || this.kind.hunch) this.gaze(dt);
+    if (this.knees >= 0 && this.alive) {
+      // upright, his hands in his lap
+      const k = ease(Math.min(1, this.knees / KNEELS), 'inOut');
+      this.pitch('spine_01', -20 * k);
+      this.pitch('spine_03', -14 * k);
+      this.pitch('neck_01', -12 * k);
+    }
     this.limp(dt);
+    this.after?.(dt);
     if (this.draws >= 0 && this.strike < 0) this.reach(dt);
     if (this.loco && this.runW > 0.01) {
       const [, bent, askew, head] = this.own,

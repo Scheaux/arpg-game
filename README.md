@@ -11,7 +11,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - **Pause** with P. In Timeline and Cut, Space does it too
 - **Falling bodies**: segments, joints and how far they bend in `src/gore/joints.ts`, how they go limp in `src/gore/Pieces.ts`. How many at once is `bodies` in `src/quality.ts`
 - **Thralls fight back** in Free play: they notice her, walk up and strike. The red globe is her health; it refills after 4 seconds without a scratch, and at zero she falls and gets up again. Step aside, roll, or stop a strike with a blow. "Stand still" in the bottom bar turns it off. Numbers in `src/game/fight.ts` and `src/game/fall.ts`
-- **Who is there**: thralls or guards, in the panel or `?foes=guards`. Guards are people: they take her for a thief, may run, and do not come back. Numbers in `src/game/guards.ts`, what each kind of enemy can do in `src/game/kinds.ts`
+- **Who is there**: thralls, guards, the gravekeeper or beasts, in the panel or `?foes=guards`, `keeper`, `beasts`. Guards are people: they take her for a thief, may run, and do not come back. Numbers in `src/game/guards.ts`, `keeper.ts` and `beasts.ts`, what each kind of enemy can do in `src/game/kinds.ts`
 - **Hunger**: Off, Hungry or Fed in the panel, or `?hunger=hungry`. Hungry she deals less and takes more, until she feeds (E) on somebody living. Numbers in `src/game/hunger.ts` and `src/game/feed.ts`
 - **What people say** is in `src/story/lines.ts`, all of it
 - **Limbs**: with gore on Full, a thrall that is hit often enough in one place loses that arm and strikes with the other, or loses a leg and crawls. How much each holds is in `src/game/limbs.ts`

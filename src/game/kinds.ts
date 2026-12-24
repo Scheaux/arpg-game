@@ -12,6 +12,9 @@ export interface Strike {
   arc: number;
   damage: number;
   /** m/s she is thrown back, on top of what every hit does */ push?: number;
+  /** His feet stay on the ground, whatever the clip does */ stays?: boolean;
+  /** It jumps: so high, m, for as long as `lunge` lasts */ leap?: number;
+  /** What his legs do meanwhile, if it is not the same clip */ legs?: { clip: string; keys: number[][] };
   /** Heard s before it hits, as `swipe` */ warn?: number;
 }
 /** A bearing: what he looks like while he stands, and while he walks. */
@@ -34,6 +37,10 @@ export interface Kind {
   /** He is alive: he does not go on without an arm or a leg, and does not come back */ mortal?: boolean;
   /** and has blood she can live on */ person?: boolean;
   /** m/s of knock it takes to stop him in the middle of a strike */ steady?: number;
+  /** How little a blow moves him: 1 as anybody, less for somebody heavy */ heft?: number;
+  /** With nothing left he goes down on his knees, and what then becomes of him is up to her */ yields?: boolean;
+  /** How much stouter his arms and legs are than anybody's */ thick?: number;
+  /** Degrees his back is bent, and how far his head is raised again */ hunch?: number[];
   /** Which sounds his events make, instead of a thrall's */ voice?: Record<string, string>;
 }
 
@@ -161,4 +168,165 @@ export const GUARD: Kind = {
     },
   ],
   voice: MAN,
+};
+
+/** Two good hands, one of them for the lantern as long as there is one. His mind is in keeper.ts, and so is which strike is which. */
+export const KEEPER: Kind = {
+  ...LIVE,
+  id: 'keeper',
+  name: 'The Gravekeeper',
+  hp: 1500,
+  steady: 99,
+  heft: 0.3,
+  yields: true,
+  own: 0,
+  stances: {
+    '': { idle: 'Sword_Idle', keeps: 'r' },
+  },
+  strikes: [
+    // wide, from his right side across, and she flies
+    {
+      clip: 'Cut_B',
+      aim: 0.42,
+      hit: 0.72,
+      end: 1.5,
+      lunge: [0.45, 0.74, 0.7],
+      keys: [
+        [0, 0],
+        [0.52, 0.15],
+        [0.72, 0.27],
+        [0.86, 0.42],
+        [1.5, 1.4],
+      ],
+      reach: 2.35,
+      arc: 105,
+      damage: 20,
+      push: 13,
+      warn: 0.2,
+    },
+    // from overhead, slow, and then the spade is stuck
+    {
+      clip: 'Sword_Regular_C',
+      stays: true,
+      aim: 0.6,
+      hit: 0.95,
+      end: 2.55,
+      lunge: [0.6, 0.95, 0.55],
+      keys: [
+        [0, 0.4],
+        [0.55, 0.56],
+        [0.78, 0.61],
+        [0.95, 0.71],
+        [2.0, 0.73],
+        [2.55, 1.7],
+      ],
+      reach: 2.2,
+      arc: 24,
+      damage: 35,
+      warn: 0.3,
+    },
+    // oil out of the lantern
+    {
+      clip: 'OverhandThrow_L',
+      aim: 0.5,
+      hit: 0.62,
+      end: 1.35,
+      lunge: [0, 1, 0],
+      keys: [
+        [0, 0],
+        [0.62, 0.5],
+        [1.35, 1.2],
+      ],
+      reach: 0,
+      arc: 0,
+      damage: 0,
+      warn: 0.15,
+    },
+  ],
+  voice: { ...MAN, notice: '' },
+};
+
+/** What the Chalice leaves of somebody. It does not come back, but there is nothing in it that she could drink. Its mind is in beasts.ts. */
+export const BEAST: Kind = {
+  id: 'beast',
+  name: 'Beast',
+  hp: 420,
+  mortal: true,
+  own: 0.6,
+  steady: 1.4,
+  style: { ...SOUND, bounce: 1, lift: 1.1 },
+  walk: 'Crouch_Fwd_Loop',
+  run: 'Jog_Fwd_Loop',
+  stances: { '': { idle: 'Crouch_Idle_Loop' } },
+  hunch: [34, 46],
+  thick: 1.5,
+  strikes: [
+    {
+      clip: 'Zombie_Scratch',
+      aim: 0.26,
+      hit: 0.42,
+      end: 0.92,
+      lunge: [0.28, 0.44, 0.6],
+      keys: [
+        [0, 0.2],
+        [0.32, 0.5],
+        [0.42, 0.62],
+        [0.52, 0.76],
+        [0.92, 1.3],
+      ],
+      reach: 1.5,
+      arc: 50,
+      damage: 12,
+      warn: 0.12,
+    },
+    {
+      clip: 'Zombie_Scratch_L',
+      aim: 0.2,
+      hit: 0.36,
+      end: 1.0,
+      lunge: [0.2, 0.38, 0.7],
+      keys: [
+        [0, 0.24],
+        [0.26, 0.5],
+        [0.36, 0.62],
+        [0.46, 0.76],
+        [1.0, 1.45],
+      ],
+      reach: 1.5,
+      arc: 50,
+      damage: 12,
+      warn: 0.12,
+    },
+    // it crouches, and is upon her
+    {
+      clip: 'Zombie_Scratch',
+      legs: {
+        clip: 'Leap',
+        keys: [
+          [0, 0],
+          [0.42, 0.24],
+          [0.9, 0.62],
+          [1.45, 1.1],
+        ],
+      },
+      leap: 0.4,
+      aim: 0.44,
+      hit: 0.86,
+      end: 1.5,
+      lunge: [0.44, 0.88, 4.4],
+      keys: [
+        [0, 0.12],
+        [0.42, 0.4],
+        [0.74, 0.52],
+        [0.86, 0.64],
+        [1.0, 0.8],
+        [1.5, 1.6],
+      ],
+      reach: 1.45,
+      arc: 60,
+      damage: 22,
+      warn: 0.3,
+    },
+  ],
+  voice: { notice: 'howl', claw: 'snarl', grunt: 'bark', die: 'howl' },
 };

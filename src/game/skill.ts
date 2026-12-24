@@ -42,3 +42,18 @@ export function track(tr: Track, t: number) {
     }
   return tr[tr.length - 1][1];
 }
+
+/** A number on its way to another one, that neither starts nor stops with a jerk. */
+export class Glide {
+  x = 0;
+  private v = 0;
+  set(x: number) {
+    this.x = x;
+    this.v = 0;
+  }
+  /** rate: 1/s, the higher the sooner it is there */
+  to(goal: number, rate: number, dt: number) {
+    this.v += ((goal - this.x) * rate * rate - 2 * rate * this.v) * dt;
+    return (this.x += this.v * dt);
+  }
+}

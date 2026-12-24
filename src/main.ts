@@ -110,6 +110,10 @@ const camera = new PerspectiveCamera(30, innerWidth / innerHeight, 0.5, 80);
 let mood: Mood | undefined,
   sun: DirectionalLight | undefined,
   tick = (_t: number, _f: Vector3) => {};
+/** What goes darker with world.dim, and by how much of itself at most */
+const lamps: [light: { intensity: number }, most: number][] = [];
+let dim = 0,
+  full: number[] = [];
 if (look) {
   const k = look.key,
     [sky, gnd, hi] = look.hemi,
@@ -163,6 +167,7 @@ if (look) {
   const build = await look.build(root, mood?.haze),
     aura = new PointLight(look.aura.color, look.aura.i * 1.7, 11, 1.35);
   scene.add(aura);
+  lamps.push([sunL, 0.8], [rl, 0.7], [hemi, 0.6], [aura, 0.55]);
   tick = (t, f) => {
     build(t, f);
     const at = cutter.active ? cutter.spot : hero.pos;
@@ -192,7 +197,7 @@ if (!look) scene.add(rim);
 const HEROES = { maid: 'Maid', tace: 'Tace', assassin: 'Assassin' },
   who = (Object.keys(HEROES).find(h => h === params.get('hero')) ?? 'maid') as keyof typeof HEROES;
 /** Who is there: ?foes=guards. The thralls if nothing is said */
-const FOES: Record<string, { name: string; cast: Role[] }> = {
+const FOES: Record<string, { name: string; cast: Role[]; /** Where she begins */ start?: [x: number, z: number] }> = {
     thralls: {
       name: 'Thralls',
       cast: ([[0, 0, 0], [3.4, -2.2, 0.5], [-3.6, -1.8, -0.4], ...(look?.level?.spawns ?? [])] as [number, number, number][]).map(at => ({
@@ -209,9 +214,34 @@ const FOES: Record<string, { name: string; cast: Role[] }> = {
         ...((look?.level?.spawns ?? []).map((at, i) => ({ who: 'guard', at, band: i < 2 ? 1 : 2, torch: i % 2 === 1 })) as Role[]),
       ],
     },
+    beasts: {
+      name: 'Beasts',
+      cast: ([[1.5, -1.5, 0], [-3.2, -4, 0.4], ...(look?.level?.spawns.slice(0, 4) ?? [])] as [number, number, number][]).map(at => ({
+        who: 'beast',
+        at,
+      })),
+    },
+    keeper: {
+      name: 'Gravekeeper',
+      ...(look?.level?.spawns.length
+        ? {
+            start: [31.5, 0.4],
+            cast: [
+              { who: 'keeper', at: [42.3, 2.2, Math.PI / 2] },
+              ...look.level.spawns.slice(0, 4).map(at => ({ who: 'thrall', at }) as Role),
+            ],
+          }
+        : {
+            cast: [
+              { who: 'keeper', at: [0, 0, 0] },
+              { who: 'thrall', at: [7, -6, 0.5] },
+              { who: 'thrall', at: [-7, -6, -0.4] },
+            ],
+          }),
+    },
   },
   foes = params.get('foes') ?? 'thralls',
-  cast = (FOES[foes] ?? FOES.thralls).cast;
+  { cast, start } = FOES[foes] ?? FOES.thralls;
 const L = new GLTFLoader(),
   files = filesOf([...cast, { who: 'thrall', at: [0, 0, 0] }]),
   [[clipsG, heroG, props, ...folk], tex] = await Promise.all([
@@ -253,8 +283,9 @@ bindMaterials(heroG.scene, (hers ??= assassinMaterials(hero.u, tex)));
 const casting = new Cast(bank, tex, models, scene),
   enemies = cast.map((r, i) => casting.make(r, i));
 const world = new World(scene, hero, enemies, steel.clone(), ghostSrc, look?.level),
-  START = new Vector3(-4.3, 0, 2.7),
-  AXIS = Math.atan2(START.x, START.z);
+  START = start ? new Vector3(start[0], 0, start[1]) : new Vector3(-4.3, 0, 2.7),
+  AXIS = start ? Math.atan2(START.x - enemies[0].home.x, START.z - enemies[0].home.z) : Math.atan2(START.x, START.z);
+casting.wake(world);
 const solid = new Physics(scene, DT),
   pieces = new Pieces(scene, models.thrall, enemies, solid),
   rooms = look?.level?.floor ?? [[-10, 10, -10, 10]],
@@ -813,6 +844,11 @@ function draw() {
   aimCamera(0);
   pulse.value = world.shake + world.pain * 0.5 + 0.22 * Math.max(0, 1 - hero.hp / HURT.health / 0.35);
   tick(world.time, focus);
+  if (world.dim !== dim) {
+    if (!dim) full = lamps.map(([l]) => l.intensity);
+    dim = world.dim < 0.004 ? 0 : world.dim;
+    lamps.forEach(([l, most], i) => (l.intensity = full[i] * (1 - most * dim)));
+  }
   if (sun) sun.shadow.needsUpdate = true;
   world.sync();
   casting.sync();
