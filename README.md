@@ -23,8 +23,8 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - `node tools/shots.mjs '[{"out":"name","view":"close","t":[0,0.13,0.6]}]'`: frame sheets in `.shots/`
 - `node tools/pack-assets.mjs`: repacks the animation clips from `assets-src/`
 - `node tools/gif.mjs close 1`: records the skill as a GIF in `media/` (view, speed)
-- `npm run characters`: builds the maid, the hooded assassin and the crypt thrall (`tools/build-characters.mjs`: outfit + head/hands + apron, cap, straps, wraps, irons). `node tools/build-characters.mjs maid` builds only her
-- **Heroine**: the maid, or the hooded assassin under *Heroine* in the panel, or `?hero=assassin`. Her skirt is `src/fx/Skirt.ts`
+- `npm run characters`: builds the maid, Tace, the hooded assassin and the crypt thrall (`tools/build-characters.mjs`: outfit + head/hands + apron, cap, hair, straps, wraps, irons). `node tools/build-characters.mjs tace` builds only her
+- **Heroine**: the maid, or under *Heroine* in the panel Tace (the vampire of the story: head and hair are done, her clothes are not) or the hooded assassin; also `?hero=tace` and `?hero=assassin`. The maid's skirt is `src/fx/Skirt.ts`, Tace's hair `src/fx/Hair.ts`
 - `npm run textures`: packs their textures and derives the wear masks (`tools/build-textures.mjs`)
 - **Looks**: pick one with the Look buttons or `?look=castle|crypt|graveyard|temple|desert|room` (`room` is the plain test room). Light, fog, grade and layout are in `src/looks/looks.ts`, the shared stonework, ground, water, fire and mist in `src/looks/kit.ts`
 - `node tools/build-environment.mjs`: fetches and packs the scanned ground, stone and props for the looks

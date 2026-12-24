@@ -12,7 +12,9 @@ import {
   mx_fractal_noise_float,
   mx_noise_float,
   normalMap,
+  normalView,
   positionGeometry,
+  positionViewDirection,
   smoothstep,
   texture,
   uv,
@@ -26,7 +28,12 @@ import { BodyU, bodyMaterial, effects } from './materials';
 
 /** Layered character materials. The painted textures only provide brushwork and masks; colour, wear, dirt and blood come from here. */
 export type TexSet = { color: Texture; nrw: Texture; orm: Texture };
-export type CharTextures = Record<'ranger' | 'peasant' | 'skin_f' | 'skin_m', TexSet> & { leather: Texture; cloth: Texture; eye: Texture };
+export type CharTextures = Record<'ranger' | 'peasant' | 'skin_f' | 'skin_m', TexSet> & {
+  leather: Texture;
+  cloth: Texture;
+  eye: Texture;
+  hair: Texture;
+};
 
 export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextures> {
   const L = new TextureLoader(),
@@ -42,7 +49,7 @@ export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextur
     const [color, nrw, orm] = await Promise.all([get(n + '_color.webp', true), get(n + '_nrw.jpg'), get(n + '_orm.webp')]);
     return { color, nrw, orm };
   };
-  const [ranger, peasant, skin_f, skin_m, leather, cloth, eye] = await Promise.all([
+  const [ranger, peasant, skin_f, skin_m, leather, cloth, eye, hair] = await Promise.all([
     set('ranger'),
     set('peasant'),
     set('skin_f'),
@@ -50,8 +57,9 @@ export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextur
     get('detail_leather.jpg'),
     get('detail_cloth.jpg'),
     get('eye.webp', true),
+    get('hair.webp'),
   ]);
-  return { ranger, peasant, skin_f, skin_m, leather, cloth, eye };
+  return { ranger, peasant, skin_f, skin_m, leather, cloth, eye, hair };
 }
 
 const P = positionGeometry,
@@ -491,6 +499,82 @@ export function maidMaterials(u: BodyU, T: CharTextures): (n: string) => any {
     };
   return n => {
     if (!M[n]) throw new Error('No maid material for ' + n);
+    return M[n];
+  };
+}
+/** Cold skin that no sun has touched, thin at the temples. What is painted on it comes with the mesh: lips, shadow and lashes around the eyes, the tips of her ears */
+export function taceSkin(u: BodyU, T: CharTextures) {
+  const m = new MeshStandardNodeMaterial(),
+    t = uv(),
+    c = texture(T.skin_f.color, t).rgb,
+    nrw = texture(T.skin_f.nrw, t),
+    paint = attribute('color', 'vec4') as any,
+    warp = mx_noise_float(P.mul(26)).mul(0.5),
+    vein = float(1)
+      .sub(abs(mx_noise_float(P.mul(vec3(44, 30, 44)).add(warp))))
+      .pow(18)
+      .mul(smoothstep(0.045, 0.062, abs(P.x)))
+      .mul(band(P.y, 1.63, 1.71, 0.02));
+  let col: any = mix(mix(vec3(c.dot(vec3(0.3, 0.6, 0.1))), c, 0.42).mul(1.05), vec3(0.6, 0.53, 0.54), 0.6).mul(
+    fbm(12, 3).mul(0.12).add(0.94),
+  );
+  col = mix(col, vec3(0.2, 0.22, 0.36), vein.mul(0.45));
+  col = mix(col, vec3(0.42, 0.24, 0.27), paint.w.mul(0.3));
+  col = mix(col, vec3(0.085, 0.034, 0.05), paint.y.mul(0.62));
+  col = mix(col, vec3(0.013, 0.006, 0.009), smoothstep(0.15, 0.7, paint.z).mul(0.93));
+  col = mix(col, vec3(0.15, 0.016, 0.026), smoothstep(0.1, 0.75, paint.x).mul(0.88));
+  m.colorNode = col;
+  m.roughnessNode = mix(float(0.47), float(0.3), paint.x);
+  m.normalNode = bump(nrw.rg, vec2(0.5), 0);
+  return effects(m, u);
+}
+/** Red. They catch the light when she looks this way, and flare up when she strikes. */
+export function taceEyes(u: BodyU, T: CharTextures, glare: any) {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.08 }),
+    c = texture(T.eye, uv()).rgb,
+    most = max(c.r, max(c.g, c.b)),
+    least = min(c.r, min(c.g, c.b)),
+    iris = smoothstep(0.18, 0.45, most.sub(least).div(max(most, 0.01))),
+    red = mix(vec3(0.02, 0, 0), vec3(0.8, 0.02, 0.012), most);
+  m.colorNode = mix(vec3(0.34, 0.31, 0.33), red, iris);
+  effects(m, u);
+  const facing = clamp((normalView as any).dot(positionViewDirection), 0, 1).pow(6);
+  m.emissiveNode = (m.emissiveNode as any).add(
+    vec3(1, 0.022, 0.012)
+      .mul(iris.mul(most))
+      .mul(facing.mul(1.1).add(0.4).add(glare.mul(5))),
+  );
+  return m;
+}
+/** White hair. p: where it is when she stands still, for what moves by itself */
+export function hairMaterial(u: BodyU, T: CharTextures, p: any, solid: any) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    t = texture(T.hair, uv()),
+    tone = t.g,
+    root = smoothstep(0, 0.12, uv().y);
+  m.colorNode = mix(vec3(0.07, 0.07, 0.095), vec3(0.36, 0.355, 0.395), tone)
+    .mul(t.b.mul(0.28).add(0.8))
+    .mul(root.mul(0.3).add(0.7));
+  m.roughnessNode = mix(float(0.7), float(0.45), tone);
+  m.normalNode = bump(vec2(t.r, 0.5), vec2(0.5), 0);
+  m.aoNode = tone.mul(0.6).add(0.4);
+  return effects(m, u, max(t.a, solid).greaterThan(0.42), p);
+}
+export function taceMaterials(u: BodyU, T: CharTextures, glare: any): (n: string) => any {
+  const M: Record<string, any> = {
+    Outfit: assassinOutfit(u, T),
+    Skin: taceSkin(u, T),
+    Eyes: taceEyes(u, T, glare),
+    Brows: bodyMaterial(u, { color: 0x8d8b94, rough: 0.7 }),
+    Hair: hairMaterial(u, T, P, (attribute('color', 'vec4') as any).x),
+    Loose: hairMaterial(u, T, attribute('rest', 'vec3'), float(0)),
+    Strap: strapMaterial(u, T),
+    Steel: bodyMaterial(u, { color: 0x9aa3ae, rough: 0.3, metal: 1, grain: 30 }),
+    Brass: bodyMaterial(u, { color: 0x6b4a22, rough: 0.45, metal: 1 }),
+    Grip: bodyMaterial(u, { color: 0x1a120e, rough: 0.85, grain: 90 }),
+  };
+  return n => {
+    if (!M[n]) throw new Error('No material for Tace called ' + n);
     return M[n];
   };
 }

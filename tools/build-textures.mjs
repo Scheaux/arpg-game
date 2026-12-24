@@ -3,6 +3,7 @@
 //   <name>_nrw.webp    normal.xy + wear: convex edges are bright, creases are dark (from the curvature of the normal map)
 //   <name>_orm.webp    ambient occlusion, roughness, metal
 //   detail_leather / detail_cloth: tiling normal.xy + height
+//   hair.webp          four locks of hair, see hair(). Only this one: node tools/build-textures.mjs hair
 import sharp from 'sharp';
 import fs from 'node:fs';
 const Q = 'assets-src/quaternius/', OUT = 'public/assets/tex/'; fs.mkdirSync(OUT, { recursive: true });
@@ -31,7 +32,21 @@ const vnoise = (x, y, n, s) => { x *= n; y *= n; const X = Math.floor(x), Y = Ma
 const cells = (x, y, n, s) => { x *= n; y *= n; const X = Math.floor(x), Y = Math.floor(y); let a = 9, b = 9; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const d = Math.hypot(X + i + rnd(md(X + i, n), md(Y + j, n), s) - x, Y + j + rnd(md(X + i, n), md(Y + j, n), s + 1) - y); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return b - a; };
 const leather = (x, y) => { const wx = x + (vnoise(x, y, 6, 1) - .5) * .05, wy = y + (vnoise(x, y, 6, 2) - .5) * .05; return Math.min(.45, cells(wx, wy, 34, 5)) * 1 + Math.min(.12, cells(wx, wy, 7, 9)) * 4.5 + vnoise(x, y, 64, 3) * .18; };
 const cloth = (x, y) => { const n = 44, jx = (vnoise(x, y, 11, 4) - .5) * .012, jy = (vnoise(x, y, 11, 5) - .5) * .012, u = (x + jx) * n, v = (y + jy) * n, over = (Math.floor(u) + Math.floor(v)) % 2 === 0, cu = Math.sin(Math.PI * (u - Math.floor(u))), cv = Math.sin(Math.PI * (v - Math.floor(v))), row = .8 + .2 * rnd(md(Math.floor(v), n), 3, 8), col = .8 + .2 * rnd(md(Math.floor(u), n), 4, 8); return Math.max(over ? cv * row : cv * .45, over ? cu * .45 : cu * col) + vnoise(x, y, 90, 6) * .22 + vnoise(x, y, 8, 7) * .5; };
+/** Locks of hair, four side by side from thick to thin, the root at the top: which way each hair is round (normal.x), how high it lies, which hair it is, and where there is any. Between the locks lies hair too, only not covering, so that small versions stay clean. */
+async function hair(name, W, H) {
+  const o = new Uint8Array(W * H * 4), Z = new Float32Array(W * H).fill(-1), T = W / 4; let q = 7; const r = () => (q = (q * 48271) % 2147483647) / 2147483647, smooth = t => t * t * (3 - 2 * t);
+  const strand = (x0, tile, z, wide, long, cover) => {
+    const id = r(), a = (r() - .5) * 5, p = r() * 6.28, f = 1 + r() * 2.2, lean = (r() - .5) * 9, mid = (tile + .5) * T;
+    for (let y = 0; y < H; y++) { const v = y / H; if (cover && v > long) break;
+      const k = cover ? Math.max(0, (v - .45) / .55) : 0, w = wide * (cover ? Math.min(1, (long - v) * 9) : 1), x = x0 + a * Math.sin(v * f * 6.28 + p) * smooth(Math.min(1, v * 3)) + lean * v * v + (mid - x0) * k * k * .55;
+      for (let X = Math.floor(x - w); X <= x + w; X++) { const d = (X + .5 - x) / w; if (Math.abs(d) >= 1 || (cover && Math.floor(X / T) !== tile)) continue; const h = Math.sqrt(1 - d * d), i = y * W + (X + W) % W, up = z + h * .06; if (up > Z[i]) { Z[i] = up; o[i * 4] = 127.5 + d * 105; o[i * 4 + 1] = 255 * Math.min(1, (.25 + .75 * z) * (.55 + .45 * h)); o[i * 4 + 2] = id * 255; } if (cover) o[i * 4 + 3] = Math.max(o[i * 4 + 3], 255 * Math.min(1, h * 1.6)); } } };
+  for (let i = 0; i < 520; i++) strand(r() * W, 0, r() * .35, 1.6 + r() * 1.6, 2, false);
+  [130, 90, 46, 20].forEach((n, tile) => { for (let i = 0; i < n; i++) { const e = r() * 2 - 1, u = tile < 2 ? e * (1 - .12 * Math.abs(e)) : Math.sign(e) * Math.abs(e) ** 1.4; strand((tile + .5 + u * .43) * T, tile, .35 + .65 * r(), 1.1 + r() * 1.5, .72 + .27 * r() ** .6, true); } });
+  await sharp(Buffer.from(o.buffer), { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 88, alphaQuality: 90, effort: 5, exact: true }).toFile(OUT + name + '.webp');
+}
+if (process.argv[2] === 'hair') { await hair('hair', 512, 512); console.log('hair', fs.statSync(OUT + 'hair.webp').size); process.exit(); }
 await Promise.all([
+  hair('hair', 512, 512),
   set('ranger', 2048, Q + 'outfits/T_Ranger_BaseColor.png', Q + 'outfits/T_Ranger_Normal.png', Q + 'outfits/T_Ranger_ORM.png'), set('peasant', 2048, Q + 'outfits/T_Peasant_BaseColor.png', Q + 'outfits/T_Peasant_Normal.png', Q + 'outfits/T_Peasant_ORM.png'),
   set('skin_f', 1024, Q + 'base/T_Superhero_Female_Light_BaseColor.png', Q + 'base/T_Superhero_Female_Normal.png', null, Q + 'base/T_Superhero_Female_Roughness.png'), set('skin_m', 2048, Q + 'base/T_Superhero_Male_Ligh.png', Q + 'base/T_Superhero_Male_Normal.png', null, Q + 'base/T_Superhero_Male_Roughness.png'),
   detail('detail_leather', 512, leather, 1.6), detail('detail_cloth', 512, cloth, 1.1), sharp(Q + 'base/T_Eye_Brown.png').removeAlpha().webp({ quality: 90 }).toFile(OUT + 'eye.webp'),

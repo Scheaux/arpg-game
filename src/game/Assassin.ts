@@ -1,4 +1,5 @@
 import { Matrix4, Object3D, Vector3 } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { ClipBank, Pose, average, blend } from '../anim/pose';
 import { Cloak } from '../fx/Cloak';
 import type { Cloth } from '../fx/Skirt';
@@ -42,6 +43,7 @@ const v = new Vector3(),
 
 export class Assassin extends Actor {
   cloak: Cloth;
+  /** 0..1: how much her eyes flare */ readonly glare = uniform(0);
   right = new Object3D();
   left = new Object3D();
   hasRight = true;
@@ -80,9 +82,14 @@ export class Assassin extends Actor {
   private fist: Pose;
   private fingers: Float32Array;
   /** wear: what hangs on her and moves by itself */
-  constructor(bank: ClipBank, model: Object3D, dagger: Object3D, wear = (rig: Rig, u: BodyU): Cloth => new Cloak(rig, cloakMaterial(u))) {
+  constructor(
+    bank: ClipBank,
+    model: Object3D,
+    dagger: Object3D,
+    wear = (rig: Rig, u: BodyU, _glare: { value: number }): Cloth => new Cloak(rig, cloakMaterial(u)),
+  ) {
     super(bank, model, 'Sword_Idle', 'Jog_Fwd_Loop', HERS);
-    this.cloak = wear(this.rig, this.u);
+    this.cloak = wear(this.rig, this.u, this.glare);
     this.fist = new Pose(bank.bones.length);
     bank.sample('Melee_Hook', 0.1, false, this.fist);
     this.fingers = this.mask(b => (/^(index|middle|ring|pinky|thumb)/.test(b) ? 1 : 0));
@@ -150,7 +157,7 @@ export class Assassin extends Actor {
   reset() {
     this.act = this.over = undefined;
     this.hp = HURT.health;
-    this.sound = this.u.flash.value = 0;
+    this.sound = this.u.flash.value = this.glare.value = 0;
     this.flinch = -1;
     this.deep = false;
     this.shove.set(0, 0, 0);
@@ -310,6 +317,8 @@ export class Assassin extends Actor {
     blend(this.pose, this.fist, 1, this.grip());
     if (this.over && !this.over.step(this, dt)) this.lay();
     this.u.flash.value *= Math.exp(-14 * dt);
+    const fierce = this.busy && !this.down ? 1 : 0;
+    this.glare.value += (fierce - this.glare.value) * (1 - Math.exp(-(fierce ? 26 : 5) * dt));
     if (this.flinch >= 0) {
       this.flinch += dt;
       this.additive(this.pose, this.flinchClip, this.flinch, this.bend * ease(Math.min(1, this.flinch / 0.06), 'inOut'), this.upper);

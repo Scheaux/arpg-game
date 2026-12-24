@@ -1,5 +1,5 @@
 // Builds the heroines and the crypt thrall from CC0 Quaternius parts (see assets-src/quaternius/*/License.txt).
-//   node tools/build-characters.mjs [assassin|maid|thrall]   -> public/assets/{assassin,maid,thrall}.glb
+//   node tools/build-characters.mjs [assassin|maid|tace|thrall]   -> public/assets/{assassin,maid,tace,thrall}.glb
 // Heads, hands and skin come from the base characters and are re-posed onto each outfit's skeleton. Straps and wraps are cut
 // from the body surface itself, so they deform exactly like it.
 import { NodeIO, Document } from '@gltf-transform/core';
@@ -51,17 +51,17 @@ const nearest = (m, p, d) => { let b = null, bd = 1e9; for (const x of m.v) { if
 const place = (m, o, up, out, s, w) => { const z = V.norm(V.add(out, up, -V.dot(out, V.norm(up)))), y = V.norm(up), x = V.cross(y, z), f = p => [0, 1, 2].map(i => x[i] * p[0] + y[i] * p[1] + z[i] * p[2]); const c = m.clone(); for (const q of c.v) { q.p = V.add(o, f(q.p), s); q.n = V.norm(f(q.n)); q.w = { ...w }; } return c; };
 
 // ---------- output ----------
-async function write(template, file, parts) {
+async function write(template, file, parts, extras) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), d = await io.read(template), root = d.getRoot(), skin = root.listSkins()[0], names = skin.listJoints().map(j => j.getName()), buf = root.listBuffers()[0];
   root.listNodes().filter(n => n.getMesh()).forEach(n => n.dispose()); root.listMeshes().forEach(m => m.dispose()); root.listMaterials().forEach(m => m.dispose()); root.listTextures().forEach(t => t.dispose());
   const mesh = d.createMesh('Body'), acc = (type, arr) => d.createAccessor().setType(type).setArray(arr).setBuffer(buf); let tris = 0; const bb = [[9, 9, 9], [-9, -9, -9]];
   for (const [name, m] of Object.entries(parts)) {
     m.compact(); for (const x of m.v) if (x.w.root) { x.w = { ...x.w }; delete x.w.root; } // the library's boots hang on the ground a little: they would stretch when a foot goes up
-    const n = m.v.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), J = new Uint8Array(n * 4), W = new Float32Array(n * 4);
-    m.v.forEach((x, i) => { if (x.p.some(q => !Number.isFinite(q))) throw new Error('bad position in ' + name); P.set(x.p, i * 3); N.set(V.norm(x.n), i * 3); U.set(x.uv, i * 2); const w = Object.entries(x.w).sort((a, b) => b[1] - a[1]).slice(0, 4), s = w.reduce((a, q) => a + q[1], 0); w.forEach(([b, q], k) => { J[i * 4 + k] = names.indexOf(b); W[i * 4 + k] = q / s; }); x.p.forEach((q, c) => { bb[0][c] = Math.min(bb[0][c], q); bb[1][c] = Math.max(bb[1][c], q); }); });
-    mesh.addPrimitive(d.createPrimitive().setMaterial(d.createMaterial(name)).setIndices(acc('SCALAR', n > 65535 ? new Uint32Array(m.t.flat()) : new Uint16Array(m.t.flat()))).setAttribute('POSITION', acc('VEC3', P)).setAttribute('NORMAL', acc('VEC3', N)).setAttribute('TEXCOORD_0', acc('VEC2', U)).setAttribute('JOINTS_0', acc('VEC4', J)).setAttribute('WEIGHTS_0', acc('VEC4', W))); tris += m.t.length;
+    const n = m.v.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), C = m.v.some(x => x.c) ? new Uint8Array(n * 4) : null, J = new Uint8Array(n * 4), W = new Float32Array(n * 4);
+    m.v.forEach((x, i) => { if (x.p.some(q => !Number.isFinite(q))) throw new Error('bad position in ' + name); P.set(x.p, i * 3); N.set(V.norm(x.n), i * 3); U.set(x.uv, i * 2); if (C && x.c) C.set(x.c.map(q => Math.round(Math.max(0, Math.min(1, q)) * 255)), i * 4); const w = Object.entries(x.w).sort((a, b) => b[1] - a[1]).slice(0, 4), s = w.reduce((a, q) => a + q[1], 0); w.forEach(([b, q], k) => { J[i * 4 + k] = names.indexOf(b); W[i * 4 + k] = q / s; }); x.p.forEach((q, c) => { bb[0][c] = Math.min(bb[0][c], q); bb[1][c] = Math.max(bb[1][c], q); }); });
+    const prim = d.createPrimitive().setMaterial(d.createMaterial(name)).setIndices(acc('SCALAR', n > 65535 ? new Uint32Array(m.t.flat()) : new Uint16Array(m.t.flat()))).setAttribute('POSITION', acc('VEC3', P)).setAttribute('NORMAL', acc('VEC3', N)).setAttribute('TEXCOORD_0', acc('VEC2', U)).setAttribute('JOINTS_0', acc('VEC4', J)).setAttribute('WEIGHTS_0', acc('VEC4', W)); if (C) prim.setAttribute('COLOR_0', acc('VEC4', C).setNormalized(true)); mesh.addPrimitive(prim); tris += m.t.length;
   }
-  const node = d.createNode('Body').setMesh(mesh).setSkin(skin), sk = skin.getSkeleton(); (sk?.getParentNode()?.getParentNode?.() ? sk.getParentNode() : root.listScenes()[0]).addChild(node);
+  const node = d.createNode('Body').setMesh(mesh).setSkin(skin).setExtras(extras ?? {}), sk = skin.getSkeleton(); (sk?.getParentNode()?.getParentNode?.() ? sk.getParentNode() : root.listScenes()[0]).addChild(node);
   await d.transform(prune({ keepAttributes: true }), unpartition()); await io.write(file, d);
   console.log(file, tris, 'triangles', 'joints', names.length, 'box', bb.map(b => b.map(x => +x.toFixed(2)).join()).join(' .. '), Object.entries(parts).map(([n, m]) => n + ':' + m.t.length).join(' '));
 }
@@ -199,4 +199,80 @@ async function thrall() {
   const back = nearest(O.get(/Male_Peasant_Body/), [0, 1.24, -.4], [0, 0, -1]).p, front = nearest(O.get(/Male_Peasant_Body/), [-.03, 1.3, .4], [0, 0, 1]).p; console.log('wound', back.map(x => +x.toFixed(3)), 'chest', front.map(x => +x.toFixed(3)));
   await write(Q + 'outfits/Male_Peasant.gltf', 'public/assets/thrall.glb', { Outfit: outfit, Skin: keep, Maw: maw, Wrap: wrap, Iron: Mesh3.merge(...iron) });
 }
-const all = { assassin, maid, thrall }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));
+
+// ---------- Tace ----------
+/** A finer face: narrower jaw and nose, fuller lips, larger eyes. How far each place of her head moves, in rest pose. */
+function finer([x, y, z]) {
+  const e = (a, w, n) => Math.exp(-(Math.abs(a / w) ** n)), front = ss(-.075, -.02, z); let dx = -x * front * (.1 * ss(1.605, 1.555, y) + .1 * ss(1.565, 1.535, y)), dy = .0025 * front * ss(1.552, 1.535, y), dz = 0;
+  dx -= x * .2 * e(x, .02, 4) * ss(.028, .038, z) * e(y - 1.602, .018, 4);
+  const lips = e(x, .026, 4) * ss(.018, .03, z) * e(y - 1.5705, .0115, 2); dy += (y - 1.5705) * .42 * lips; dz += .003 * lips * e(x, .016, 2); dx -= x * .08 * lips;
+  for (const s of [1, -1]) { const eye = e(x - s * .031, .021, 4) * e(y - 1.6385, .017, 4) * ss(-.03, -.01, z); dx += (x - s * .031) * .07 * eye; dy += (y - 1.6385) * .16 * eye + .0016 * Math.max(-1, Math.min(1, (s * x - .031) / .012)) * eye; }
+  return [dx, dy, dz];
+}
+/** The upper half of the ear narrows into one long point, up, back and out. Also how far along it a place is. */
+function elven([x, y, z]) {
+  const s = Math.sign(x) || 1, ax = Math.abs(x), up = V.norm([0, .84, -.55]), side = V.norm([0, -.55, -.84]), o = V.sub([0, y, z], [0, 1.626, -.072]);
+  const a = V.dot(o, up), b = V.dot(o, side) + .002, on = ss(.0695, .0745, ax) * ss(-.052, -.062, z) * ss(-.104, -.097, z) * ss(1.668, 1.662, y), k = Math.max(0, Math.min(1.12, a / .028)) * on;
+  const d = V.add(V.add([0, 0, 0], up, .058 * k ** 1.5), side, -b * Math.min(1, k * 1.08) ** 1.2 * .86); d[2] -= .018 * k ** 2.2; d[0] += s * (.02 * k ** 1.3 + .004 * on); return { d, k };
+}
+/** The outermost point of a head seen from its middle, in every direction: what hair lies on. A table, because everything asks for it. */
+function round(m, c, T = 120, A = 60) {
+  const tri = m.t.map(t => t.map(i => V.sub(m.v[i].p, c))), R = new Float32Array(T * (A + 1));
+  for (let j = 0; j <= A; j++) for (let i = 0; i < T; i++) { const t = i / T * TAU, a = Math.max(.001, j / A * 2.5), d = [Math.sin(t) * Math.sin(a), Math.cos(a), Math.cos(t) * Math.sin(a)]; let l = 0; for (const [p, q, r] of tri) { const e1x = q[0] - p[0], e1y = q[1] - p[1], e1z = q[2] - p[2], e2x = r[0] - p[0], e2y = r[1] - p[1], e2z = r[2] - p[2], hx = d[1] * e2z - d[2] * e2y, hy = d[2] * e2x - d[0] * e2z, hz = d[0] * e2y - d[1] * e2x, det = e1x * hx + e1y * hy + e1z * hz; if (Math.abs(det) < 1e-12) continue; const u = -(p[0] * hx + p[1] * hy + p[2] * hz) / det; if (u < 0 || u > 1) continue; const gx = -(p[1] * e1z - p[2] * e1y), gy = -(p[2] * e1x - p[0] * e1z), gz = -(p[0] * e1y - p[1] * e1x), v = (d[0] * gx + d[1] * gy + d[2] * gz) / det; if (v < 0 || u + v > 1) continue; const k = (e2x * gx + e2y * gy + e2z * gz) / det; if (k > l && k < .3) l = k; } R[j * T + i] = l; }
+  return d => { const a = Math.min(2.4999, Math.acos(Math.max(-1, Math.min(1, d[1])))) / 2.5 * A, t = ((Math.atan2(d[0], d[2]) / TAU + 1) % 1) * T, j = Math.floor(a), i = Math.floor(t) % T, u = a - j, v = t - Math.floor(t), at = (y, x) => R[Math.min(A, y) * T + x % T]; return (at(j, i) * (1 - v) + at(j, i + 1) * v) * (1 - u) + (at(j + 1, i) * (1 - v) + at(j + 1, i + 1) * v) * u; };
+}
+const slerp = (a, b, k) => { const o = Math.acos(Math.max(-1, Math.min(1, V.dot(a, b)))); return o < 1e-4 ? [...a] : V.norm(V.add(V.add([0, 0, 0], a, Math.sin((1 - k) * o)), b, Math.sin(k * o))); };
+const curve = (P, n) => Array.from({ length: n }, (_, i) => { const f = i / (n - 1) * (P.length - 1), k = Math.min(P.length - 2, Math.floor(f)), t = f - k, q = j => P[Math.max(0, Math.min(P.length - 1, j))]; return [0, 1, 2].map(c => .5 * (2 * q(k)[c] + (q(k + 1)[c] - q(k - 1)[c]) * t + (2 * q(k - 1)[c] - 5 * q(k)[c] + 4 * q(k + 1)[c] - q(k + 2)[c]) * t * t + (3 * q(k)[c] - q(k - 1)[c] - 3 * q(k + 1)[c] + q(k + 2)[c]) * t ** 3)); });
+async function tace() {
+  const R = load(Q + 'outfits/Female_Ranger.gltf'), B = load(Q + 'base/Superhero_Female_FullBody.gltf'), D = load('public/assets/props.glb'), rest = R.rest, HEAD = { Head: 1 };
+  const fit = m => scaleAbout(m.repose(B.rest, rest), [0, 1.55, -.07], .97), base = fit(B.get(/Superhero_Female/)), part = w => (w.Head ?? 0) + (w.neck_01 ?? 0);
+  const bare = base.clone().clip(x => part(x.w) - .3).clip(x => x.p[1] - 1.43), head = bare.clone().subdivide(), eyes = fit(B.get(/^Eyes/)), brows = fit(B.get(/^Eyebrows/));
+  // What is painted on her face: lips, the shadow around her eyes, lashes, and the warmer tips of her ears
+  const lid = eyes.clone().subdivide().subdivide().v.map(x => x.p);
+  head.each(x => { const [a, b, c] = x.p, q = Math.abs(a), front = c > .02 ? 1 : 0; let near = 1; if (Math.abs(b - 1.638) < .03 && c > -.03) for (const p of lid) near = Math.min(near, V.len(V.sub(p, x.p)));
+    x.c = [Math.exp(-((a / .0205) ** 4)) * Math.exp(-(((b - 1.5705 - .0008 * Math.cos(a / .02 * 3)) / Math.max(.002, .0078 - .0045 * (a / .021) ** 2)) ** 4)) * front, c > -.02 ? Math.exp(-(((q - .031) / .022) ** 4)) * Math.exp(-(((b - 1.6385) / .0135) ** 4)) : 0, ss(.0052, .0014, near), elven(x.p).k]; });
+  for (const m of [head, eyes, brows]) m.move(p => V.add(p, finer(p)));
+  head.move(p => V.add(p, elven(p).d)).normals();
+  for (const s of [1, -1]) { const q = brows.v.filter(x => x.p[0] * s > 0), c = [0, 1, 2].map(i => q.reduce((a, x) => a + x.p[i], 0) / q.length); for (const x of q) x.p = x.p.map((p, i) => c[i] + (p - c[i]) * [.94, .5, .95][i]); }
+  // Hair lies on her head without the ears, so that they stand out of it
+  const c0 = [0, 1.655, -.055], skull = bare.clone(); for (const x of skull.v) if (Math.abs(x.p[0]) > .0675 && x.p[2] < -.02) x.p[0] = Math.sign(x.p[0]) * .0675; const far = round(skull, c0);
+  const dirOf = (t, a) => [Math.sin(t) * Math.sin(a), Math.cos(a), Math.cos(t) * Math.sin(a)], on = (d, up) => V.add(c0, d, far(d) + up);
+  /** How far down from the crown her hair grows */ const line = t => { const c = Math.cos(t), q = Math.abs(Math.atan2(Math.sin(t), c)); return (c > 0 ? 1.52 - .3 * c ** 3 : 1.95 + .1 * c * c) - .36 * Math.exp(-(((q - 1.72) / .24) ** 2)); };
+  /** Where it is combed to: the back of her head, a little to its own side */ const goal = s => V.norm(V.sub([s * .034, 1.672, -.15], c0));
+  const vol = a => .0045 + .0075 * Math.sin(Math.min(1, a / 1.1) * Math.PI * .5 + .5);
+  const scalp = grid(96, 22, (i, j) => { const t = i / 96 * TAU, k = j / 21, a = Math.max(.004, line(t) * k), d = dirOf(t, a), rim = ss(1, .86, k), part = Math.exp(-((d[0] / .05) ** 2)) * ss(-.2, .3, d[2]); return { p: on(d, .001 + vol(a) * rim * (1 - .55 * part) + .0006 * noise(t * 22, k * 2)), w: HEAD }; }, true);
+  scalp.each(x => { const d = V.norm(V.sub(x.p, c0)), g = goal(1), q = [Math.abs(d[0]), d[1], d[2]], s = V.norm(V.cross([0, 1, 0], g)), u = V.cross(g, s); x.uv = [Math.atan2(V.dot(q, s), V.dot(q, u)) * .55, .05 + .28 * Math.acos(Math.max(-1, Math.min(1, V.dot(q, g))))]; });
+  scalp.each(x => { x.c = [1, 0, 0, 0]; });
+  // Locks on top of it, from the hairline and from the parting back over the ears
+  let seed = 11; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = (seed * 48271) % 2147483647) / 2147483647), locks = [];
+  const lock = (P, N, wide, tile, v0, v1, w, arch = .22) => { const n = P.length, m = grid(3, n, (i, j) => { const k = j / (n - 1), T = V.sub(P[Math.min(n - 1, j + 1)], P[Math.max(0, j - 1)]), X = V.norm(V.cross(N[j], T)), b = wide(k), e = i - 1; return { p: V.add(V.add(P[j], X, e * b / 2), N[j], e ? -b * arch * .5 : b * arch * .5), w }; }); m.v.forEach((x, q) => { x.uv = [(tile + .04 + .92 * (q % 3) / 2) / 4, v0 + (v1 - v0) * Math.floor(q / 3) / (n - 1)]; }); return m; };
+  for (const [k, step, lift, tiles] of [[.985, .115, .0035, [1, 2]], [.8, .15, .006, [0, 1]], [.55, .22, .008, [0, 1]], [.28, .42, .009, [0, 1]]]) for (const s of [1, -1]) for (let t = .05; t < 2.15; t += step) {
+    const tt = s * (t + rnd(-.03, .03)), a = line(tt) * k * rnd(.97, 1), d0 = dirOf(tt, a), g = goal(s); g[0] += s * rnd(-.12, .2); const G = V.norm(g), n = 11, P = [], N = [], h = lift + rnd(-.001, .002), ang = Math.acos(V.dot(d0, G)); if (ang < .35) continue;
+    for (let i = 0; i < n; i++) { const q = i / (n - 1), over = Math.max(0, q - .8) / .2, d = slerp(d0, G, Math.min(1, q / .84)); d[1] -= .30 * over * over; d[0] += s * .05 * Math.sin(q * Math.PI) * rnd(.6, 1.2); const u = V.norm(d); P.push(on(u, .0012 + (h + .004 * Math.sin(q * Math.PI)) * ss(0, .16, q) + .006 * over)); N.push(u); }
+    locks.push(lock(P, N, q => .030 * rnd(.92, 1.08) * (.55 + .45 * ss(0, .18, q)) * (1 - .35 * ss(.6, 1, q)), tiles[Math.floor(rnd(0, 1.999))], .02, .62 + rnd(0, .1), HEAD));
+  }
+  // One thin braid on each side, from the temple to the back of her head, where a ring holds both
+  const knot = on(goal(0), .016), braids = [], ring = [];
+  for (const s of [1, -1]) {
+    const path = curve([[s * .054, 1.697, .006], [s * .073, 1.697, -.034], [s * .076, 1.692, -.076], [s * .058, 1.684, -.128], [s * .024, 1.676, -.158], [s * .004, 1.672, -.166]].map((p, i) => { const d = V.norm(V.sub(p, c0)); return on(d, i ? .0135 : .004); }), 40), n = path.length, L = [0]; for (let i = 1; i < n; i++) L.push(L[i - 1] + V.len(V.sub(path[i], path[i - 1])));
+    for (let b = 0; b < 3; b++) { const C = path.map((p, i) => { const N = V.norm(V.sub(p, c0)), T = V.sub(path[Math.min(n - 1, i + 1)], path[Math.max(0, i - 1)]), X = V.norm(V.cross(N, T)), f = L[i] / .0165 * Math.PI + b * TAU / 3, w = .0062 * ss(0, .04, L[i] + .012); return V.add(V.add(p, X, Math.sin(f) * w), N, Math.sin(2 * f) * w * .42); });
+      const m = grid(6, n, (i, j) => { const T = V.norm(V.sub(C[Math.min(n - 1, j + 1)], C[Math.max(0, j - 1)])), N = V.norm(V.sub(C[j], c0)), X = V.norm(V.cross(N, T)), Y = V.cross(T, X), q = i / 6 * TAU, r = .0042 * ss(-.01, .02, L[j]); return { p: V.add(V.add(C[j], X, Math.cos(q) * r), Y, Math.sin(q) * r), w: HEAD }; }, true); m.v.forEach((x, q) => { x.uv = [(q % 6) / 6 * .2 + b * .07, .05 + L[Math.floor(q / 6)] * 3]; x.c = [1, 0, 0, 0]; }); braids.push(m); }
+  }
+  { const N = V.norm(V.sub(knot, c0)), X = [1, 0, 0], Y = V.cross(N, X), o = V.add(knot, N, .0065);
+    ring.push(grid(28, 9, (i, j) => { const t = i / 28 * TAU, q = j / 8 * TAU, d = V.add(V.add([0, 0, 0], X, Math.cos(t)), Y, Math.sin(t)); return { p: V.add(V.add(o, d, .0165 + .0027 * Math.cos(q)), N, .0027 * Math.sin(q)), w: HEAD }; }, true)); }
+  // A collar that stands, where the hood was. Its rim bends with her neck, its foot stays with her coat, and there is no neck where it hides it.
+  const no = [0, 1.478, -.075], out = [], collar = grid(48, 8, (i, r) => { const t = i / 48 * TAU, h = r / 5, k = Math.min(1, h), c = Math.cos(t), d = [Math.sin(t), 0, c], o = V.add(no, [0, 1, 0], .046 - .066 * h), up = out[r * 48 - 48 + i], at = cast(base, o, d, up ? up.l + .006 : .16), l = up ? Math.min(at.l || 1, up.l + (r > 5 ? -.004 : .004)) : at.l; out[r * 48 + i] = { l, w: up?.w ?? at.w }; const w = { ...out[i].w }; for (const b in w) w[b] *= 1 - k; w.spine_03 = (w.spine_03 ?? 0) + k; return { p: V.add(V.add(o, d, l + .008 + .016 * k * k + .003 * (1 - k) ** 2), [0, 1, 0], -.012 * Math.max(0, c) * (1 - k)), w }; }, true), neckline = collar.clone(); collar.shell(.0018, .0022); woven(collar);
+  head.clip(x => x.p[1] - 1.482);
+  const outfit = Mesh3.merge(...Object.keys(R.meshes).filter(n => !/Hood|Pauldrons/.test(n)).map(n => R.meshes[n].clone()));
+  // For the hair that moves (src/fx/Hair.ts): how far out her head reaches in every direction with the hair that lies on it, and places all over her shoulders, back and chest that know which way is out
+  const crown = round(Mesh3.merge(skull.clone().clip(x => x.p[1] - 1.55), scalp.clone()), c0), HT = 24, HA = 12, cm = x => Math.round(x * 1e4) / 1e4, solid = { mid: c0, turns: HT, downs: HA, far: Array.from({ length: HT * (HA + 1) }, (_, q) => cm(crown(dirOf((q % HT) / HT * TAU, Math.max(.001, Math.floor(q / HT) / HA * 2.5))))), spots: [] };
+  const over = Mesh3.merge(R.get(/Female_Ranger_Body$/), R.get(/Female_Ranger_Arms$/), neckline, bare.clone().clip(x => (x.p[2] < -.07 && Math.abs(x.p[0]) < .06 ? 1.605 : 1.535) - x.p[1])).clip(x => x.p[1] - 1.04).clip(x => .31 - Math.abs(x.p[0])).normals(), spots = [];
+  // which way is out is what the places around it agree on: hems and seams have edges that look aside
+  const mean = over.v.map(x => { let n = [0, 0, 0]; for (const y of over.v) { const d = V.len(V.sub(x.p, y.p)); if (d < .05) n = V.add(n, y.n, 1 - d / .05); } return V.norm(n); }), agree = over.v.filter((x, i) => V.dot(x.n, mean[i]) > .6); over.v.forEach((x, i) => { x.n = mean[i]; });
+  // outermost first, so that what lies under something else is left out
+  for (const x of agree.slice().sort((a, b) => V.dot(V.sub(b.p, [0, 1.3, -.04]), b.n) - V.dot(V.sub(a.p, [0, 1.3, -.04]), a.n))) if (x.n[1] < .985 && !spots.some(q => V.len(V.sub(q.p, x.p)) < .034)) spots.push(x);
+  for (const x of spots) { const w = Object.entries(x.w).filter(([b]) => b !== 'root').sort((a, b) => b[1] - a[1]).slice(0, 3), sum = w.reduce((a, q) => a + q[1], 0); solid.spots.push({ p: x.p.map(cm), n: x.n.map(cm), w: w.map(([b, q]) => [b, cm(q / sum)]) }); }
+  await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/tace.glb', { Outfit: outfit, Skin: head, Eyes: eyes, Brows: brows, Hair: Mesh3.merge(scalp, ...locks, ...braids), Steel: Mesh3.merge(...ring), Strap: collar }, { solid });
+  console.log(spots.length, 'spots');
+}
+const all = { assassin, maid, tace, thrall }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));

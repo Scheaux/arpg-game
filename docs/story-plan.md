@@ -251,10 +251,16 @@ Drawn on her own body in Blender on 24 December 2026, four outfits; the pictures
 
 **What it takes, on what we have:**
 
-- **Hair** does not exist yet. Cards with a drawn texture, not single hairs. The braids and the part on her head are stiff, what hangs down moves like the cloak.
+- **Head, hair and ears are built,** see below.
 - **The mantle:** some 300 feathers in one mesh, on a handful of points that swing. The cloak's cloth can lend its method.
 - **The hip cloth** is the maid's skirt, a quarter of it (`src/fx/Skirt.ts`).
-- **Ears and face** are moved points on the head we have, in `tools/build-characters.mjs`.
+
+**What is built of her** (`tace()` in `tools/build-characters.mjs`, `src/fx/Hair.ts`, `taceMaterials` in `src/fx/characters.ts`, `tools/checks/hair.mjs`): play her with `?hero=tace`, or under *Heroine* in the panel. She still wears the hooded assassin's clothes, without the hood.
+
+- Face and ears are moved points on the head we had. Lips, lashes, shadow and ear tips are colours on the points.
+- What lies on her head is stiff: a cap, about 70 strips combed back and the two braids, held by a ring. What hangs down is 11 strands of 13 points and a lock beside each ear, with 49 strips drawn along them (`hair.webp`, from `tools/build-textures.mjs`).
+- Hair stays out of her by some 260 spots on her neck, shoulders, back and chest that know which way is out. The build tool puts them there from what she wears. **New clothes need nothing else, but the mantle does:** its feathers move, and the hair has to lie on them.
+- She turns faster than hair can follow. Left to itself it wound around her throat like a scarf. So it takes up part of what she does at once, may swing only so far from how it is combed, and does not fold up.
 
 **The maid** (`maid()` in `tools/build-characters.mjs`, `src/fx/Skirt.ts`, `src/fx/knife.ts`, `maidMaterials` in `src/fx/characters.ts`) is the one who is played today. The hooded assassin is under *Heroine* in the panel, or `?hero=assassin`. Both stay selectable until the new one is better than they are. What was learned with the skirt:
 
@@ -269,7 +275,7 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 | Step | What | Status |
 |---|---|---|
 | 1 | The maid: dress, skirt, apron, cap, kitchen knives | **done**. Replaced by step 2 |
-| 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | can start |
+| 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | head, hair and ears are built. Next: the leather |
 | 3 | **The guard,** the first living enemy: a sword and a torch. **He underestimates her, the others watch, and the last one may run.** The clips are there (`Sword_Regular_*`, `Sword_Block`, `Idle_Torch_Loop`, `Idle_FoldArms_Loop`). He can be cut apart, but does not fight on and does not come back | can start |
 | 4 | **Hunger** and feeding on him. A switch in the panel until there is a den | after 3 |
 | 5 | **The gravekeeper,** the fight: what is written above, up to his knees | after 3 |

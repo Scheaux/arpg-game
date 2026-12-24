@@ -621,7 +621,7 @@ export const bindMaterials = (root: Object3D, f: (name: string) => any, body?: B
     const m = o as SkinnedMesh;
     if (m.isMesh) {
       if (body) m.userData.body = body;
-      m.material = f((m.material as any).name);
+      m.material = f((m.userData.part = (m.material as any).name));
       m.castShadow = m.receiveShadow = true;
       m.frustumCulled = false;
     }

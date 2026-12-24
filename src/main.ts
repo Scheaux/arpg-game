@@ -54,7 +54,8 @@ import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ClipBank } from './anim/pose';
-import { assassinMaterials, loadCharTextures, maidMaterials, thrallMaterials } from './fx/characters';
+import { assassinMaterials, loadCharTextures, maidMaterials, taceMaterials, thrallMaterials } from './fx/characters';
+import { Hair, solidOf } from './fx/Hair';
 import { Skirt } from './fx/Skirt';
 import { kitchenKnife } from './fx/knife';
 import { floorMaterial, sharedUniforms } from './fx/materials';
@@ -183,9 +184,9 @@ const rim = new DirectionalLight(0x8fb0ff, 3.1);
 rim.position.set(6, 6, -8);
 if (!look) scene.add(rim);
 
-/** Who is played: ?hero=maid or ?hero=assassin */
-const HEROES = { maid: 'Maid', assassin: 'Assassin' },
-  who = params.get('hero') === 'assassin' ? 'assassin' : 'maid';
+/** Who is played: ?hero=maid, tace or assassin */
+const HEROES = { maid: 'Maid', tace: 'Tace', assassin: 'Assassin' },
+  who = (Object.keys(HEROES).find(h => h === params.get('hero')) ?? 'maid') as keyof typeof HEROES;
 const L = new GLTFLoader(),
   [[clipsG, heroG, thrallG, props], tex] = await Promise.all([
     Promise.all(['enemy_and_clips', who, 'thrall', 'props'].map(n => L.loadAsync(`assets/${n}.glb`))),
@@ -199,7 +200,7 @@ steel.traverse(o => {
   const m = o as Mesh;
   if (m.isMesh) {
     m.castShadow = true;
-    if (who === 'assassin') (m.material as MeshStandardMaterial).envMapIntensity = 6;
+    if (who !== 'maid') (m.material as MeshStandardMaterial).envMapIntensity = 6;
   }
 });
 let hers: ((n: string) => any) | undefined;
@@ -208,7 +209,11 @@ const ghostSrc = clone(heroG.scene),
     bank,
     heroG.scene,
     steel,
-    who === 'maid' ? (rig, u) => new Skirt(rig, (hers = maidMaterials(u, tex))('Skirt'), hers('Apron')) : undefined,
+    who === 'maid'
+      ? (rig, u) => new Skirt(rig, (hers = maidMaterials(u, tex))('Skirt'), hers('Apron'))
+      : who === 'tace'
+        ? (rig, u, glare) => new Hair(rig, (hers = taceMaterials(u, tex, glare))('Loose'), solidOf(heroG.scene))
+        : undefined,
   );
 bindMaterials(heroG.scene, (hers ??= assassinMaterials(hero.u, tex)));
 const thrallLook = thrallMaterials(sharedUniforms(), tex);
