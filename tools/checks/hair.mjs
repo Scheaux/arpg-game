@@ -6,7 +6,7 @@ export const run = () => {
     W = lab.world,
     h = lab.hero,
     E = lab.enemies,
-    S = h.cloak,
+    S = h.cloak.parts[0],
     V = h.pos.constructor,
     v = new V(),
     n = new V(),
@@ -223,7 +223,7 @@ export const run = () => {
 };
 /** What it costs, ms: a step, and making the picture of it. */
 export const alone = () => {
-  const S = lab.hero.cloak,
+  const S = lab.hero.cloak.parts[0],
     each = f => {
       const t = [];
       for (let k = 0; k < 7; k++) {

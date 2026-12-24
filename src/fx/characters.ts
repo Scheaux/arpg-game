@@ -6,6 +6,7 @@ import {
   positionView,
   clamp,
   float,
+  fract,
   max,
   min,
   mix,
@@ -370,14 +371,15 @@ export function wrapMaterial(
   m.normalNode = bump(vec2(0.5), d.rg, float(0.9));
   return effects(m, u);
 }
-export function strapMaterial(u: BodyU, T: CharTextures) {
+export function strapMaterial(u: BodyU, T: CharTextures, light = 1) {
   const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
     n = fbm(vec3(30, 30, 30), 4),
     scratch = smoothstep(0.6, 0.72, fbm(vec3(90, 22, 90), 2)),
     d = texture(T.leather, uv().mul(9));
   m.colorNode = mix(vec3(0.011, 0.0078, 0.0065), vec3(0.036, 0.023, 0.016), n)
     .mul(d.b.mul(0.5).add(0.65))
-    .add(vec3(0.034, 0.024, 0.017).mul(scratch));
+    .add(vec3(0.034, 0.024, 0.017).mul(scratch))
+    .mul(light);
   m.roughnessNode = mix(float(0.42), float(0.68), n);
   return effects(m, u);
 }
@@ -560,15 +562,93 @@ export function hairMaterial(u: BodyU, T: CharTextures, p: any, solid: any) {
   m.aoNode = tone.mul(0.6).add(0.4);
   return effects(m, u, max(t.a, solid).greaterThan(0.42), p);
 }
+/** Close-fitting black leather. The points say how far it stands out and is rubbed (x), and which part it is (z: 0 jerkin, .5 trousers, 1 gloves and boots). */
+export function taceLeather(u: BodyU, T: CharTextures) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    paint = attribute('color', 'vec4') as any,
+    part = paint.z,
+    ax = abs(P.x),
+    d = texture(T.leather, uv().mul(11)),
+    big = fbm(6, 4),
+    fine = fbm(52, 2),
+    is = (a: number): any => smoothstep(0.2, 0.1, abs(part.sub(a))),
+    /** A seam along f = 0, f in m: a groove with a rubbed ridge and stitches beside it */
+    seam = (f: any): any => vec2(smoothstep(0.0022, 0.0008, abs(f)), smoothstep(0.0014, 0.0004, abs(abs(f).sub(0.0052)))),
+    curve = smoothstep(1.08, 1.42, P.y),
+    body = seam(ax.sub(mix(float(0.052), float(0.092), curve)))
+      .add(seam(P.x).mul(smoothstep(-0.05, -0.09, P.z)))
+      .mul(is(0))
+      .mul(smoothstep(1.47, 1.45, P.y)),
+    legs = seam(P.z.add(0.035))
+      .mul(is(0.5))
+      .mul(smoothstep(0.1, 0.13, ax)),
+    limbs = seam(P.z.add(0.075))
+      .mul(is(1))
+      .mul(smoothstep(0.12, 0.2, P.y))
+      .mul(ax.lessThan(0.58).select(1, 0)),
+    line: any = clamp(body.add(legs).add(limbs), 0, 1),
+    stitch = line.y.mul(smoothstep(0.35, 0.55, abs(fract(P.y.add(P.x).mul(95)).sub(0.5)).mul(2)));
+  const rub = clamp(paint.x.mul(0.75).add(stitch.mul(0.25)), 0, 1).mul(smoothstep(0.25, 0.6, fine.mul(0.5).add(big.mul(0.5)))),
+    scratch = smoothstep(0.64, 0.72, fbm(vec3(110, 26, 110), 2)).mul(0.5),
+    // creases where it bends: knees, elbows, waist
+    bend = max(smoothstep(0.09, 0, abs(P.y.sub(0.57))), smoothstep(0.05, 0, abs(ax.sub(0.375)))),
+    crease = smoothstep(0.6, 0.75, fbm(vec3(12, 95, 12), 2))
+      .mul(bend)
+      .mul(0.7);
+  let col: any = mix(vec3(0.0065, 0.0065, 0.008), vec3(0.03, 0.028, 0.031), big.mul(0.6).add(fine.mul(0.4)))
+    .mul(d.b.mul(0.7).add(0.55))
+    .mul(mix(float(1), float(1.35), is(0.5)));
+  col = col.add(vec3(0.075, 0.062, 0.055).mul(max(rub, scratch.mul(0.35)))).mul(float(1).sub(max(line.x, crease).mul(0.75)));
+  const dust = smoothstep(0.4, 0.02, P.y)
+    .mul(smoothstep(0.35, 0.75, fbm(9, 4)))
+    .mul(0.6);
+  m.colorNode = mix(col, vec3(0.05, 0.043, 0.036), dust);
+  m.roughnessNode = clamp(
+    mix(float(0.47), float(0.72), fine).add(crease.mul(0.2)).add(dust.mul(0.4)).add(is(0.5).mul(0.12)).sub(rub.mul(0.05)),
+    0.2,
+    1,
+  );
+  m.normalNode = bump(vec2(0.5), d.rg, float(0.75));
+  m.aoNode = float(1).sub(line.x.mul(0.6));
+  return effects(m, u);
+}
+/** The torn cloth on her hip: old dark red, nearly black where it is wet from the ground. */
+export function ragMaterial(u: BodyU, T: CharTextures) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    p = attribute('rest', 'vec3') as any,
+    t = uv(),
+    d = texture(T.cloth, t.mul(vec2(5, 8))),
+    f = (s: any, o = 3): any => mx_fractal_noise_float(p.mul(s), o).mul(0.5).add(0.5),
+    big = f(8, 4),
+    fine = f(vec3(60, 14, 60), 2);
+  let col: any = mix(vec3(0.02, 0.0028, 0.004), vec3(0.085, 0.0085, 0.011), big.mul(0.5).add(fine.mul(0.5))).mul(d.b.mul(0.8).add(0.5));
+  col = mix(col, vec3(0.018, 0.009, 0.008), smoothstep(0.55, 1, t.y.add(big.mul(0.3)).sub(0.1)).mul(0.75));
+  m.colorNode = col;
+  m.roughnessNode = float(0.93);
+  m.normalNode = bump(vec2(0.5), d.rg, float(0.8));
+  // long tears from the hem up, frayed sides, a few holes
+  const tear = mx_fractal_noise_float(vec2(t.x.mul(9), t.y.mul(1.1)), 2)
+      .mul(0.42)
+      .add(mx_fractal_noise_float(vec2(t.x.mul(46), t.y.mul(5)), 2).mul(0.08)),
+    side = min(t.x, float(1).sub(t.x)).sub(
+      mx_fractal_noise_float(vec2(t.y.mul(9), t.x.mul(3)), 2)
+        .mul(0.035)
+        .add(0.012),
+    ),
+    hole = f(vec3(13, 9, 13), 3).add(t.y.mul(0.09));
+  return effects(m, u, t.y.add(tear).lessThan(0.93).and(side.greaterThan(0)).and(hole.lessThan(0.87)), p);
+}
 export function taceMaterials(u: BodyU, T: CharTextures, glare: any): (n: string) => any {
   const M: Record<string, any> = {
-    Outfit: assassinOutfit(u, T),
+    Outfit: taceLeather(u, T),
+    Cloth: woolMaterial(u, T, P, uv(), 0.45),
+    Rag: ragMaterial(u, T),
     Skin: taceSkin(u, T),
     Eyes: taceEyes(u, T, glare),
     Brows: bodyMaterial(u, { color: 0x8d8b94, rough: 0.7 }),
     Hair: hairMaterial(u, T, P, (attribute('color', 'vec4') as any).x),
     Loose: hairMaterial(u, T, attribute('rest', 'vec3'), float(0)),
-    Strap: strapMaterial(u, T),
+    Strap: strapMaterial(u, T, 2.1),
     Steel: bodyMaterial(u, { color: 0x9aa3ae, rough: 0.3, metal: 1, grain: 30 }),
     Brass: bodyMaterial(u, { color: 0x6b4a22, rough: 0.45, metal: 1 }),
     Grip: bodyMaterial(u, { color: 0x1a120e, rough: 0.85, grain: 90 }),

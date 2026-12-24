@@ -452,7 +452,7 @@ These need decisions from the owner first.
 
 - **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first four steps are built, all but the last can start.
 - **Running and walking** too: [walking-plan.md](walking-plan.md). Its first four steps are built, the last one needs a decision.
-- **A story**: [story-plan.md](story-plan.md) the heroine is a vampire in a guild of thieves who kill for three churches and make it look like beasts. Ten steps. The maid of the first one is built, and is to be replaced in the second: the new heroine's head and hair are done.
+- **A story**: [story-plan.md](story-plan.md) the heroine is a vampire in a guild of thieves who kill for three churches and make it look like beasts. Ten steps. The maid of the first one is built, and is to be replaced in the second: the new heroine is done but for her feather mantle.
 
 ## For the owner: how to hand this out
 

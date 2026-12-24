@@ -33,12 +33,12 @@ const box = (o, [x, y, z], [a, b, c], w) => sweep([-c, c].map(k => ({ o: V.add(o
 function chain(a, b, w, size = .021, wire = .0042) { const d = V.sub(b, a), L = V.len(d), n = Math.max(1, Math.round(L / (size * 1.35))), [x, y, z] = basis(d), out = []; for (let i = 0; i < n; i++) { const c = V.add(a, z, L * (i + .5) / n), s = i % 2 ? x : y, o = V.cross(s, z); out.push(sweep(Array.from({ length: 12 }, (_, j) => { const t = j / 12 * TAU, p = V.add(V.add(c, z, Math.cos(t) * size), s, Math.sin(t) * size * .62), r = V.norm(V.sub(p, c)); return { o: p, x: r, y: o }; }), Array.from({ length: 6 }, (_, j) => [Math.cos(j / 6 * TAU) * wire, Math.sin(j / 6 * TAU) * wire]), w, true)); } return Mesh3.merge(...out); }
 /** A belt pulled tight around a body: rays find the outermost surface, then the loop is tightened so it bridges hollows.
  *  o: centre, x/y: the plane of the loop, arc: [from, to] in radians (omit for a closed belt). */
-function belt(m, o, x, y, half, th, arc, n = 72, reach = .5) {
+function belt(m, o, x, y, half, th, arc, n = 72, reach = .5, taut = 30) {
   const N = V.norm(V.cross(x, y)), rows = [-1, 0, 1], closed = !arc, [a0, a1] = arc ?? [0, TAU], hits = [];
   for (let i = 0; i < n; i++) { const t = a0 + (a1 - a0) * i / (closed ? n : n - 1), d = V.norm(V.add(V.add([0, 0, 0], x, Math.cos(t)), y, Math.sin(t))); hits.push(rows.map(k => { const O = V.add(o, N, k * half); let best = 0, w = null; for (const [A, B, C] of m.t) { const a = m.v[A], b = m.v[B], c = m.v[C], e1 = V.sub(b.p, a.p), e2 = V.sub(c.p, a.p), h = V.cross(d, e2), q = V.dot(e1, h); if (Math.abs(q) < 1e-12) continue; const s = V.sub(O, a.p), u = V.dot(s, h) / q; if (u < 0 || u > 1) continue; const g = V.cross(s, e1), v = V.dot(d, g) / q; if (v < 0 || u + v > 1) continue; const l = V.dot(e2, g) / q; if (l > best && l < reach) { best = l; w = Mesh3.lerp(Mesh3.lerp(a, b, u + v > 1e-6 ? u / (u + v + (1 - u - v)) : 0), c, v).w; } } return { l: best, w }; })); hits[i].d = d; }
   const at = i => closed ? hits[(i + n) % n] : hits[Math.max(0, Math.min(n - 1, i))]; for (const h of hits) for (const q of h) if (!q.w) { const g = hits.flat().find(z => z.w); q.w = g.w; q.l = g.l; }
   let R = hits.map(h => Math.max(...h.map(q => q.l))); const pick = (A, i) => closed ? A[(i + n) % n] : A[Math.max(0, Math.min(n - 1, i))];
-  for (let s = 0; s < 30; s++) R = R.map((q, i) => Math.max(q, (pick(R, i - 1) + pick(R, i + 1)) / 2)); for (let s = 0; s < 3; s++) R = R.map((q, i) => (q * 2 + pick(R, i - 1) + pick(R, i + 1)) / 4);
+  for (let s = 0; s < taut; s++) R = R.map((q, i) => Math.max(q, (pick(R, i - 1) + pick(R, i + 1)) / 2)); for (let s = 0; s < 3; s++) R = R.map((q, i) => (q * 2 + pick(R, i - 1) + pick(R, i + 1)) / 4);
   const mesh = new Mesh3(), prof = [[-1, -.004], [-1, th * .6], [-.82, th], [.82, th], [1, th * .6], [1, -.004]], len = TAU * .15; // cross-section of a leather strap
   for (let i = 0; i < n; i++) for (const [k, up] of prof) { const h = at(i), w = {}; for (const j of [-2, -1, 0, 1, 2]) for (const q of at(i + j)) for (const b in q.w) w[b] = (w[b] ?? 0) + q.w[b] / 15; mesh.v.push({ p: V.add(V.add(o, N, k * half), h.d, R[i] + up), n: [0, 0, 0], uv: [i / n * len * 2, k * half * 2], w }); }
   for (let i = 0; i < (closed ? n : n - 1); i++) for (let j = 0; j < 5; j++) { const a = i * 6 + j, b = ((i + 1) % n) * 6 + j; mesh.t.push([a, a + 1, b + 1], [a, b + 1, b]); }
@@ -223,6 +223,58 @@ function round(m, c, T = 120, A = 60) {
 }
 const slerp = (a, b, k) => { const o = Math.acos(Math.max(-1, Math.min(1, V.dot(a, b)))); return o < 1e-4 ? [...a] : V.norm(V.add(V.add([0, 0, 0], a, Math.sin((1 - k) * o)), b, Math.sin(k * o))); };
 const curve = (P, n) => Array.from({ length: n }, (_, i) => { const f = i / (n - 1) * (P.length - 1), k = Math.min(P.length - 2, Math.floor(f)), t = f - k, q = j => P[Math.max(0, Math.min(P.length - 1, j))]; return [0, 1, 2].map(c => .5 * (2 * q(k)[c] + (q(k + 1)[c] - q(k - 1)[c]) * t + (2 * q(k - 1)[c] - 5 * q(k)[c] + 4 * q(k + 1)[c] - q(k + 2)[c]) * t * t + (3 * q(k)[c] - q(k - 1)[c] - 3 * q(k + 1)[c] + q(k + 2)[c]) * t ** 3)); });
+/** Close-fitting black leather, cut from her own body: a jerkin, trousers, gloves to over the elbow and boots to over the knee, two belts and a strap of knives.
+ *  Colours on the points: how far they stand out and are rubbed, how deep they lie, and which part it is: 0 jerkin, .5 trousers, 1 gloves and boots. */
+function leathers(R, B, D) {
+  const rest = R.rest, j = b => org(rest, b), body = B.get(/Superhero_Female/).repose(B.rest, rest), arm = x => x.p[1] < 1.2 ? -1 : Math.abs(x.p[0]) - (.158 + .1 * (x.p[1] - 1.4));
+  const mark = (m, part, rub = () => 0) => m.each(x => { x.c = [rub(x), 0, part, 0]; });
+  // The hands are the heroic kind and get smaller
+  for (const s of [1, -1]) { const h = j(s > 0 ? 'hand_l' : 'hand_r'); body.move(p => { const a = p[0] * s - h[0] * s; if (p[0] * s < .3) return p; const k = 1 - .14 * ss(-.03, .03, a); return [0, 1, 2].map(i => h[i] + (p[i] - h[i]) * (i ? k : a > 0 ? k : 1)); }); }
+  const torso = body.clone().clip(x => .02 - arm(x)).clip(x => x.p[1] - .93).clip(x => 1.5 - x.p[1]).subdivide();
+  // Jerkin: stiff leather, laced flat over the chest, and it bridges what is hollow
+  torso.move(p => { const f = ss(1.13, 1.2, p[1]) * ss(1.44, 1.36, p[1]); return p[2] > .035 ? [p[0], p[1], p[2] - (p[2] - .035) * .42 * f] : p; });
+  { const cols = new Map(), high = (x, y) => { let z = -1; for (const [k, q] of cols.get(Math.round(y / .012)) ?? []) if (Math.abs(k - Math.abs(x)) < .012) z = Math.max(z, q); return z; };
+    for (const x of torso.v) if (x.n[2] > .1) { const k = Math.round(x.p[1] / .012); (cols.get(k) ?? cols.set(k, []).get(k)).push([Math.abs(x.p[0]), x.p[2]]); }
+    // between the two sides of the chest it is as far out as they are
+    torso.move((p, n) => { if (n[2] < .1 || p[1] < 1.14 || p[1] > 1.42) return p; const w = ss(.085, .055, Math.abs(p[0])) * ss(1.14, 1.2, p[1]) * ss(1.42, 1.36, p[1]), z = high(.066, p[1]); return z > p[2] ? [p[0], p[1], p[2] + (z - p[2]) * .8 * w] : p; }); }
+  const jerkin = drape(torso.normals().clone(), .0065, 40).clip(x => -arm(x)).clip(x => 1.472 - x.p[1]).clip(x => x.p[1] - 1.05), cut = jerkin.clone(); mark(jerkin, 0, x => arm(x) > -.006 && x.p[1] > 1.2 ? .8 : 0); jerkin.shell(.0022, .004);
+  // What hangs from her hips goes along with a thigh only half as far as her skin does
+  const hipped = (m, k = () => .5) => m.each(x => { const w = { ...x.w }, q = k(x); for (const b of ['thigh_l', 'thigh_r']) if (w[b]) { w.pelvis = (w.pelvis ?? 0) + w[b] * (1 - q); w[b] *= q; } x.w = w; });
+  // Below the waist it goes on as a short coat tail, open in front, longest behind
+  const lower = body.clone().clip(x => 1.12 - x.p[1]).clip(x => x.p[1] - .8).clip(x => .3 - Math.abs(x.p[0])), T0 = .2, tail = (() => {
+    const C = 60, Rw = 9, L = [], hem = t => { const c = Math.cos(t); return .905 + .045 * ss(-.2, 1, c) + .075 * ss(.8, 1, c); }, y = (i, j) => 1.075 - (1.075 - hem(T0 + (TAU - 2 * T0) * i / (C - 1))) * j / (Rw - 1), dir = i => { const t = T0 + (TAU - 2 * T0) * i / (C - 1); return [Math.sin(t), 0, Math.cos(t)]; };
+    const hit = Array.from({ length: Rw }, (_, j) => Array.from({ length: C }, (_, i) => cast(lower, [0, y(i, j), -.035], dir(i)))); let D = hit.map(q => q.map(h => h.l));
+    for (let q = 0; q < 14; q++) D = D.map((R, j) => R.map((l, i) => Math.max(l, (R[Math.max(0, i - 1)] + R[Math.min(C - 1, i + 1)]) / 2, j ? D[j - 1][i] : 0)));
+    return grid(C, Rw, (i, j) => { const w = {}; for (const k of [-2, -1, 0, 1, 2]) { const h = hit[j][Math.max(0, Math.min(C - 1, i + k))]; for (const b in h.w) w[b] = (w[b] ?? 0) + h.w[b] / 5; } return { p: V.add([0, y(i, j), -.035], dir(i), D[j][i] + .009 + .005 * ss(2, 0, j) + .014 * (j / (Rw - 1)) ** 1.5), w }; });
+  })(); hipped(tail, x => .5 + .4 * ss(.99, .91, x.p[1])); mark(tail, 0); tail.v.forEach((x, i) => { const c = i % 60, r = Math.floor(i / 60); if (r === 8 || c === 0 || c === 59) x.c = [.9, 0, 0, 0]; }); tail.shell(.002, .003); const hips0 = tail.clone(); tail.v.forEach(x => { x.uv = [Math.atan2(x.p[0], x.p[2] + .035) * .16, x.p[1]]; });
+  // Dark cloth between the jerkin and the gloves
+  const sleeves = body.clone().clip(x => arm(x) + .012).clip(x => .36 - Math.abs(x.p[0])).clip(x => x.p[1] - 1.2).subdivide(); sleeves.move((p, n) => { const a = Math.abs(p[0]); return V.add(p, n, .0045 + .003 * Math.sin(a * 190 + 3 * noise(p[1] * 25, p[2] * 25)) * ss(.2, .3, a) + .003 * noise(p[0] * 30, p[1] * 30, p[2] * 30)); }).normals(); const under = sleeves.clone(); woven(sleeves, 1);
+  // Two plates on each shoulder
+  const plates = []; for (const s of [1, -1]) for (const [a, b, up] of [[.142, .2, .013], [.182, .243, .009]]) { const m = body.clone().clip(x => x.p[1] - 1.36).clip(x => x.p[0] * s - .1).clip(x => .3 - x.p[0] * s).subdivide().subdivide().clip(x => x.p[0] * s - a).clip(x => b - .022 * ((x.p[2] + .075) / .055) ** 2 - x.p[0] * s).clip(x => x.p[1] - 1.392 - .012 * ss(a, b, x.p[0] * s)); m.smooth(.5, 4).normals(); m.move((p, n) => V.add(p, n, up + .004 * ss(b - .02, b, p[0] * s))).normals(); mark(m, 0, x => ss(b - .02, b - .002, x.p[0] * s)); plates.push(m.shell(.0015, .004)); }
+  // Gloves, with a cuff that stands off a little
+  const gloves = body.clone().clip(x => Math.abs(x.p[0]) - .338); gloves.move((p, n) => V.add(p, n, .0022 + .0055 * ss(.39, .345, Math.abs(p[0])))).normals(); mark(gloves, 1, x => ss(.36, .342, Math.abs(x.p[0]))); gloves.shell(.0012, .004);
+  // Trousers
+  const legs = body.clone().clip(x => 1.03 - x.p[1]).clip(x => x.p[1] - .5).clip(x => .3 - Math.abs(x.p[0])), trousers = drape(legs, .004, 8); mark(trousers, .5);
+  // Boots: a shaft over the knee, on the ranger's feet without their buckles
+  const foot = whole(R.get(/Female_Ranger_Feet_Boots/), .1).clip(x => .1 - x.p[1]); foot.move(p => { const s = Math.sign(p[0]), k = 1 - .1 * ss(.08, .2, p[1]); return [s * .084 + (p[0] - s * .084) * k, p[1], -.05 + (p[2] + .05) * k]; }).normals(); mark(foot, 1, x => ss(.03, .012, x.p[1]) * .5);
+  const top = p => .66 - .055 * ss(.02, -.1, p[2]), shaft = drape(body.clone().clip(x => .3 - Math.abs(x.p[0])).clip(x => .72 - x.p[1]).clip(x => x.p[1] - .06).subdivide(), .008, 10).clip(x => top(x.p) - x.p[1]).clip(x => x.p[1] - .078); shaft.move((p, n) => V.add(p, n, .006 * ss(.05, 0, top(p) - p[1]) + .006 * ss(.13, .09, p[1]) + .0025 * Math.sin(p[1] * 150 + 2 * noise(p[0] * 30, p[2] * 30)) * ss(.3, .2, p[1]))).normals(); mark(shaft, 1, x => ss(.02, .003, top(x.p) - x.p[1])); shaft.shell(.0015, .004);
+  // Belts
+  const straps = [], steel = [], grip = [], hips = Mesh3.merge(cut.clone(), hips0), blade = D.get(/Steel/), handle = D.get(/Grip/);
+  const buckle = (h, up, w, a = .017, b = .021) => { const z = h.n, y = V.norm(V.add(up, z, -V.dot(up, z))), x = V.cross(y, z), o = V.add(h.p, z, .003); steel.push(sweep([[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => ({ o: V.add(V.add(o, x, p), y, q), x: V.norm(V.add(V.add([0, 0, 0], x, Math.sign(p)), y, Math.sign(q))), y: z })), [[-.0032, -.0022], [.0032, -.0022], [.0032, .0022], [-.0032, .0022]], w, true), box(V.add(o, x, .004), [y, z, x], [.0016, .0016, a * .8], w)); };
+  const waist = belt(cut, [0, 1.085, -.03], [1, 0, 0], [0, 0, 1], .021, .0065, [-1.5 * Math.PI, .5 * Math.PI], 72); straps.push(waist.mesh); buckle(waist.at(-1.5 * Math.PI + .02), [0, 1, 0], { spine_01: .8, pelvis: .2 });
+  const lx = V.norm([1, -.2, 0]), low = belt(hips, [0, 1.012, -.035], lx, [0, 0, 1], .0145, .008, [-1.5 * Math.PI, .5 * Math.PI], 72); hipped(low.mesh); straps.push(low.mesh); buckle(low.at(.42 * Math.PI), [0, 1, 0], low.at(.42 * Math.PI).w, .014, .017);
+  // A strap of five knives across her chest, three more behind her right hip
+  const sx = V.norm([.66, -.75, 0]), chest = belt(cut, [.012, 1.3, -.03], sx, [0, 0, 1], .0165, .006, null, 96, .5, 8), knife = (h, up, k) => { const out = V.norm([h.n[0], h.n[1] * .3, h.n[2]]), o = V.add(h.p, out, .0045), side = V.norm(V.cross(up, out)); steel.push(place(blade, V.add(o, up, -.004 * k), up, out, .34 * k, h.w)); grip.push(place(handle, V.add(o, up, -.012 * k), up, out, .55 * k, h.w)); straps.push(box(V.add(o, up, .014 * k), [side, up, V.cross(side, up)], [.0125 * k, .012 * k, .0055], h.w)); };
+  straps.push(chest.mesh); for (let i = 0; i < 5; i++) knife(chest.at(.98 + i * .27), V.norm([-.42, -1, 0]), 1);
+  for (let i = 0; i < 3; i++) knife(low.at(-Math.PI * .98 + i * .2), V.norm([-.16, -1, .06]), 1.15);
+  // The jerkin closes left of the middle, with six small straps
+  for (let i = 0; i < 6; i++) { const y = 1.135 + i * .056, at = cast(cut, [.026, y, -.05], [0, 0, 1]), h = { p: [.026, y, -.05 + at.l], n: [0, 0, 1], w: at.w }; const l = cast(cut, [.004, y, -.05], [0, 0, 1]).l, q = cast(cut, [.05, y, -.05], [0, 0, 1]).l, x = V.norm([.046, 0, q - l]), n = V.norm(V.cross(x, [0, 1, 0])); straps.push(box(V.add(h.p, n, .0045), [x, [0, 1, 0], n], [.024, .0065, .002], at.w)); steel.push(box(V.add(V.add(h.p, n, .0068), x, .008), [x, [0, 1, 0], n], [.0035, .0085, .0016], at.w)); }
+  // One sheath on her right thigh
+  { const s = -1, w = { thigh_r: 1 }, at = nearest(trousers, [s * .3, .8, -.05], [s, 0, 0]), o = V.add(at.p, [s, 0, 0], .015), up = V.norm([s * .1, 1, .12]), out = [s, 0, 0], z = V.norm(V.add(out, up, -V.dot(out, up))), x = V.cross(up, z);
+    straps.push(sweep([[.1, 1.12], [.088, 1.05], [.08, 1], [0, .98], [-.1, .85], [-.17, .6], [-.19, .3]].map(([d, k]) => ({ o: V.add(o, up, d), x: x.map(q => q * k), y: z.map(q => q * k) })), Array.from({ length: 10 }, (_, i) => [Math.cos(i / 10 * TAU) * .026, Math.sin(i / 10 * TAU) * .012]), w));
+    for (const h of [.86, .765]) straps.push(belt(trousers.clone().clip(x => x.p[0] * s - .001), [s * .082, h, -.045], [1, 0, 0], V.norm([0, .12, 1]), .011, .005, null, 48, .15).mesh.each(x => { x.w = w; })); }
+  return { jerkin: cut, sleeves: under, leather: Mesh3.merge(jerkin, tail, ...plates, gloves, trousers, shaft, foot), cloth: sleeves, straps, steel, grip };
+}
 async function tace() {
   const R = load(Q + 'outfits/Female_Ranger.gltf'), B = load(Q + 'base/Superhero_Female_FullBody.gltf'), D = load('public/assets/props.glb'), rest = R.rest, HEAD = { Head: 1 };
   const fit = m => scaleAbout(m.repose(B.rest, rest), [0, 1.55, -.07], .97), base = fit(B.get(/Superhero_Female/)), part = w => (w.Head ?? 0) + (w.neck_01 ?? 0);
@@ -263,16 +315,16 @@ async function tace() {
   // A collar that stands, where the hood was. Its rim bends with her neck, its foot stays with her coat, and there is no neck where it hides it.
   const no = [0, 1.478, -.075], out = [], collar = grid(48, 8, (i, r) => { const t = i / 48 * TAU, h = r / 5, k = Math.min(1, h), c = Math.cos(t), d = [Math.sin(t), 0, c], o = V.add(no, [0, 1, 0], .046 - .066 * h), up = out[r * 48 - 48 + i], at = cast(base, o, d, up ? up.l + .006 : .16), l = up ? Math.min(at.l || 1, up.l + (r > 5 ? -.004 : .004)) : at.l; out[r * 48 + i] = { l, w: up?.w ?? at.w }; const w = { ...out[i].w }; for (const b in w) w[b] *= 1 - k; w.spine_03 = (w.spine_03 ?? 0) + k; return { p: V.add(V.add(o, d, l + .008 + .016 * k * k + .003 * (1 - k) ** 2), [0, 1, 0], -.012 * Math.max(0, c) * (1 - k)), w }; }, true), neckline = collar.clone(); collar.shell(.0018, .0022); woven(collar);
   head.clip(x => x.p[1] - 1.482);
-  const outfit = Mesh3.merge(...Object.keys(R.meshes).filter(n => !/Hood|Pauldrons/.test(n)).map(n => R.meshes[n].clone()));
+  const { jerkin, sleeves, ...worn } = leathers(R, B, D);
   // For the hair that moves (src/fx/Hair.ts): how far out her head reaches in every direction with the hair that lies on it, and places all over her shoulders, back and chest that know which way is out
   const crown = round(Mesh3.merge(skull.clone().clip(x => x.p[1] - 1.55), scalp.clone()), c0), HT = 24, HA = 12, cm = x => Math.round(x * 1e4) / 1e4, solid = { mid: c0, turns: HT, downs: HA, far: Array.from({ length: HT * (HA + 1) }, (_, q) => cm(crown(dirOf((q % HT) / HT * TAU, Math.max(.001, Math.floor(q / HT) / HA * 2.5))))), spots: [] };
-  const over = Mesh3.merge(R.get(/Female_Ranger_Body$/), R.get(/Female_Ranger_Arms$/), neckline, bare.clone().clip(x => (x.p[2] < -.07 && Math.abs(x.p[0]) < .06 ? 1.605 : 1.535) - x.p[1])).clip(x => x.p[1] - 1.04).clip(x => .31 - Math.abs(x.p[0])).normals(), spots = [];
+  const over = Mesh3.merge(jerkin, sleeves, neckline, bare.clone().clip(x => (x.p[2] < -.07 && Math.abs(x.p[0]) < .06 ? 1.605 : 1.535) - x.p[1])).clip(x => x.p[1] - 1.04).clip(x => .31 - Math.abs(x.p[0])).normals(), spots = [];
   // which way is out is what the places around it agree on: hems and seams have edges that look aside
   const mean = over.v.map(x => { let n = [0, 0, 0]; for (const y of over.v) { const d = V.len(V.sub(x.p, y.p)); if (d < .05) n = V.add(n, y.n, 1 - d / .05); } return V.norm(n); }), agree = over.v.filter((x, i) => V.dot(x.n, mean[i]) > .6); over.v.forEach((x, i) => { x.n = mean[i]; });
   // outermost first, so that what lies under something else is left out
   for (const x of agree.slice().sort((a, b) => V.dot(V.sub(b.p, [0, 1.3, -.04]), b.n) - V.dot(V.sub(a.p, [0, 1.3, -.04]), a.n))) if (x.n[1] < .985 && !spots.some(q => V.len(V.sub(q.p, x.p)) < .034)) spots.push(x);
   for (const x of spots) { const w = Object.entries(x.w).filter(([b]) => b !== 'root').sort((a, b) => b[1] - a[1]).slice(0, 3), sum = w.reduce((a, q) => a + q[1], 0); solid.spots.push({ p: x.p.map(cm), n: x.n.map(cm), w: w.map(([b, q]) => [b, cm(q / sum)]) }); }
-  await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/tace.glb', { Outfit: outfit, Skin: head, Eyes: eyes, Brows: brows, Hair: Mesh3.merge(scalp, ...locks, ...braids), Steel: Mesh3.merge(...ring), Strap: collar }, { solid });
+  await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/tace.glb', { Outfit: worn.leather, Cloth: worn.cloth, Skin: head, Eyes: eyes, Brows: brows, Hair: Mesh3.merge(scalp, ...locks, ...braids), Steel: Mesh3.merge(...ring, ...worn.steel), Grip: Mesh3.merge(...worn.grip), Strap: Mesh3.merge(collar, ...worn.straps) }, { solid });
   console.log(spots.length, 'spots');
 }
 const all = { assassin, maid, tace, thrall }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));

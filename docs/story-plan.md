@@ -251,16 +251,19 @@ Drawn on her own body in Blender on 24 December 2026, four outfits; the pictures
 
 **What it takes, on what we have:**
 
-- **Head, hair and ears are built,** see below.
+- **Head, hair, ears, the leather and the hip cloth are built,** see below. The mantle is not.
 - **The mantle:** some 300 feathers in one mesh, on a handful of points that swing. The cloak's cloth can lend its method.
-- **The hip cloth** is the maid's skirt, a quarter of it (`src/fx/Skirt.ts`).
 
-**What is built of her** (`tace()` in `tools/build-characters.mjs`, `src/fx/Hair.ts`, `taceMaterials` in `src/fx/characters.ts`, `tools/checks/hair.mjs`): play her with `?hero=tace`, or under *Heroine* in the panel. She still wears the hooded assassin's clothes, without the hood.
+**What is built of her** (`tace()` in `tools/build-characters.mjs`, `src/fx/Hair.ts`, `src/fx/Skirt.ts`, `taceMaterials` in `src/fx/characters.ts`, `tools/checks/hair.mjs`, `tools/checks/leather.mjs`): play her with `?hero=tace`, or under *Heroine* in the panel. What she lacks is the mantle.
 
 - Face and ears are moved points on the head we had. Lips, lashes, shadow and ear tips are colours on the points.
 - What lies on her head is stiff: a cap, about 70 strips combed back and the two braids, held by a ring. What hangs down is 11 strands of 13 points and a lock beside each ear, with 49 strips drawn along them (`hair.webp`, from `tools/build-textures.mjs`).
-- Hair stays out of her by some 260 spots on her neck, shoulders, back and chest that know which way is out. The build tool puts them there from what she wears. **New clothes need nothing else, but the mantle does:** its feathers move, and the hair has to lie on them.
+- Hair stays out of her by some 360 spots on her neck, shoulders, back and chest that know which way is out. The build tool puts them there from what she wears. **New clothes need nothing else, but the mantle does:** its feathers move, and the hair has to lie on them.
 - She turns faster than hair can follow. Left to itself it wound around her throat like a scarf. So it takes up part of what she does at once, may swing only so far from how it is combed, and does not fold up.
+- **The leather** is cut from her own body (`leathers()` in the build tool): a stiff jerkin that lies flat over the chest and closes with six small straps, a short coat tail, plates on the shoulders, dark cloth on the upper arms, gloves to over the elbow, trousers, boots to over the knee. Two belts, five knives on the strap across her chest, three behind her right hip, a sheath on her right thigh. There is no bare skin below the collar. The knives on her are for show: throwing one does not take one away.
+- **What hangs from her hips** (belt, coat tail, cloth) goes along with a thigh only half as far as her skin does. Taken straight from the body, the belt followed the thigh and the cloth came out from under it.
+- **The hip cloth** is a cut of the maid's skirt: `Skirt` takes a `Cut` (`MAID`, `HIP`), which says where it hangs, how long it is, what her legs are like under it and how it folds. Dark red, torn. It falls freely when she lies down. Several cloths on one heroine go into `Worn`; the mantle can be the third.
+- Without a graphics card, hair and hip cloth take about 0.7 ms a step and 0.5 to 0.9 ms a picture together, a third of it the cloth at most. **The mantle comes on top of that,** so it has to be cheaper than the hair.
 
 **The maid** (`maid()` in `tools/build-characters.mjs`, `src/fx/Skirt.ts`, `src/fx/knife.ts`, `maidMaterials` in `src/fx/characters.ts`) is the one who is played today. The hooded assassin is under *Heroine* in the panel, or `?hero=assassin`. Both stay selectable until the new one is better than they are. What was learned with the skirt:
 
@@ -275,7 +278,7 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 | Step | What | Status |
 |---|---|---|
 | 1 | The maid: dress, skirt, apron, cap, kitchen knives | **done**. Replaced by step 2 |
-| 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | head, hair and ears are built. Next: the leather |
+| 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | head, hair, ears, the leather and the hip cloth are built. Next: the mantle |
 | 3 | **The guard,** the first living enemy: a sword and a torch. **He underestimates her, the others watch, and the last one may run.** The clips are there (`Sword_Regular_*`, `Sword_Block`, `Idle_Torch_Loop`, `Idle_FoldArms_Loop`). He can be cut apart, but does not fight on and does not come back | can start |
 | 4 | **Hunger** and feeding on him. A switch in the panel until there is a den | after 3 |
 | 5 | **The gravekeeper,** the fight: what is written above, up to his knees | after 3 |
@@ -295,7 +298,7 @@ Defaults that hold until somebody says otherwise.
 2. **What if the player refuses the deal?** Default: the Vigil hunts her from then on, by day as well.
 3. **Who writes the slip with her name?** Default: the clerk, to save the others. If the player has drained somebody he cared for, he has a better reason. If he is dead by then, somebody whose death she faked writes it.
 4. **How many contracts?** Default: two for each church, and the one with her on it. Seven named enemies are a lot of work, and one is enough to see whether it holds.
-5. **Her hip cloth:** dark red, so that she does not vanish in the dark. Or black, as drawn.
+5. **Her hip cloth:** built dark red, so that she does not vanish in the dark. Or black, as drawn.
 6. **What time is it?** Default: none in particular, about 1700. Candles, bells, the first pistols.
 
 ## Risks

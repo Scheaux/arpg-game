@@ -56,7 +56,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ClipBank } from './anim/pose';
 import { assassinMaterials, loadCharTextures, maidMaterials, taceMaterials, thrallMaterials } from './fx/characters';
 import { Hair, solidOf } from './fx/Hair';
-import { Skirt } from './fx/Skirt';
+import { HIP, MAID, Skirt, Worn } from './fx/Skirt';
 import { kitchenKnife } from './fx/knife';
 import { floorMaterial, sharedUniforms } from './fx/materials';
 import { Assassin, RUN } from './game/Assassin';
@@ -210,9 +210,13 @@ const ghostSrc = clone(heroG.scene),
     heroG.scene,
     steel,
     who === 'maid'
-      ? (rig, u) => new Skirt(rig, (hers = maidMaterials(u, tex))('Skirt'), hers('Apron'))
+      ? (rig, u) => new Skirt(rig, MAID, (hers = maidMaterials(u, tex))('Skirt'), hers('Apron'))
       : who === 'tace'
-        ? (rig, u, glare) => new Hair(rig, (hers = taceMaterials(u, tex, glare))('Loose'), solidOf(heroG.scene))
+        ? (rig, u, glare) =>
+            new Worn([
+              new Hair(rig, (hers = taceMaterials(u, tex, glare))('Loose'), solidOf(heroG.scene)),
+              new Skirt(rig, HIP, hers('Rag')),
+            ])
         : undefined,
   );
 bindMaterials(heroG.scene, (hers ??= assassinMaterials(hero.u, tex)));
