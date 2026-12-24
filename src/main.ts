@@ -54,7 +54,9 @@ import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ClipBank } from './anim/pose';
-import { assassinMaterials, loadCharTextures, thrallMaterials } from './fx/characters';
+import { assassinMaterials, loadCharTextures, maidMaterials, thrallMaterials } from './fx/characters';
+import { Skirt } from './fx/Skirt';
+import { kitchenKnife } from './fx/knife';
 import { floorMaterial, sharedUniforms } from './fx/materials';
 import { Assassin, RUN } from './game/Assassin';
 import { Enemy } from './game/Enemy';
@@ -181,25 +183,34 @@ const rim = new DirectionalLight(0x8fb0ff, 3.1);
 rim.position.set(6, 6, -8);
 if (!look) scene.add(rim);
 
+/** Who is played: ?hero=maid or ?hero=assassin */
+const HEROES = { maid: 'Maid', assassin: 'Assassin' },
+  who = params.get('hero') === 'assassin' ? 'assassin' : 'maid';
 const L = new GLTFLoader(),
   [[clipsG, heroG, thrallG, props], tex] = await Promise.all([
-    Promise.all(['enemy_and_clips', 'assassin', 'thrall', 'props'].map(n => L.loadAsync(`assets/${n}.glb`))),
+    Promise.all(['enemy_and_clips', who, 'thrall', 'props'].map(n => L.loadAsync(`assets/${n}.glb`))),
     loadCharTextures(),
     loadPhysics(),
   ]);
 const bank = new ClipBank(clipsG.scene, clipsG.animations);
 
-const steel = props.scene.getObjectByName('Dagger')!;
+const steel = who === 'maid' ? kitchenKnife() : props.scene.getObjectByName('Dagger')!;
 steel.traverse(o => {
   const m = o as Mesh;
   if (m.isMesh) {
     m.castShadow = true;
-    (m.material as MeshStandardMaterial).envMapIntensity = 6;
+    if (who === 'assassin') (m.material as MeshStandardMaterial).envMapIntensity = 6;
   }
 });
+let hers: ((n: string) => any) | undefined;
 const ghostSrc = clone(heroG.scene),
-  hero = new Assassin(bank, heroG.scene, steel);
-bindMaterials(heroG.scene, assassinMaterials(hero.u, tex));
+  hero = new Assassin(
+    bank,
+    heroG.scene,
+    steel,
+    who === 'maid' ? (rig, u) => new Skirt(rig, (hers = maidMaterials(u, tex))('Skirt'), hers('Apron')) : undefined,
+  );
+bindMaterials(heroG.scene, (hers ??= assassinMaterials(hero.u, tex)));
 const thrallLook = thrallMaterials(sharedUniforms(), tex);
 const enemies = [[0, 0, 0], [3.4, -2.2, 0.5], [-3.6, -1.8, -0.4], ...(look?.level?.spawns ?? [])].map(([x, z, yaw], i) => {
   const root = clone(thrallG.scene),
@@ -534,6 +545,17 @@ for (const [id, name] of [...Object.entries(LOOKS).map(([k, l]) => [k, l.name]),
     location.search = q.toString();
   };
   document.getElementById('look')!.append(b);
+}
+for (const [id, name] of Object.entries(HEROES)) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.setAttribute('aria-pressed', String(id === who));
+  b.onclick = () => {
+    const q = new URLSearchParams(location.search);
+    q.set('hero', id);
+    location.search = q.toString();
+  };
+  document.getElementById('hero')!.append(b);
 }
 for (const id of ['auto', 'low', 'medium', 'high']) {
   const b = document.createElement('button');

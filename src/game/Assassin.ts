@@ -1,7 +1,9 @@
 import { Matrix4, Object3D, Vector3 } from 'three/webgpu';
 import { ClipBank, Pose, average, blend } from '../anim/pose';
 import { Cloak } from '../fx/Cloak';
-import { cloakMaterial } from '../fx/materials';
+import type { Cloth } from '../fx/Skirt';
+import type { Rig } from '../anim/Rig';
+import { BodyU, cloakMaterial } from '../fx/materials';
 import { Actor } from './Actor';
 import { Enemy } from './Enemy';
 import { HURT } from './fall';
@@ -39,7 +41,7 @@ const v = new Vector3(),
   w = new Vector3();
 
 export class Assassin extends Actor {
-  cloak: Cloak;
+  cloak: Cloth;
   right = new Object3D();
   left = new Object3D();
   hasRight = true;
@@ -77,9 +79,10 @@ export class Assassin extends Actor {
   /** The blow is meant for somebody on the ground */ private deep = false;
   private fist: Pose;
   private fingers: Float32Array;
-  constructor(bank: ClipBank, model: Object3D, dagger: Object3D) {
+  /** wear: what hangs on her and moves by itself */
+  constructor(bank: ClipBank, model: Object3D, dagger: Object3D, wear = (rig: Rig, u: BodyU): Cloth => new Cloak(rig, cloakMaterial(u))) {
     super(bank, model, 'Sword_Idle', 'Jog_Fwd_Loop', HERS);
-    this.cloak = new Cloak(this.rig, cloakMaterial(this.u));
+    this.cloak = wear(this.rig, this.u);
     this.fist = new Pose(bank.bones.length);
     bank.sample('Melee_Hook', 0.1, false, this.fist);
     this.fingers = this.mask(b => (/^(index|middle|ring|pinky|thumb)/.test(b) ? 1 : 0));

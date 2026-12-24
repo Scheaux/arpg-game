@@ -1,5 +1,5 @@
-// Builds the assassin and the crypt thrall from CC0 Quaternius parts (see assets-src/quaternius/*/License.txt).
-//   node tools/build-characters.mjs [assassin|thrall]   -> public/assets/{assassin,thrall}.glb
+// Builds the heroines and the crypt thrall from CC0 Quaternius parts (see assets-src/quaternius/*/License.txt).
+//   node tools/build-characters.mjs [assassin|maid|thrall]   -> public/assets/{assassin,maid,thrall}.glb
 // Heads, hands and skin come from the base characters and are re-posed onto each outfit's skeleton. Straps and wraps are cut
 // from the body surface itself, so they deform exactly like it.
 import { NodeIO, Document } from '@gltf-transform/core';
@@ -56,7 +56,8 @@ async function write(template, file, parts) {
   root.listNodes().filter(n => n.getMesh()).forEach(n => n.dispose()); root.listMeshes().forEach(m => m.dispose()); root.listMaterials().forEach(m => m.dispose()); root.listTextures().forEach(t => t.dispose());
   const mesh = d.createMesh('Body'), acc = (type, arr) => d.createAccessor().setType(type).setArray(arr).setBuffer(buf); let tris = 0; const bb = [[9, 9, 9], [-9, -9, -9]];
   for (const [name, m] of Object.entries(parts)) {
-    m.compact(); const n = m.v.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), J = new Uint8Array(n * 4), W = new Float32Array(n * 4);
+    m.compact(); for (const x of m.v) if (x.w.root) { x.w = { ...x.w }; delete x.w.root; } // the library's boots hang on the ground a little: they would stretch when a foot goes up
+    const n = m.v.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), J = new Uint8Array(n * 4), W = new Float32Array(n * 4);
     m.v.forEach((x, i) => { if (x.p.some(q => !Number.isFinite(q))) throw new Error('bad position in ' + name); P.set(x.p, i * 3); N.set(V.norm(x.n), i * 3); U.set(x.uv, i * 2); const w = Object.entries(x.w).sort((a, b) => b[1] - a[1]).slice(0, 4), s = w.reduce((a, q) => a + q[1], 0); w.forEach(([b, q], k) => { J[i * 4 + k] = names.indexOf(b); W[i * 4 + k] = q / s; }); x.p.forEach((q, c) => { bb[0][c] = Math.min(bb[0][c], q); bb[1][c] = Math.max(bb[1][c], q); }); });
     mesh.addPrimitive(d.createPrimitive().setMaterial(d.createMaterial(name)).setIndices(acc('SCALAR', n > 65535 ? new Uint32Array(m.t.flat()) : new Uint16Array(m.t.flat()))).setAttribute('POSITION', acc('VEC3', P)).setAttribute('NORMAL', acc('VEC3', N)).setAttribute('TEXCOORD_0', acc('VEC2', U)).setAttribute('JOINTS_0', acc('VEC4', J)).setAttribute('WEIGHTS_0', acc('VEC4', W))); tris += m.t.length;
   }
@@ -101,6 +102,70 @@ async function assassin() {
   await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/assassin.glb', { Outfit: outfit, Skin: skin, Eyes: eyes, Hair: brows, Wrap: wrap, Strap: Mesh3.merge(strap, ...bands, ...sheaths, ...pouch), Steel: Mesh3.merge(...knives.Steel), Grip: Mesh3.merge(...knives.Grip) });
 }
 
+// ---------- maid ----------
+/** Relaxes a surface but leaves its open borders where they are. */
+function calm(m, k, times) {
+  const W = m.welds(), id = new Map(); W.forEach((g, j) => g.forEach(i => id.set(i, j))); const E = new Map(); for (const T of m.t) for (let i = 0; i < 3; i++) { const a = id.get(T[i]), b = id.get(T[(i + 1) % 3]), q = a < b ? a + '_' + b : b + '_' + a; E.set(q, (E.get(q) ?? 0) + 1); }
+  const rim = new Set(); for (const [q, c] of E) if (c === 1) q.split('_').forEach(i => rim.add(+i)); const keep = W.map((g, j) => rim.has(j) ? [...m.v[g[0]].p] : null);
+  for (let s = 0; s < times; s++) { m.smooth(k); W.forEach((g, j) => { if (keep[j]) for (const i of g) m.v[i].p = [...keep[j]]; }); } return m.normals();
+}
+/** Only the large connected parts: no buttons, no buckles. */
+function whole(m, size = .12) {
+  const id = new Int32Array(m.v.length), up = m.welds().map((g, j) => { g.forEach(i => { id[i] = j; }); return j; }), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }; for (const T of m.t) for (const i of T) up[root(id[i])] = root(id[T[0]]);
+  const box = new Map(); m.v.forEach((x, i) => { const k = root(id[i]), b = box.get(k) ?? box.set(k, [9, -9]).get(k); b[0] = Math.min(b[0], x.p[1]); b[1] = Math.max(b[1], x.p[1]); }); m.t = m.t.filter(T => { const b = box.get(root(id[T[0]])); return b[1] - b[0] > size; }); return m.compact();
+}
+/** Cloth is woven in metres, whatever it was cut from. */
+const woven = (m, along) => m.each(x => { const [a, b, c] = x.p; x.uv = along ? [a, Math.atan2(c + .08, b - 1.4) * .06] : [Math.atan2(a, c + .04) * .16, b]; });
+/** The outermost point of a surface on a ray: how far, and its weights. */
+function cast(m, o, d, reach = .5) {
+  let l = 0, w = null; for (const [A, B, C] of m.t) { const a = m.v[A], b = m.v[B], c = m.v[C], e1 = V.sub(b.p, a.p), e2 = V.sub(c.p, a.p), h = V.cross(d, e2), q = V.dot(e1, h); if (Math.abs(q) < 1e-12) continue; const s = V.sub(o, a.p), u = V.dot(s, h) / q; if (u < 0 || u > 1) continue; const g = V.cross(s, e1), v = V.dot(d, g) / q; if (v < 0 || u + v > 1) continue; const k = V.dot(e2, g) / q; if (k > l && k < reach) { l = k; w = Mesh3.lerp(Mesh3.lerp(a, b, u + v > 1e-6 ? u / (u + v + (1 - u - v)) : 0), c, v).w; } }
+  return { l, w };
+}
+/** A grid of points as a surface, open or closed around its columns. f(i, j) => {p, w} */
+function grid(cols, rows, f, closed) {
+  const m = new Mesh3(); for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const { p, w } = f(i, j); m.v.push({ p, n: [0, 0, 0], uv: [i / cols, j / rows], w }); }
+  for (let j = 0; j + 1 < rows; j++) for (let i = 0; i < (closed ? cols : cols - 1); i++) { const a = j * cols + i, b = j * cols + (i + 1) % cols; m.t.push([a, a + cols, b], [b, a + cols, b + cols]); }
+  return m.normals();
+}
+async function maid() {
+  const R = load(Q + 'outfits/Female_Ranger.gltf'), B = load(Q + 'base/Superhero_Female_FullBody.gltf'), rest = R.rest, j = b => org(rest, b), HEAD = { Head: 1 };
+  const fit = m => scaleAbout(m.repose(B.rest, rest), [0, 1.55, -.07], .97), base = fit(B.get(/Superhero_Female/)), part = w => (w.Head ?? 0) + (w.neck_01 ?? 0);
+  const head = base.clone().clip(x => part(x.w) - .3).clip(x => x.p[1] - 1.43), eyes = fit(B.get(/^Eyes/)), brows = fit(B.get(/^Eyebrows/));
+  // Bare forearms and hands below the rolled sleeves. The hands are the heroic kind and get smaller.
+  const arms = base.clone().clip(x => Math.abs(x.p[0]) - .33); for (const s of [1, -1]) { const h = j(s > 0 ? 'hand_l' : 'hand_r'); arms.each(x => { if (x.p[0] * s > 0) { const k = 1 - .16 * ss(-.03, .03, x.p[0] * s - h[0] * s); x.p = [0, 1, 2].map(i => h[i] + (x.p[i] - h[i]) * (i && x.p[0] * s < h[0] * s ? .92 : k)); } }); }
+  // Bodice: the ranger's vest, ironed flat, down to the waist.
+  const bodice = calm(whole(R.get(/Female_Ranger_Body$/)), .5, 10).clip(x => x.p[1] - 1.06).clip(x => 1.482 - x.p[1] + (x.p[2] < -.08 ? .01 : 0)), torso = bodice.clone();
+  // Sleeves: loose, gathered at the shoulder, rolled above the elbow.
+  const sleeve = R.get(/Female_Ranger_Arms$/).clip(x => .372 - Math.abs(x.p[0])).subdivide(); sleeve.move((p, n) => { const a = Math.abs(p[0]), puff = .016 * ss(.13, .19, a) + .006 * ss(.24, .34, a), an = Math.atan2(p[2] + .09, p[1] - 1.4); return V.add(p, n, puff + .0035 * Math.sin(an * 9 + noise(a * 20) * 2) * ss(.16, .2, a) + .004 * noise(p[0] * 22, p[1] * 30, p[2] * 30)); }).normals();
+  const rolls = []; for (const [s, side] of [['l', 1], ['r', -1]]) { const e = j('lowerarm_' + s), w = { ['upperarm_' + s]: .55, ['lowerarm_' + s]: .45 }; for (const [dx, r, k] of [[-.03, .055, 1], [-.002, .058, 2]]) { const n = 26, o = [e[0] + dx * side, e[1] - .002, e[2] + .012]; rolls.push(sweep(Array.from({ length: n }, (_, i) => { const t = i / n * TAU, q = r + .003 * noise(Math.cos(t) * 2, Math.sin(t) * 2, k); return { o: V.add(o, [side * .004 * noise(Math.cos(t), Math.sin(t), k + 5), Math.cos(t) * q, Math.sin(t) * q]), x: [0, Math.cos(t), Math.sin(t)], y: [1, 0, 0] }; }), Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * TAU) * .0085, Math.sin(i / 8 * TAU) * .0175]), w, true)); } }
+  // Apron: a bib on the chest, straps over the shoulders and down the back, a band around the waist with a bow behind. What hangs is cloth and is made in the game.
+  const over = (o, d) => cast(torso, o, d), wk = { pelvis: .3, spine_01: .7 }, WAIST = 1.12, ground = (rows, up, taut) => { const R = rows.map(q => q.map(h => h.l)); for (let s = 0; s < taut; s++) for (let j = 0; j < R.length; j++) for (let i = 0; i < R[0].length; i++) { const at = (a, b) => R[Math.max(0, Math.min(R.length - 1, a))][Math.max(0, Math.min(R[0].length - 1, b))]; R[j][i] = Math.max(R[j][i], (at(j - 1, i) + at(j + 1, i) + at(j, i - 1) + at(j, i + 1)) / 4); } return (i, j) => { const h = rows[j][i], q = h.w ? h : rows[j].find(x => x.w) ?? rows.flat().find(x => x.w); return { p: V.add(h.o, h.d, R[j][i] + up), w: q.w }; }; };
+  const sheet = (cols, rows, ray, up, taut) => { const at = ground(Array.from({ length: rows }, (_, j) => Array.from({ length: cols }, (_, i) => { const [o, d] = ray(i / (cols - 1) * 2 - 1, j / (rows - 1)); return { o, d: V.norm(d), ...over(o, V.norm(d)) }; })), up, taut); return grid(cols, rows, at).shell(.0015, .0015); };
+  const bib = sheet(15, 16, (u, k) => [[u * (.078 + .012 * k), 1.352 - (1.352 - WAIST) * k, -.05], [0, 0, 1]], .009, 12);
+  const straps = [1, -1].map(s => sheet(4, 34, (u, k) => { const a = -.02 + k * (Math.PI + .02), down = Math.max(0, k - .72) / .28, y = 1.33; return a < Math.PI * .72 ? [[s * (.066 + .008 * Math.sin(a)) + u * .013, y, -.055], [0, Math.sin(a), Math.cos(a)]] : [[s * (.0735 - .032 * down) + u * .013, y + .02 - (y + .02 - WAIST) * down, -.055], [0, Math.max(0, .55 - down * 3), -1]]; }, .006, 2));
+  const waist = grid(64, 6, (i, r) => { const t = i / 64 * TAU, d = [Math.sin(t), 0, Math.cos(t)], o = [0, WAIST + .021 - r * .0084, -.03]; return { p: V.add(o, d, over(o, d).l + .0125 + .0015 * Math.sin(r / 5 * Math.PI)), w: { ...wk } }; }, true).shell(.0015, .004), knot = nearest(waist, [0, WAIST, -.4], [0, 0, -1]).p, bow = [];
+  for (const s of [1, -1]) bow.push(sweep(Array.from({ length: 15 }, (_, i) => { const t = i / 14 * TAU, c = 1 - Math.cos(t); return { o: V.add(knot, [s * (.006 + .04 * c), -.014 * c + .02 * Math.sin(t), -.012 - .007 * c]), x: [0, 0, 1], y: V.norm([-s * .02 * Math.cos(t), .036 * Math.sin(t), 0]) }; }), [[-.014, -.001], [.014, -.001], [.014, .001], [-.014, .001]], wk));
+  bow.push(sweep(Array.from({ length: 8 }, (_, i) => ({ o: V.add(knot, [0, .017 - i * .0049, -.014 - .005 * Math.sin(i / 7 * Math.PI)]), x: [1, 0, 0], y: [0, 0, 1] })), Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * TAU) * .012, Math.sin(i / 8 * TAU) * .007]), wk));
+  // Turned-down collar.
+  const nk = { neck_01: .35, spine_03: .65 }, no = [0, 1.492, -.072], collar = grid(49, 6, (i, r) => { const t = .05 + r * .012 + i / 48 * (TAU - .1 - r * .024), c = Math.cos(t), s = Math.sin(t), k = r / 5, q = cast(head, no, [s, 0, c]).l + .006 + .034 * k + .008 * k * Math.max(0, c) + .004 * Math.sin(k * Math.PI); return { p: V.add(no, [s * q, .012 - .008 * c - (.034 + .008 * Math.max(0, c) + .012 * Math.max(0, -c)) * k * k, c * q]), w: nk }; }).shell(.002, .0015);
+  // Cap: grown from the skull, puffed out over hair that is pinned up, gathered into a band with a limp edge.
+  const skull = head.clone().clip(x => x.p[1] - 1.5), box3 = skull.v.reduce((a, x) => a.map((q, i) => i < 3 ? Math.min(q, x.p[i]) : Math.max(q, x.p[i - 3])), [9, 9, 9, -9, -9, -9]), c0 = [0, 1.668, (Math.min(...skull.v.filter(x => x.p[1] > 1.64).map(x => x.p[2])) + Math.max(...skull.v.filter(x => x.p[1] > 1.7).map(x => x.p[2]))) / 2];
+  const far = d => cast(skull, c0, d).l;
+  // how far down from the crown the edge runs: over the forehead in front, over the tops of the ears, to the nape
+  const turn = t => { const c = Math.cos(t); return c > 0 ? 1.6 - .66 * c * c : 1.6 + .4 * c * c; }, dirOf = (t, a) => [Math.sin(t) * Math.sin(a), Math.cos(a), Math.cos(t) * Math.sin(a)], N = 112, M = 24;
+  const cap = grid(N, M, (i, r) => { const t = i / N * TAU, k = Math.min(1, r / 15), edge = Math.max(0, Math.min(1, (r - 15) / 3)), brim = Math.max(0, r - 18) / 5, a = turn(t) * k * .9 + turn(t) * .1 * edge + .02, d = dirOf(t, a), c = Math.cos(t), back = Math.max(0, -d[2]), pleat = Math.sin(t * 28 + noise(c * 3, Math.sin(t) * 3) * 2.5) + .5 * noise(t * 9, k * 3);
+    const puff = edge ? .009 : .011 + .012 * Math.sin(k ** 1.15 * Math.PI) ** .7 + .034 * back * back * Math.sin(k * Math.PI) ** .6 + .012 * (1 - k), p = V.add(c0, d, Math.max(.07, far(d) + puff + .0034 * pleat * ss(.3, .95, k) * (1 - edge))), out = [Math.sin(t), 0, c];
+    return { p: V.add(V.add(p, out, .011 * Math.sin(brim * 1.9) + .0065 * pleat * brim), [0, -1, 0], (.024 + .01 * back) * brim - .003 * pleat * brim), w: HEAD }; }, true).shell(.0013, .0013);
+  // Hair: what the cap leaves visible of it.
+  const hair = skull.clone().subdivide().clip(x => { const d = V.norm(V.sub(x.p, c0)), t = Math.atan2(d[0], d[2]), a = Math.acos(d[1]), c = Math.cos(t), line = c > 0 ? 1.72 - .06 * Math.sin(t) ** 2 - .38 * c ** 4 : 1.98 + .12 * c * c - .32 * Math.exp(-(((Math.abs(t) - 1.66) / .22) ** 2)); return line - a + .02 * noise(t * 14, 3); });
+  hair.move((p, n) => V.add(p, n, .0045 + .0016 * noise(p[0] * 170, p[1] * 30, p[2] * 60) + .004 * ss(1.2, .8, Math.acos(Math.min(1, V.norm(V.sub(p, c0))[1]))))).normals(); const locks = [];
+  for (const s of [1, -1]) for (const [t, len, th, sway] of [[1.12, .088, .0036, .7], [1.24, .066, .003, 1.6], [.98, .05, .0022, 2.4]]) { const d = dirOf(s * t, 1.6), o = V.add(c0, d, far(d) + .006); locks.push(sweep(Array.from({ length: 12 }, (_, i) => { const k = i / 11; return { o: V.add(o, [s * (.004 * Math.sin(k * 5 + sway) + .003 * k), -len * k, .006 * Math.sin(k * 4 + sway) + .004 * k]), x: [1 - k * .9, 0, 0], y: [0, 0, 1 - k * .9] }; }), Array.from({ length: 6 }, (_, i) => [Math.cos(i / 6 * TAU) * th * .7, Math.sin(i / 6 * TAU) * th * 1.5]), HEAD)); }
+  // Her legs are drawn in towards the bone: trousers become stockings, boots lose the bulk that would press through the skirt.
+  const slim = k => p => { const s = Math.sign(p[0]) || 1, leg = ss(1.05, .92, p[1]), x = s * .088 * leg, z = -.04 - .035 * ss(.75, .45, p[1]), f = 1 - (1 - k) * ss(.1, .22, p[1]); return [x + (p[0] - x) * f, p[1], z + (p[2] - z) * f]; };
+  const stockings = calm(R.get(/Female_Ranger_Legs/).move((p, n) => V.add(p, n, -.014 * ss(.68, .56, p[1]))), .5, 4).move(slim(.62)).normals(), boots = R.get(/Female_Ranger_Feet_Boots/).move(slim(.87)).normals();
+  await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/maid.glb', { Dress: Mesh3.merge(woven(bodice), woven(sleeve, 1), ...rolls.map(m => woven(m, 1))), Linen: Mesh3.merge(...[bib, ...straps, waist, ...bow, collar, cap].map(m => woven(m))), Skin: head, Arms: arms, Eyes: eyes, Hair: Mesh3.merge(brows, hair, ...locks), Stockings: woven(stockings), Boots: boots });
+}
+
 // ---------- crypt thrall ----------
 async function thrall() {
   const O = load(Q + 'outfits/Male_Peasant.gltf'), B = load(Q + 'base/Superhero_Male_FullBody.gltf'), rest = O.rest, outfit = O.get(/MI_Peasant/);
@@ -134,4 +199,4 @@ async function thrall() {
   const back = nearest(O.get(/Male_Peasant_Body/), [0, 1.24, -.4], [0, 0, -1]).p, front = nearest(O.get(/Male_Peasant_Body/), [-.03, 1.3, .4], [0, 0, 1]).p; console.log('wound', back.map(x => +x.toFixed(3)), 'chest', front.map(x => +x.toFixed(3)));
   await write(Q + 'outfits/Male_Peasant.gltf', 'public/assets/thrall.glb', { Outfit: outfit, Skin: keep, Maw: maw, Wrap: wrap, Iron: Mesh3.merge(...iron) });
 }
-await Promise.all([only !== 'thrall' && assassin(), only !== 'assassin' && thrall()]);
+const all = { assassin, maid, thrall }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));

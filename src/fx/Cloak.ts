@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, Vector3, Material } from 'three/webgpu';
 import { Rig } from '../anim/Rig';
+import type { Cloth } from './Skirt';
 
 const C = 17,
   R = 18,
@@ -12,7 +13,7 @@ const C = 17,
   a = new Vector3(),
   b = new Vector3();
 /** Position-based cloth pinned across the shoulders. It reacts live, so dashes, stabs and teleports all move it. */
-export class Cloak {
+export class Cloak implements Cloth {
   mesh: Mesh;
   x = new Float32Array(C * R * 3);
   o = new Float32Array(C * R * 3);

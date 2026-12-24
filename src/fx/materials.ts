@@ -64,10 +64,9 @@ export function bodyMaterial(u: U, o: { color: number; rough: number; metal?: nu
   return effects(m, u);
 }
 
-/** Everything a skill can do to a body: dissolve with a burning edge, glowing wound, hit flash. */
-export function effects<M extends MeshStandardNodeMaterial>(m: M, u: U, solid?: any) {
-  const p = positionGeometry,
-    n = mx_fractal_noise_float(p.mul(7), 3).mul(0.55).add(0.5).clamp(0.01, 0.99),
+/** Everything a skill can do to a body: dissolve with a burning edge, glowing wound, hit flash. p: where on her it is, for cloth that moves by itself */
+export function effects<M extends MeshStandardNodeMaterial>(m: M, u: U, solid?: any, p: any = positionGeometry) {
+  const n = mx_fractal_noise_float(p.mul(7), 3).mul(0.55).add(0.5).clamp(0.01, 0.99),
     alive = n.greaterThan(u.dissolve);
   m.maskNode = solid ? alive.and(solid) : alive;
   const edge = smoothstep(u.dissolve.add(0.085), u.dissolve, n).mul(smoothstep(0, 0.06, u.dissolve));

@@ -1,6 +1,9 @@
 import { DoubleSide, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three/webgpu';
 import {
   abs,
+  attribute,
+  cameraProjectionMatrix,
+  positionView,
   clamp,
   float,
   max,
@@ -15,6 +18,7 @@ import {
   uv,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl';
 import { FLESH } from '../gore/slice';
 import { fleshMaterial } from '../gore/flesh';
@@ -394,6 +398,99 @@ export function assassinMaterials(u: BodyU, T: CharTextures): (n: string) => any
   };
   return n => {
     if (!M[n]) throw new Error('No assassin material for ' + n);
+    return M[n];
+  };
+}
+/** Grey working wool. p: where on her it is in rest pose, t: uv in metres */
+export function woolMaterial(u: BodyU, T: CharTextures, p: any, t: any, dark = 1) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    d = texture(T.cloth, t.mul(13)),
+    f = (s: number, o = 3): any => mx_fractal_noise_float(p.mul(s), o).mul(0.5).add(0.5),
+    big = f(5, 4),
+    fine = f(38, 2);
+  let col: any = mix(vec3(0.021, 0.023, 0.03), vec3(0.06, 0.063, 0.074), big.mul(0.55).add(fine.mul(0.45)))
+    .mul(d.b.mul(0.8).add(0.55))
+    .mul(dark);
+  // Worn pale where it rubs, soot from the hearth, mud along the hem.
+  col = col.add(vec3(0.03, 0.03, 0.031).mul(smoothstep(0.6, 0.78, fine.mul(0.5).add(big.mul(0.5)))));
+  const hem = smoothstep(0.52, 0.29, p.y.add(big.sub(0.5).mul(0.22)));
+  col = mix(col, vec3(0.04, 0.032, 0.024), hem.mul(0.7));
+  m.colorNode = col;
+  m.roughnessNode = clamp(float(0.94).sub(hem.mul(0.1)), 0.2, 1);
+  m.normalNode = bump(vec2(0.5), d.rg, float(0.8));
+  return effects(m, u, undefined, p);
+}
+/** Washed linen, never quite white again. */
+export function linenMaterial(u: BodyU, T: CharTextures, p: any, t: any) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    d = texture(T.cloth, t.mul(17)),
+    f = (s: any, o = 3): any => mx_fractal_noise_float(p.mul(s), o).mul(0.5).add(0.5),
+    big = f(6, 4),
+    fine = f(30, 3);
+  let col: any = mix(vec3(0.2, 0.185, 0.155), vec3(0.4, 0.385, 0.35), big.mul(0.6).add(fine.mul(0.4))).mul(d.b.mul(0.4).add(0.78));
+  const wipe = smoothstep(
+      0.57,
+      0.74,
+      f(vec3(17, 9, 17), 4)
+        .mul(0.6)
+        .add(big.mul(0.4)),
+    ), // where hands are wiped, over and over
+    hem = smoothstep(0.62, 0.4, p.y.add(fine.sub(0.5).mul(0.2)));
+  col = mix(col, vec3(0.105, 0.085, 0.062), wipe.mul(0.55));
+  col = mix(col, vec3(0.085, 0.07, 0.052), hem.mul(0.5));
+  m.colorNode = col;
+  m.roughnessNode = float(0.9);
+  m.normalNode = bump(vec2(0.5), d.rg, float(0.55));
+  return effects(m, u, undefined, p);
+}
+/** A pale face that has not seen much sleep, and hands that work with coal. */
+export function maidSkin(u: BodyU, T: CharTextures) {
+  const m = new MeshStandardNodeMaterial(),
+    t = uv(),
+    c = texture(T.skin_f.color, t).rgb,
+    nrw = texture(T.skin_f.nrw, t),
+    ax = abs(P.x),
+    grime = smoothstep(
+      0.5,
+      0.72,
+      fbm(19, 4)
+        .add(smoothstep(0.5, 0.72, ax).mul(0.2))
+        .add(smoothstep(1.52, 1.46, P.y).mul(0.05)),
+    );
+  const pale = mix(c, vec3(c.dot(vec3(0.3, 0.6, 0.1))), 0.34).mul(vec3(0.86, 0.83, 0.85));
+  m.colorNode = mix(pale.mul(fbm(12, 3).mul(0.2).add(0.86)), vec3(0.05, 0.043, 0.04), grime.mul(ax.greaterThan(0.3).select(0.62, 0.22)));
+  m.roughnessNode = mix(float(0.5), float(0.72), grime);
+  m.normalNode = bump(nrw.rg, vec2(0.5), 0);
+  return effects(m, u);
+}
+/** Legs under a skirt are drawn a little further from the eye than they are, m: where a knee is pressed through the cloth for a moment, the cloth still covers it. */
+export const BEHIND = 0.09;
+function behind(m: MeshStandardNodeMaterial) {
+  const far = smoothstep(0.24, 0.42, P.y).mul(BEHIND),
+    eye = positionView as any;
+  m.vertexNode = cameraProjectionMatrix.mul(vec4(eye.mul(far.div(eye.length()).add(1)), 1));
+  return m;
+}
+export function maidMaterials(u: BodyU, T: CharTextures): (n: string) => any {
+  const rest = attribute('rest', 'vec3') as any,
+    skin = maidSkin(u, T),
+    M: Record<string, any> = {
+      Dress: woolMaterial(u, T, P, uv()),
+      Skirt: woolMaterial(u, T, rest, uv().mul(vec2(2, 0.8))),
+      Stockings: behind(woolMaterial(u, T, P, uv(), 0.4)),
+      Linen: linenMaterial(u, T, P, uv()),
+      Apron: linenMaterial(u, T, rest, uv().mul(vec2(0.6, 0.65))),
+      Skin: skin,
+      Arms: skin,
+      Eyes: eyeMaterial(u, T),
+      Hair: bodyMaterial(u, { color: 0x17100c, rough: 0.5, grain: 60 }),
+      Boots: behind(assassinOutfit(u, T)),
+      Steel: bodyMaterial(u, { color: 0xa6adb4, rough: 0.27, metal: 1, grain: 24 }),
+      Brass: bodyMaterial(u, { color: 0x7a5a2c, rough: 0.45, metal: 1 }),
+      Grip: bodyMaterial(u, { color: 0x3a2112, rough: 0.65, grain: 70 }),
+    };
+  return n => {
+    if (!M[n]) throw new Error('No maid material for ' + n);
     return M[n];
   };
 }

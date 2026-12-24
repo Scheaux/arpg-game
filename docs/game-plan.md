@@ -67,7 +67,7 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `src/game/Target.ts`, `Level.ts` | Who she is after. Where she can stand (`solve` slides her out of obstacles) |
 | `src/anim/pose.ts`, `Rig.ts` | Sampling and blending clips, smoothing changes (`Inertializer`), inverse kinematics |
 | `src/gore/` | Slicing, wounds, loose pieces, physics, blood |
-| `src/fx/` | Particles, weapon trails, cloak, outline, materials |
+| `src/fx/` | Particles, weapon trails, cloak, skirt, outline, materials |
 | `src/sound/` | What can be heard: `sounds.ts` is the table to tune, `Sound.ts` plays it, `place.ts` is wind, fires and echo |
 | `src/quality.ts` | What each quality level may cost |
 | `tools/checks/` | One file per subject. Add your own file; the format is at the top of `tools/check.mjs` |
@@ -450,7 +450,7 @@ These need decisions from the owner first.
 
 - **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first four steps are built, all but the last can start.
 - **Running and walking** too: [walking-plan.md](walking-plan.md). Its first four steps are built, the last one needs a decision.
-- **A story**: [story-plan.md](story-plan.md) the heroine becomes a vampire who works as a maid, between three churches. Nine steps, the first can start.
+- **A story**: [story-plan.md](story-plan.md) the heroine becomes a vampire who works as a maid, between three churches. Nine steps, the first (the maid) is done.
 
 ## For the owner: how to hand this out
 

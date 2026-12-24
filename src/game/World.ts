@@ -502,6 +502,8 @@ export class World {
         o.renderOrder = 1;
       }
     });
+    const worn = this.hero.cloak.echo?.(m);
+    if (worn) body.add((body.userData.worn = worn));
     return { body, fade };
   }
   poseGhost(ghost: Object3D) {
@@ -520,6 +522,7 @@ export class World {
       }
     });
     ghost.updateMatrixWorld(true);
+    if (ghost.userData.worn) h.cloak.freeze!(ghost.userData.worn, ghost);
   }
   /** Smoke and blue sparks around a point on the ground. */
   puff(at: Vector3, n: number) {

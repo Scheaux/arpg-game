@@ -1,6 +1,6 @@
 # Story plan
 
-Status: agreed in outline with the owner on 24 December 2026. **Nothing is built yet.** Working title: *Tace*, after the heroine.
+Status: agreed in outline with the owner on 24 December 2026. **Step 1, the maid, is built.** Working title: *Tace*, after the heroine.
 
 **In one sentence:** in a world where three churches live off the fear of vampires, a vampire nobody has a name for works as a maid, in broad daylight, for a family that does not know what it is feeding.
 
@@ -150,14 +150,23 @@ Looked up in the files, not built:
 - **She is a grown woman in working clothes.** Not a costume.
 - The hooded assassin stays selectable until the maid is better than she is.
 
+**As built** (`maid()` in `tools/build-characters.mjs`, `src/fx/Skirt.ts`, `src/fx/knife.ts`, `maidMaterials` in `src/fx/characters.ts`):
+
+- She is the one who is played. The assassin is under *Heroine* in the panel, or `?hero=assassin`.
+- The skirt is cloth of 36 by 13 points, drawn three times finer, with folds. The apron and the ends of the bow lie on it. It costs as much per step as the cloak did.
+- Around each leg, from hip to toes, are spots that know which way is out. Every point of the skirt stays outside of those it lies next to. That alone was not enough in deep lunges, so her legs are slimmer under the skirt, and are drawn up to 9 cm further from the eye than they are: a knee that presses through for a moment is still covered.
+- What is left: with a leg thrown far back, a spot of about 1 % of the leg can show for a moment. `tools/checks/skirt.mjs` holds it to that.
+- Echoes of her wear the skirt too.
+- Not done: the knives she throws are all the same one, not five odd ones out of the drawer. The dress is not tucked up on one side.
+
 ## Steps
 
 One session each. "Working without a graphics card" and "Rules" in [game-plan.md](game-plan.md) hold here too.
 
 | Step | What | Status |
 |---|---|---|
-| 1 | **The maid**, standing and moving: dress, skirt, apron, cap, kitchen knives. Frame sheets of every skill, falling and getting up. A check that no leg comes through the skirt | can start |
-| 2 | **The apron takes blood** as the hits fall, and keeps it | after 1 |
+| 1 | **The maid**, standing and moving: dress, skirt, apron, cap, kitchen knives. Frame sheets of every skill, falling and getting up. A check that no leg comes through the skirt | **done**, see below |
+| 2 | **The apron takes blood** as the hits fall, and keeps it | can start |
 | 3 | **The hunter,** the first living enemy: a sword and a torch. The clips are there (`Sword_Regular_*`, `Sword_Block`, `Idle_Torch_Loop`, `Pistol_*`). He can be cut apart, but does not fight on and does not come back | can start |
 | 4 | **Hunger** and feeding on him. A switch in the panel until there is a manor | after 3 |
 | 5 | **Daylight,** and the manor's courtyard as a new look | can start |
