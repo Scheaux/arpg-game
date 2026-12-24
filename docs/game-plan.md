@@ -61,11 +61,13 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `src/game/World.ts` | The simulation: one step, hits, particles, freeze and shake |
 | `src/game/Assassin.ts`, `Enemy.ts`, `Actor.ts` | The characters. `Actor` has what both share: running, blending, posing |
 | `src/game/stride.ts` | Legs: steps that fit the ground, starts, stops and turns, and the numbers of how everybody walks |
+| `src/game/stances.ts`, `poise.ts` | How the heroine stands: the stances as plain numbers, and when she is in which, how she gets there and what she does to pass the time |
 | `src/game/feet.ts` | When a foot comes down or is dragged. For now only to be heard |
 | `src/game/slash.ts`, `impale.ts`, `skill.ts` | Timing and feel of the attacks, as plain numbers |
 | `src/game/fight.ts`, `fall.ts`, `limbs.ts` | How thralls fight, what happens when she has no health left, which limb comes off when |
 | `src/game/Target.ts`, `Level.ts` | Who she is after. Where she can stand (`solve` slides her out of obstacles) |
 | `src/anim/pose.ts`, `Rig.ts` | Sampling and blending clips, smoothing changes (`Inertializer`), inverse kinematics |
+| `src/anim/stances.ts` | Makes a clip out of a few numbers: where hips, feet and hands are, which way chest, head and blades look |
 | `src/gore/` | Slicing, wounds, loose pieces, physics, blood |
 | `src/fx/` | Particles, weapon trails, cloak, skirt, hair, outline, materials |
 | `src/sound/` | What can be heard: `sounds.ts` is the table to tune, `Sound.ts` plays it, `place.ts` is wind, fires and echo |

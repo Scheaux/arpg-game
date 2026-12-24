@@ -104,9 +104,17 @@ export class Actor {
       this.runV = (this.runV - a * BLEND * dt) * e;
     }
     this.idleT += dt;
-    this.bank.sample(this.idle, this.idleT, true, out);
+    this.standing(dt, out);
     if (this.runW > 0.001)
       blend(out, this.bank.sample(this.run, this.legs.phase * this.bank.get(this.run).dur, true, this.tmp), this.walks);
+  }
+  /** What she looks like when she does nothing. */
+  protected standing(_dt: number, out: Pose) {
+    this.bank.sample(this.idle, this.idleT, true, out);
+  }
+  /** She has arrived in the stance she wants to be in. */
+  get poised() {
+    return true;
   }
   /** 0..1: how much of her is walking. */
   get walks() {

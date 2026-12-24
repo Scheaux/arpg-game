@@ -151,7 +151,8 @@ class Throw implements Layer {
       if (Math.abs(x) > 2.6 && x * this.turn < 0) x = -x; // right behind her: stay on the side she is on
       this.turn = this.from + (Math.max(-most, Math.min(most, x)) - this.from) * smooth(t / K.letGo);
     }
-    twist(h.pose, this.chain, 2, (this.turn * this.w) / 3);
+    const hips = h.swing || h.act ? 0 : h.poise.hips * (1 - h.walks); // however she stands, her shoulders do the same
+    twist(h.pose, this.chain, 2, ((this.turn - hips) * this.w) / 3);
     h.hasRight = false;
     return true;
   }

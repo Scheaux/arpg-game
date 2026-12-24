@@ -163,6 +163,7 @@ class Foot {
   v0 = new Vector3();
   /** How high it is held at least, because it is fast */ clear = 0;
   /** 0..1: in the air its leg gets slower and slower the longer it is, or the knee would snap */ soft = 0;
+  /** s it has been in the air */ air = 0;
   /** It comes down here first */ spot?: Vector3;
   /** Its place at rest, seen from her */ readonly rest = new Vector3();
   ankle = new Vector3();
@@ -185,6 +186,13 @@ export class Legs {
   private lowered = 0;
   /** What is left after coming to rest dies away */ private left = 0;
   private fresh = 0;
+  /** Something else moved her until now */ away = false;
+  /** How much longer her steps take while she comes to rest */ private pace = 1;
+  /**
+   * Asked when she is about to come to rest, before it is clear where. way: how foot i gets to a place, seen from her, in her stance.
+   * lead: the foot that is on its way forward and catches her, or -1
+   */
+  ask?: (way: (i: number, rest: Vector3) => Vector3, lead: number) => void;
   private turning = false;
   private goal = 0;
   /**
@@ -217,10 +225,10 @@ export class Legs {
   reset() {
     this.mode = 'off';
     this.phase = this.rate = this.dip = this.since = this.give = this.lowered = this.left = this.fresh = this.goal = 0;
-    this.turning = false;
+    this.turning = this.away = false;
     this.push = undefined;
     for (const F of this.feet) {
-      F.clear = F.soft = 0;
+      F.clear = F.soft = F.air = 0;
       F.down = false;
       F.turned = F.t = 0;
       F.spot = undefined;
@@ -231,6 +239,11 @@ export class Legs {
   leave() {
     this.mode = 'off';
     this.left = this.give = this.dip = this.lowered = this.rate = 0;
+    this.away = true;
+  }
+  /** Where her feet are when she stands, seen from her. */
+  stand(rest: [Vector3, Vector3]) {
+    this.feet.forEach((F, i) => F.rest.copy(rest[i]));
   }
   private middle(i: number) {
     const [a, b] = this.gait.down[i];
@@ -306,9 +319,11 @@ export class Legs {
   /** Takes the feet over from wherever they are now. */
   private take() {
     if (this.mode !== 'off') return;
+    const by = f.subVectors(this.a.pos, this.a.group.position); // somebody may have put her somewhere else since the last step
+    if (by.length() < 0.3) by.set(0, 0, 0);
     for (const F of this.feet) {
       this.look(F);
-      F.at.copy(ball);
+      F.at.copy(ball).add(by);
       F.v.set(0, 0, 0);
       F.turned = 0;
       F.down = F.at.y < 0.03;
@@ -332,6 +347,7 @@ export class Legs {
     this.take();
     const [l, r] = this.feet,
       push = l.down === r.down ? (l.down ? (this.ahead(l, goal) > this.ahead(r, goal) ? 0 : 1) : l.at.y < r.at.y ? 0 : 1) : l.down ? 0 : 1;
+    this.away = false;
     this.push = undefined;
     if (this.feet[push].down) this.shove(push, this.middle(push), this.ahead(this.feet[push], goal), goal);
     else this.phase = this.gait.down[push][0] - 0.03;
@@ -361,10 +377,12 @@ export class Legs {
     this.fresh = 2;
     a.settle(0.05);
   }
-  /** Nowhere to go any more: her feet go to where she will come to rest, one after the other. */
-  private halt() {
+  /** Nowhere to go any more: her feet go to where she will come to rest, one after the other. pace: how much longer that takes than after a run */
+  halt(pace = 1) {
     this.take();
-    const front = this.a.forward(f);
+    this.away = false;
+    this.pace = pace;
+    const { front } = this;
     this.feet.forEach((F, i) => {
       F.spot = undefined;
       F.clear = 0;
@@ -372,16 +390,32 @@ export class Legs {
       if (F.at.y < CATCH) {
         F.down = true; // as good as landed
         F.yaw = this.a.yaw + F.turned;
-      } else if (F.at.y < 0.2 && p.subVectors(F.at, this.feet[1 - i].at).dot(front) > 0.3)
+      } else if (!this.ask && F.at.y < 0.2 && p.subVectors(F.at, this.feet[1 - i].at).dot(front) > 0.3)
         F.spot = F.at
           .clone()
           .addScaledVector(F.v, LAND * 0.3)
           .setY(0); // about to land: then it lands
     });
-    const [first, second] = this.style.halt,
+    const on = this.feet.map(F => (F.down ? -9 : p.subVectors(F.at, this.a.pos).addScaledVector(F.v, 0.1).dot(front))),
+      lead = on[0] === on[1] ? -1 : on[0] > on[1] ? 0 : 1;
+    this.ask?.((i, rest) => this.place(this.feet[i], rest).sub(this.feet[i].at), lead);
+    const [first, second] = this.style.halt.map(t => t * pace),
       far = this.feet.map(F => this.place(F).distanceTo(F.at)),
       air = this.feet.map(F => !F.down && !F.spot),
-      one = air[0] === air[1] ? (air[0] ? (this.feet[0].at.y < this.feet[1].at.y ? 0 : 1) : far[0] > far[1] ? 0 : 1) : air[0] ? 0 : 1;
+      one =
+        air[0] === air[1]
+          ? air[0]
+            ? this.ask
+              ? lead
+              : this.feet[0].at.y < this.feet[1].at.y
+                ? 0
+                : 1
+            : far[0] > far[1]
+              ? 0
+              : 1
+          : air[0]
+            ? 0
+            : 1;
     this.T[one] = first;
     this.T[1 - one] = air[1 - one] ? first + second * 0.6 : second;
     this.feet[one].t = 0;
@@ -391,19 +425,24 @@ export class Legs {
         if (F.spot) F.t = 0;
         F.from.copy(F.at);
         F.v0.copy(F.v);
+        if (this.style.floor) F.v0.y = Math.max(F.v0.y, -F.from.y / this.T[this.feet.indexOf(F)]); // it comes down once it is above its place, not before
         F.down = false;
       }
     this.mode = 'halt';
     this.since = 0;
     this.turning = false;
   }
+  /** Straight ahead of her. */
+  get front() {
+    return this.a.forward(f);
+  }
   /** Where a foot will stand once she has come to rest. */
-  private place(F: Foot) {
+  private place(F: Foot, rest = F.rest) {
     const a = this.a,
       s = Math.sin(a.yaw),
       c = Math.cos(a.yaw),
       k = 1 / this.style.brake;
-    return to.set(a.pos.x + a.vel.x * k + F.rest.x * c + F.rest.z * s, 0, a.pos.z + a.vel.z * k - F.rest.x * s + F.rest.z * c);
+    return to.set(a.pos.x + a.vel.x * k + rest.x * c + rest.z * s, 0, a.pos.z + a.vel.z * k - rest.x * s + rest.z * c);
   }
   /** After her pose is on the bones. w: how much of it is the walking clip. False if there was nothing to do */
   step(dt: number, w: number) {
@@ -449,27 +488,38 @@ export class Legs {
         L = this.legs * REACH;
       if (F.down) give = Math.max(give, flat < L ? p.y + this.hips(w) - F.ankle.y - Math.sqrt(L * L - flat * flat) : GIVE);
     });
-    this.give += (clamp(give, 0, GIVE) - this.give) * (1 - Math.exp(-40 * dt));
+    give = clamp(give, 0, GIVE);
+    this.give += (give - this.give) * (1 - Math.exp(-(S.floor && this.mode !== 'go' && give < this.give ? 12 : 40) * dt)); // she rises slower than she sinks
     this.since += dt;
-    const sink = this.mode === 'halt' ? S.dip * Math.sin(Math.PI * Math.min(1, this.since / (S.halt[0] + S.halt[1]))) : 0;
+    const sink =
+      this.mode === 'halt' ? (S.dip * Math.sin(Math.PI * Math.min(1, this.since / (S.halt[0] + S.halt[1]) / this.pace))) / this.pace : 0;
     this.dip += (sink - this.dip) * (1 - Math.exp(-25 * dt));
     this.lowered = this.hips(w) - this.give - this.dip;
     r.map.pelvis.position.z += this.lowered; // the bones of this skeleton lie on their backs: z is up
     r.map.pelvis.updateMatrixWorld(true);
-    for (const F of this.feet) {
+    this.feet.forEach((F, i) => {
       const s = F.side;
       r.pos('thigh_' + s, p);
       const d = q.subVectors(F.ankle, p).length(),
         L = this.legs * REACH,
         near = this.legs * SOFT;
-      F.soft += ((F.down || !S.floor || this.mode === 'off' ? 0 : 1) - F.soft) * (1 - Math.exp(-30 * dt));
+      F.air = F.down || this.mode === 'off' ? 0 : F.air + dt;
+      const slow = F.down || !S.floor || this.mode === 'off' ? 0 : this.mode === 'halt' ? Math.min(1, F.air / 0.1) : 1; // she stood on it: then not all at once
+      F.soft += (slow - F.soft) * (1 - Math.exp(-30 * dt));
       let to = Math.min(d, L);
       if (d > near && F.soft > 0.001) to += (near + (L - near) * (1 - Math.exp((near - d) / (L - near))) - to) * F.soft;
       if (to < d) F.ankle.copy(p).addScaledVector(q, to / d);
-      if (F.down && this.mode === 'go' && d > L + 0.01) this.free(F); // too far behind her: it lets go
+      if (F.down && d > L + 0.01) {
+        // too far behind her: it lets go
+        if (this.mode === 'go') this.free(F);
+        else if (S.floor && F.t < 0) {
+          this.T[i] -= F.t; // it sets off now, and lands when it would have
+          this.lift(F);
+        }
+      }
       r.ik('thigh_' + s, 'calf_' + s, 'foot_' + s, F.ankle, 1, true, side);
       if (Math.abs(F.turned) > 1e-3) r.rotateWorld('foot_' + s, turn.setFromAxisAngle(UP, F.turned));
-    }
+    });
     if (this.fresh && dt > 0) this.fresh--;
     if (this.mode === 'off') this.left = Math.max(0, this.left - dt);
     return true;
@@ -529,20 +579,29 @@ export class Legs {
     }
     if (this.style.floor && to.y < 0) to.y = 0;
   }
+  /** It begins its step to where it will stand. */
+  private lift(F: Foot, t = 0) {
+    F.t = t;
+    F.from.copy(F.at);
+    F.v0.set(0, 0, 0);
+    F.down = false;
+  }
   /** to: where a foot is while she comes to rest */
   private settle(F: Foot, i: number, dt: number) {
     const T = F.spot ? LAND : this.T[i],
       before = F.t;
     F.t += dt;
-    if (before < 0 && F.t >= 0) {
-      F.from.copy(F.at);
-      F.v0.set(0, 0, 0);
-      F.down = false;
-    }
+    if (before < 0 && F.t >= 0) this.lift(F, F.t);
     if (F.t < 0 || F.down) {
       to.copy(F.at);
       if (this.style.floor) to.y *= Math.exp(-60 * dt);
-      if (F.t >= T && this.feet.every((o, j) => o.t >= this.T[j]) && Math.hypot(this.a.vel.x, this.a.vel.z) < 0.05 && this.a.runW < 0.02)
+      if (
+        F.t >= T &&
+        this.feet.every((o, j) => o.t >= this.T[j]) &&
+        Math.hypot(this.a.vel.x, this.a.vel.z) < 0.05 &&
+        this.a.runW < 0.02 &&
+        this.a.poised
+      )
         this.rest();
       return;
     }

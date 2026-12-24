@@ -1,4 +1,4 @@
-import { Matrix4, Object3D, Vector3 } from 'three/webgpu';
+import { Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { ClipBank, Pose, average, blend } from '../anim/pose';
 import { Cloak } from '../fx/Cloak';
@@ -10,6 +10,7 @@ import { Enemy } from './Enemy';
 import { HURT } from './fall';
 import { IMPALE } from './impale';
 import { Skill, ease, track } from './skill';
+import { Poise } from './poise';
 import { HERS, WEIGHT } from './stride';
 import { DASH, SLASH, STAND, Swing, clipTime, lifted } from './slash';
 
@@ -39,10 +40,12 @@ interface Order {
 /** For somebody on the ground she bows into the blow instead: hips, m, and back, degrees */
 const DEEP = [-0.12, -24];
 const v = new Vector3(),
-  w = new Vector3();
+  w = new Vector3(),
+  q = new Quaternion();
 
 export class Assassin extends Actor {
   cloak: Cloth;
+  /** How she stands */ readonly poise: Poise;
   /** 0..1: how much her eyes flare */ readonly glare = uniform(0);
   right = new Object3D();
   left = new Object3D();
@@ -78,6 +81,7 @@ export class Assassin extends Actor {
   /** Her left arm in the middle of its swing */ private calm: Pose;
   private arm: Float32Array;
   /** rad her head is turned ahead of her body */ private look = 0;
+  /** Degrees her head is bent down */ private nod = 0;
   /** The blow is meant for somebody on the ground */ private deep = false;
   private fist: Pose;
   private fingers: Float32Array;
@@ -116,6 +120,7 @@ export class Assassin extends Actor {
       d.userData.held = true;
       o.add(d);
     }
+    this.poise = new Poise(bank, this.rig, this.legs, this.right);
   }
   /** Throwing and vanishing. It ends with the teleport. */
   get casting() {
@@ -143,6 +148,7 @@ export class Assassin extends Actor {
   /** Something hits her: she takes it, but goes on with what she is doing. dir: where it pushes her. True if it was the last straw. */
   hurt(dir: Vector3, damage: number, clip = 'Hit_Chest') {
     this.hp = Math.max(0, this.hp - damage);
+    this.poise.fight();
     this.sound = this.flinch = 0;
     this.flinchClip = clip;
     this.bend = (dir.dot(this.forward(v)) > 0.3 ? -0.8 : 1) * (this.swing || this.act ? 0.5 : 1.1);
@@ -175,8 +181,9 @@ export class Assassin extends Actor {
     this.carry = 0;
     this.idleT = this.runW = 0;
     this.legs.reset();
+    this.poise.reset(this.pos);
     this.lean.set(0, 0, 0);
-    this.look = 0;
+    this.look = this.nod = 0;
     this.u.dissolve.value = 0;
     this.inert.reset();
     this.feet.reset();
@@ -203,6 +210,7 @@ export class Assassin extends Actor {
   lay(l?: Layer) {
     if (this.over !== l) this.over?.end?.(this);
     this.over = l;
+    if (l) this.poise.fight();
   }
   cast(e: Enemy, skill: Skill) {
     this.stop();
@@ -328,9 +336,11 @@ export class Assassin extends Actor {
     if (this.loco) this.weigh(dt);
     else {
       this.lean.set(0, 0, 0); // what she looks like now is where the next motion starts from
-      this.look = 0;
+      this.look = this.nod = 0;
+      this.poise.fresh = true;
     }
     this.stand(dt);
+    this.poise.spin(dt);
     {
       const S = this.swing,
         k = S ? lifted(S, this.blowT) : 0,
@@ -351,6 +361,7 @@ export class Assassin extends Actor {
     this.cloak.step(dt, this.yaw);
   }
   locomotion(dt: number, out: Pose, goal: Vector3) {
+    this.poise.step(dt, this.pos, goal.lengthSq() > 0.0025, this.walks);
     super.locomotion(dt, out, goal);
     if (this.runW > 0.001) blend(out, this.calm, WEIGHT.hand * this.walks, this.arm);
   }
@@ -360,11 +371,15 @@ export class Assassin extends Actor {
       on = this.lean.dot(f) * WEIGHT.start,
       into = Math.max(-WEIGHT.over, Math.min(WEIGHT.over, (this.lean.z * f.x - this.lean.x * f.z) * WEIGHT.curve)),
       go = this.going,
-      off = go.lengthSq() > 0.1 && !this.over ? Math.atan2(go.x, go.z) - this.yaw : 0,
+      runs = go.lengthSq() > 0.1,
+      off = runs && !this.over ? Math.atan2(go.x, go.z) - this.yaw : 0,
       most = (WEIGHT.look * Math.PI) / 180,
       to = Math.atan2(Math.sin(off), Math.cos(off)),
-      by = ((Math.abs(to) > 2.6 ? 0 : Math.max(-most, Math.min(most, to))) - this.look) * (1 - Math.exp(-25 * dt)); // right behind her there is no side to begin with
+      [side, down] =
+        runs || this.over ? [Math.abs(to) > 2.6 ? 0 : Math.max(-most, Math.min(most, to)), 0] : this.poise.gaze(this.pos, this.yaw), // right behind her there is no side to begin with
+      by = (side - this.look) * (1 - Math.exp(-(runs ? 25 : 5) * dt));
     this.look += Math.max(-9 * dt, Math.min(9 * dt, by));
+    this.nod += (down - this.nod) * (1 - Math.exp(-5 * dt));
     if (Math.abs(into) > 0.05) {
       this.roll('pelvis', into * 0.5);
       this.roll('spine_01', into * 0.5);
@@ -385,6 +400,11 @@ export class Assassin extends Actor {
       this.yawBone('neck_01', deg * 0.4);
       this.yawBone('Head', deg * 0.6);
     }
+    if (this.nod > 0.05)
+      this.rig.rotateWorld(
+        'Head',
+        q.setFromAxisAngle(v.set(Math.cos(this.yaw + this.look), 0, -Math.sin(this.yaw + this.look)), (this.nod * Math.PI) / 180),
+      );
   }
   /** False if there is no act, or it has just ended: then whatever follows gets this step. */
   private stepAct(dt: number) {
@@ -406,6 +426,12 @@ export class Assassin extends Actor {
     return this._g;
   }
   private _g?: Float32Array;
+  get poised() {
+    return this.poise.still;
+  }
+  protected standing(_dt: number, out: Pose) {
+    this.poise.sample(this.idleT, out);
+  }
   private stepSkill(dt: number) {
     this.t += dt;
     const t = this.t,

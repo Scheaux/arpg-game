@@ -135,6 +135,7 @@ export class World {
     this.throwTrail.clear();
     this.parts?.reset();
     this.enemies.forEach(e => e.reset());
+    this.hero.poise.foe = this.nearest(this.hero.pos)?.pos ?? null;
     this.hero.reset();
     for (const s of this.skills) {
       s.pool.reset();
@@ -296,6 +297,7 @@ export class World {
     this.stepChase(dt);
     if (h.hp < HURT.health && !h.down && (h.sound += dt) > HURT.rest) h.hp = Math.min(HURT.health, h.hp + HURT.heal * dt);
     this.pain *= Math.exp(-5 * real);
+    h.poise.foe = this.nearest(h.pos)?.pos ?? null;
     h.step(dt);
     if (dt > 0 && !still) this.walk();
     if (this.level && !h.casting) this.level.solve(h.pos);

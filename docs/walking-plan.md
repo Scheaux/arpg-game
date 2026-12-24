@@ -142,6 +142,14 @@ Drawn from the side, the long hanging leap is gone and she runs. **Two things it
 - Changing from standing to running and back is a spring now. Before, its speed jumped.
 - Everything that is moved after the clips (lean, legs, head) now counts as what she looked like when the next motion begins. Before, a blow right after a start made her head jump by 3 to 5 cm.
 
+**Changed later: how she stops and stands** (`src/game/poise.ts`, `tools/checks/stance.mjs`). The clip she stood in was a deep fencer's squat. In a stop her feet came together under her while she sat down into it, and then one leg stepped back to reach its place.
+
+- There are two stances now, at ease and on her guard, each with the left or the right foot ahead. On her guard: a living thrall within 7 m (until he is 8.5 m away), or 3.5 s after a fight.
+- In a stop the foot that is on its way forward catches her and is the one ahead. The other one closes up. Two steps at any moment, and neither of them backwards. Only if the other foot would have to step back for that, it is the one ahead.
+- A foot that swings past its place comes back to it in the air and only then comes down.
+- She also steps when she changes her stance, and out of a blow, a skill or a fall. Before, her feet slid there.
+- The stances differ in how her hips are turned, so a throw takes that out of her shoulders (`Poise.hips`). Otherwise the knife flies from somewhere else in each of them.
+
 ### Step 3: feet that hold
 
 A standing foot is held where it came down. It is let go when the clip lifts it, or when it is more than about 12 cm from where it should be, and then finds its way back within .1 s, the same way `Inertializer` does it. For thralls only the good foot; the other one is meant to drag.
