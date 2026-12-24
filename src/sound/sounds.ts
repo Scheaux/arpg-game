@@ -140,6 +140,7 @@ export const SOUNDS: Record<string, Sound> = {
   huff: { layers: [{ of: 'huff', loud: -13 }], group: 'bodies', most: 2, gap: 0.1, voice: 2 },
   ugh: { layers: [{ of: 'ugh', loud: -11 }], group: 'bodies', most: 2, gap: 0.1, voice: 3 },
   yell: { layers: [{ of: 'yell', loud: -7 }], group: 'bodies', most: 2, gap: 0.05, voice: 4 },
+  gasp: { layers: [{ of: 'breath', loud: -9 }], group: 'bodies', most: 2, gap: 0.1, voice: 3 },
   // and of beasts
   snarl: { layers: [{ of: 'snarl', loud: -10, pitch: 0.85 }], group: 'bodies', most: 2, gap: 0.2, voice: 2 },
   bark: { layers: [{ of: 'bark', loud: -9, pitch: 0.9 }], group: 'bodies', most: 2, gap: 0.1, voice: 3 },
@@ -210,6 +211,34 @@ export const SOUNDS: Record<string, Sound> = {
     most: 1,
     gap: 0.2,
   },
+
+  // A pistol of 1700: it is slow, loud and makes a cloud
+  shot: {
+    layers: [
+      { of: 'boom', loud: 1, pitch: 1.5 },
+      { of: 'crack', loud: -3, pitch: 0.7 },
+      { of: 'thump', loud: -4, pitch: 1.3 },
+    ],
+    group: 'blows',
+    most: 1,
+    gap: 0.2,
+    duck: 6,
+  },
+  // The gallows: a lever, a trapdoor, and a rope that has something on it
+  lever: { layers: [{ of: 'knock', loud: -6, pitch: 0.7 }], group: 'bodies', most: 1, gap: 0.2 },
+  trap: {
+    layers: [
+      { of: 'knock', loud: 0, pitch: 0.45 },
+      { of: 'thump', loud: 0, pitch: 0.8 },
+      { of: 'door', loud: -10, pitch: 0.8 },
+    ],
+    group: 'blows',
+    most: 1,
+    gap: 0.2,
+  },
+  creak: { layers: [{ of: 'door', loud: -16, pitch: 0.6 }], group: 'bodies', most: 1, gap: 0.4 },
+  // She takes something, or it is put down
+  take: { layers: [{ of: 'knock', loud: -18, pitch: 1.3 }], group: 'bodies', most: 1, gap: 0.1 },
 
   // She feeds on him
   bite: {

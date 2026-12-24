@@ -23,6 +23,7 @@ export interface Act {
   step(h: Assassin, dt: number): boolean;
   /** Running or another skill may end it now */ free: boolean;
   /** Nothing can hurt her */ safe: boolean;
+  /** She is where nobody walks: on a scaffold, on a cart */ readonly lifted?: boolean;
   /** Also when it is cut short */ end?(h: Assassin): void;
 }
 /** Lies over whatever the rest of her does: a throw while running. */
@@ -50,6 +51,7 @@ export class Assassin extends Actor {
   right = new Object3D();
   left = new Object3D();
   hasRight = true;
+  hasLeft = true;
   t = -1;
   target: Enemy | null = null;
   seg = -1;
@@ -178,7 +180,7 @@ export class Assassin extends Actor {
     this.ghost = 0;
     this.up = [0, 0];
     this.rest = [0, 0];
-    this.hasRight = true;
+    this.hasRight = this.hasLeft = true;
     this.vel.set(0, 0, 0);
     this.wish.set(0, 0, 0);
     this.drive.set(0, 0, 0);
@@ -189,8 +191,12 @@ export class Assassin extends Actor {
     this.lean.set(0, 0, 0);
     this.look = this.nod = 0;
     this.u.dissolve.value = 0;
-    this.inert.reset();
     this.feet.reset();
+    this.settled();
+  }
+  /** She is there, and was never anywhere else. */
+  settled() {
+    this.inert.reset();
     this.mode = '';
     this.step(1e-3);
     this.cloak.reset();

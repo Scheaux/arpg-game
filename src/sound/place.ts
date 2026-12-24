@@ -31,6 +31,18 @@ export const PLACES: Record<string, Setting> = {
     far: x =>
       x < 9 ? ['chain', 'door', 'chain', 'rubble'] : x < 24 ? ['rubble', 'crow', 'rubble', 'door'] : ['crow', 'crow', 'door', 'rubble'],
   },
+  castleday: {
+    wind: x => -35 + 9 * smooth(5, 13, x) - 4 * smooth(20, 28, x),
+    ground: x => (x < 24.3 ? 'stone' : 'earth'),
+    hall: x => 1 - smooth(6.5, 12.5, x),
+    echo: -13,
+    fires: FIRES,
+    far: x => (x < 9 ? ['bell', 'door', 'rubble'] : ['crow', 'bell', 'crow']),
+  },
+  gallows: { wind: () => -36, far: () => ['bell', 'crow', 'door'] },
+  gallowsnight: { wind: () => -31, far: () => ['door', 'crow', 'chain'] },
+  den: { wind: () => -46, hall: () => 0.35, echo: -20, fires: [[1.9, 0.4, -3.3, -21]], far: () => ['door', 'chain'] },
+  denday: { wind: () => -46, hall: () => 0.35, echo: -20, fires: [[1.9, 0.4, -3.3, -21]], far: () => ['bell', 'crow', 'door'] },
   crypt: { wind: () => -40 },
   graveyard: { wind: () => -30, ground: earth },
   temple: { wind: () => -36 },

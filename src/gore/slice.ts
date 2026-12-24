@@ -82,6 +82,9 @@ export const FLESH = 'Flesh',
   SEAL = 'Seal';
 /** What grows out of a body and is never taken for the body itself. */
 const HAIR = new Set(['Beard', 'Horn']);
+/** Cloth further than this from what it lay on (m) hangs. */
+const HANGS = 0.1,
+  /** and rather goes with what is on its own side of the cut, unless that is this much further away */ ACROSS = 0.05;
 /** Shells smaller than this (m, corner to corner) go to one side whole; outlines smaller than this (m²) are not cut. */
 const SMALL_SHELL = 0.08,
   SMALL_CUT = 3e-5;
@@ -774,12 +777,14 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
   // Outlines of the solids, and which outline lies inside which.
   const next = new Int32Array(nn).fill(-1),
     solidAt = new Int32Array(nn).fill(-1),
-    chain = new Sets(nn);
+    chain = new Sets(nn),
+    forks = new Map<number, number[]>(); // where a wound lies folded on itself, four triangles can share an edge: then there is more than one way on
   crossed.forEach((t, i) => {
     chain.join(from[i], to[i]);
     const s = shells[shell[t]].solid;
     if (s >= 0) {
-      next[from[i]] = to[i];
+      if (next[from[i]] >= 0) (forks.get(from[i]) ?? forks.set(from[i], []).get(from[i])!).push(to[i]);
+      else next[from[i]] = to[i];
       solidAt[from[i]] = s;
     }
   });
@@ -798,11 +803,13 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
     return s;
   };
   for (let i = 0; i < nn; i++) {
-    if (used[i] || solidAt[i] < 0) continue;
+    if (solidAt[i] < 0 || (used[i] && !forks.get(i)?.length)) continue;
     const L: number[] = [];
-    for (let k = i; k >= 0 && !used[k]; k = next[k]) {
+    for (let k = i; k >= 0 && !(used[k] && !forks.get(k)?.length); ) {
+      const on = used[k] ? forks.get(k)!.pop()! : next[k];
       used[k] = 1;
       L.push(k);
+      if ((k = on) === i) break;
     }
     if (L.length > 2)
       loops.push({
@@ -813,6 +820,7 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
         seam: L.some(k => matAt[k] === seal),
         cut: true,
       });
+    if (forks.get(i)?.length) i--;
   }
   const inside = (L: number[], X: number, Y: number) => {
     let r = false;
@@ -850,6 +858,7 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
       }
     }),
   );
+  for (const k of forks.keys()) loops.reduce((a, o, i) => (o.n.includes(k) ? (a >= 0 && group.join(a, i), i) : a), -1); // outlines that share a place are cut together
   const teams = new Map<number, Loop[]>();
   loops.forEach((o, i) => {
     const r = group.find(i);
@@ -989,8 +998,10 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
     if (!votes[i * n + p] && !across[i * n + p]) {
       let best = Infinity;
       for (let b = 0; b < nw; b++)
-        if (isBody[b] && d[b] > 0 === d[r] > 0) {
-          const e = (wp[b * 3] - wp[r * 3]) ** 2 + (wp[b * 3 + 1] - wp[r * 3 + 1]) ** 2 + (wp[b * 3 + 2] - wp[r * 3 + 2]) ** 2;
+        if (isBody[b]) {
+          const e =
+            Math.hypot(wp[b * 3] - wp[r * 3], wp[b * 3 + 1] - wp[r * 3 + 1], wp[b * 3 + 2] - wp[r * 3 + 2]) +
+            (d[b] > 0 === d[r] > 0 ? 0 : ACROSS);
           if (e < best) {
             best = e;
             p = pieceOf[root[b]];
@@ -1006,7 +1017,7 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
   });
   const pieceAt = new Int32Array(nw);
   for (let w = 0; w < nw; w++) pieceAt[w] = pieceOf[root[w]];
-  if (torn.length) tear(c, d, root, slot, torn, pieceAt, n);
+  if (torn.length) tear(c, wp, d, root, slot, torn, pieceAt, n);
   const piece = (w: number) => pieceAt[w];
 
   // New vertices. Weights are blended along the edge; the rest position is then solved so the vertex sits exactly on the cut in this pose.
@@ -1265,6 +1276,7 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
         b = f[k + 1],
         e = f[k + 2],
         g = side(x2, y2, a, b, e) / 2;
+      if (a === b || b === e || a === e) continue; // an outline that touches itself leaves some without any area
       extra.push(
         cap(front, a, -1),
         cap(front, b, -1),
@@ -1381,8 +1393,8 @@ export function slice(c: Carcass, bones: Float32Array, cut: Cut, pelvis: number)
 }
 
 /** Open cloth that covers more than one piece, like a sleeve still joined to the shirt at the armpit, is torn between them: each place goes with the body underneath. */
-function tear(c: Carcass, d: Float64Array, root: Int32Array, slot: Int32Array, torn: number[], pieceAt: Int32Array, n: number) {
-  const { tri, weld, shell, shells, anchor, body } = c,
+function tear(c: Carcass, wp: Float64Array, d: Float64Array, root: Int32Array, slot: Int32Array, torn: number[], pieceAt: Int32Array, n: number) {
+  const { tri, weld, shell, shells, anchor, body, rep, pos } = c,
     nw = pieceAt.length,
     on = new Set(torn),
     mine: number[] = [];
@@ -1393,10 +1405,39 @@ function tear(c: Carcass, d: Float64Array, root: Int32Array, slot: Int32Array, t
       else mine.push(t);
     }
   }
+  // The skirts of a coat lie on nothing: which leg they are nearest to depends on how he stands right now. One place in six is enough to tell.
+  let some: number[] | undefined;
+  const beside = (w: number) => {
+    if (!some) {
+      some = [];
+      for (let b = 0; b < nw; b += 6) if (body[b]) some.push(b);
+    }
+    let best = Infinity,
+      a = -1;
+    for (const b of some) {
+      const e =
+        Math.hypot(wp[b * 3] - wp[w * 3], wp[b * 3 + 1] - wp[w * 3 + 1], wp[b * 3 + 2] - wp[w * 3 + 2]) +
+        (d[b] > 0 === d[w] > 0 ? 0 : ACROSS);
+      if (e < best) {
+        best = e;
+        a = b;
+      }
+    }
+    return a;
+  };
+  const hangs = (w: number) => {
+    const u = w * 3,
+      v = anchor[w] * 3;
+    return v >= 0 && Math.hypot(wp[u] - wp[v], wp[u + 1] - wp[v + 1], wp[u + 2] - wp[v + 2]) > HANGS;
+  };
   const want = new Int32Array(nw).fill(-2);
   for (let w = 0; w < nw; w++) {
     const i = slot[root[w]];
     if (body[w] || i < 0 || !on.has(i)) continue;
+    if (hangs(w)) {
+      want[w] = pieceAt[beside(w)];
+      continue;
+    }
     const a = anchor[w];
     want[w] = a >= 0 && d[a] > 0 === d[w] > 0 ? pieceAt[a] : -1;
   }
@@ -1421,8 +1462,7 @@ function tear(c: Carcass, d: Float64Array, root: Int32Array, slot: Int32Array, t
     up = Uint8Array.from(at, w => (d[w] > 0 ? 1 : 0)),
     votes = new Uint16Array(at.length * n);
   // Cloth whose body lies across the cut follows its own side for up to 6 cm. Beyond that it is a ribbon along the cut, and stays on what it covers.
-  const { rep, pos } = c,
-    far = Float32Array.from(now, p => (p >= 0 ? 0 : 9)),
+  const far = Float32Array.from(now, p => (p >= 0 ? 0 : 9)),
     todo: number[] = [];
   for (let i = 0; i < m; i += 3) if (now[q[i]] < 0 || now[q[i + 1]] < 0 || now[q[i + 2]] < 0) todo.push(i);
   for (let round = 0, moved = true; moved && round < 12; round++) {

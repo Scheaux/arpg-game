@@ -1,4 +1,4 @@
-import { Group, Material, Matrix4, Object3D, Vector3 } from 'three/webgpu';
+import { Group, Material, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { ClipBank, Pose, blend } from '../anim/pose';
 import { Actor } from './Actor';
 import { calm } from './fight';
@@ -69,7 +69,9 @@ const /** A thrall's strike from the ground: one arm goes back, up and comes dow
       [0.62, 0.72],
     ],
   };
-const swimP = new Vector3(),
+const SPINE = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head'],
+  swimQ = new Quaternion(),
+  swimP = new Vector3(),
   at = (keys: number[][], t: number) => {
     const i = Math.max(
         1,
@@ -130,6 +132,7 @@ export class Enemy extends Actor {
   /** He runs instead of walking */ fast = false;
   /** Those he is with */ band = -1;
   /** He got away */ gone = false;
+  /** He sits or stands where nobody pushes him about */ rooted = false;
   /** s since he raised his blade against hers, or -1 */ block = -1;
   /** What he looks at, if it is not straight ahead */ eyes?: Vector3;
   private head = [0, 0];
@@ -210,7 +213,7 @@ export class Enemy extends Actor {
     this.gripped = this.buried = this.drained = false;
     this.knees = -1;
     this.prey = undefined;
-    this.fast = this.gone = false;
+    this.fast = this.gone = this.rooted = false;
     this.head = [0, 0];
     this.lamp.set(0);
     this.sunk = NaN;
@@ -397,7 +400,7 @@ export class Enemy extends Actor {
     const k = (t: number) => ease(Math.min(1, Math.max(0, (t - from) / (to - from))), 'inOut');
     this.pos.addScaledVector(this.forward(swimP), this.stride * (k(this.strike) - k(this.strike - dt)));
     const S = this.claw;
-    if (S.leap) this.pos.y = S.leap * Math.sin(Math.PI * Math.min(1, Math.max(0, (this.strike - from) / (to - from))));
+    if (S.leap) this.pos.y = this.home.y + S.leap * Math.sin(Math.PI * Math.min(1, Math.max(0, (this.strike - from) / (to - from))));
   }
   /** On the ground he only gets on while an arm pulls. */
   private drag(dt: number) {
@@ -492,9 +495,9 @@ export class Enemy extends Actor {
     let low = this.strike >= 0 && this.claw.stays ? 9 : 0;
     for (const s of ['l', 'r']) {
       this.rig.pos('ball_' + s, swimP);
-      low = Math.min(low, swimP.y - 0.012);
+      low = Math.min(low, swimP.y - this.home.y - 0.012);
       this.rig.pos('foot_' + s, swimP);
-      low = Math.min(low, swimP.y - 0.06);
+      low = Math.min(low, swimP.y - this.home.y - 0.06);
     }
     this.sunk = Number.isNaN(this.sunk) ? -low : this.sunk + (-low - this.sunk) * (1 - Math.exp(-14 * dt));
     if (Math.abs(this.sunk) < 1e-4) return;
@@ -502,6 +505,26 @@ export class Enemy extends Actor {
     p.position.z += this.sunk;
     p.updateMatrixWorld(true);
   }
+  /** Which bones the way he holds himself and what he looks at have turned: undoes it */ private up = SPINE.map(() => new Quaternion());
+  /** What the next motion starts from is without whatever is laid over that one as well. Otherwise it would be there twice for a moment. */
+  protected override saw() {
+    if (!this.posed) return super.saw();
+    const m = this.rig.map,
+      z = this.kind.mortal && Math.abs(this.sunk) >= 1e-4 ? this.sunk : 0;
+    SPINE.forEach((b, i) => {
+      this.kept[i].copy(m[b].quaternion);
+      m[b].quaternion.multiply(this.up[i]);
+    });
+    m.pelvis.position.z -= z;
+    super.saw();
+    m.pelvis.position.z += z;
+    SPINE.forEach((b, i) => m[b].quaternion.copy(this.kept[i]));
+  }
+  /** Something is laid over whatever he does */
+  private get posed() {
+    return !!(this.kind.mortal || this.kind.person || this.kind.hunch);
+  }
+  private kept = SPINE.map(() => new Quaternion());
   /** His head follows what he looks at, as far as a neck goes. */
   private gaze(dt: number) {
     const H = this.head;
@@ -606,7 +629,7 @@ export class Enemy extends Actor {
           blend(this.pose, this.bank.sample(S.idle, this.idleT, true, this.tmp), this.walks, this.one(S.keeps));
       }
       if (this.strike >= 0) this.lunge(this.claw.lunge, dt);
-      if (this.pos.y > 0 && !(this.strike >= 0 && this.claw.leap)) this.pos.y = Math.max(0, this.pos.y - 4 * dt); // struck down in the middle of a jump
+      if (this.pos.y > this.home.y && !(this.strike >= 0 && this.claw.leap)) this.pos.y = Math.max(this.home.y, this.pos.y - 4 * dt); // struck down in the middle of a jump
       if (this.crawls) {
         this.prone(dt);
         this.loco = false;
@@ -628,6 +651,9 @@ export class Enemy extends Actor {
     }
     if (this.fist && this.fists) blend(this.pose, this.fist, 1, this.closed(this.fists));
     this.commit(dt);
+    const bare = this.up,
+      { posed } = this;
+    if (posed) SPINE.forEach((b, i) => bare[i].copy(this.rig.map[b].quaternion));
     if (this.kind.mortal) this.ground(dt);
     if (this.kind.hunch && this.alive) {
       const [back, up] = this.kind.hunch;
@@ -636,6 +662,8 @@ export class Enemy extends Actor {
       this.pitch('Head', -up * 0.6);
     }
     if (this.kind.person || this.kind.hunch) this.gaze(dt);
+    // how those bones were before that, as something that can be taken away again
+    if (posed) SPINE.forEach((b, i) => bare[i].premultiply(swimQ.copy(this.rig.map[b].quaternion).invert()));
     if (this.knees >= 0 && this.alive) {
       // upright, his hands in his lap
       const k = ease(Math.min(1, this.knees / KNEELS), 'inOut');

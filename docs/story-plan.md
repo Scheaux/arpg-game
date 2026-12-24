@@ -260,7 +260,7 @@ Drawn on her own body in Blender on 24 December 2026, four outfits; the pictures
 - **The hip cloth** is a cut of the maid's skirt: `Skirt` takes a `Cut` (`MAID`, `HIP`), which says where it hangs, how long it is, what her legs are like under it and how it folds. Dark red, torn. It falls freely when she lies down. Several cloths on one heroine go into `Worn`.
 - **The mantle** (`plumage()` in the build tool, `feather.webp` from `tools/build-textures.mjs`) is some 390 feathers. What lies on her shoulders and upper arms and what stands around her neck is stiff and part of the model. Only her back swings, from the shoulder blades to below the hips: a net of 9 by 10 points with 90 feathers laid along it. A chain with two clasps holds it in front.
 - Her hair lies on the points of the net as it does on her back, and falls through a gap at the back of the collar. Feathers stand up when she moves fast, but only below her waist: further up they covered her hair.
-- **Without it she is just a thief:** *Mantle* in the panel, `dress()` in `src/main.ts`. Then nothing of it is drawn or computed. The game does not use this yet, the den and noon will.
+- **Without it she is just a thief:** *Mantle* in the panel, `dress()` in `src/main.ts`. Then nothing of it is drawn or computed. The story does: no mantle at noon, at night on the cart and in the den.
 - Without a graphics card, hair and hip cloth take about 0.7 ms a step and 0.5 to 0.9 ms a picture together, a third of it the cloth at most. The mantle adds about 0.1 ms to each.
 
 **The maid** (`maid()` in `tools/build-characters.mjs`, `src/fx/Skirt.ts`, `src/fx/knife.ts`, `maidMaterials` in `src/fx/characters.ts`) is the one who is played today. The hooded assassin is under *Heroine* in the panel, or `?hero=assassin`. Both stay selectable until the new one is better than they are. What was learned with the skirt:
@@ -280,11 +280,11 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 | 3 | **The guard,** the first living enemy: a sword and a torch. He underestimates her, the others watch, and the last one may run | **done**. See *What is built of the others* |
 | 4 | **Hunger** and feeding on him. A switch in the panel until there is a den | **done** |
 | 5 | **The gravekeeper,** the fight: what is written above, up to his knees | **done** |
-| 6 | **The choice** over him, the slip before, and the graveyard afterwards | after 4 and 5 |
-| 7 | **Noon and night:** the gallows in full sun, the cart, the hangman. A daylight look, and the first text | can start |
-| 8 | **The den:** the table, the five, the cup | after 6 and 7 |
+| 6 | **The choice** over him, the slip before, and the graveyard afterwards | **done**. See *The first evening* |
+| 7 | **Noon and night:** the gallows in full sun, the cart, the hangman. A daylight look, and the first text | **done** |
+| 8 | **The den:** the table, the five, the cup | **done** |
 | 9 | **The beast.** Upright and hunched. We have no clips for four legs | **done** |
-| 10 | **The inquisitor's deal,** and the fight if she refuses | after 8 |
+| 10 | **The inquisitor's deal,** and the fight if she refuses | **done** |
 
 **After step 6 a contract can be judged by playing, after step 7 the story.** The other marks are not planned in detail before that.
 
@@ -304,7 +304,29 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 
 **The beast** (`?foes=beasts`; `src/game/beasts.ts`, `tools/checks/beast.mjs`): it goes round her at about 4 m, comes for one or two swipes (12 each) or jumps from up to 5 m (22, and a heavy blow stops it in the air). Never more than two at once. It dies for good, and there is nothing in it to drink. It is made of the same body as everybody else, with a muzzle, fur and claws, bent down on the clips for crouching. On about one in a hundred cuts through the thick of its neck the head stays on (`node tools/check-slice.mjs --who=beast`).
 
-Two old faults came to light with the guard and are mended: a joint could jump when an action changed in the middle of a hit-stop, and whoever died in one piece could be flung up by whatever had moved his feet in the last step.
+### The first evening
+
+`?chapter=noon`, or *Story: From the beginning* in the panel. Each place is one file in `src/story/`: `noon.ts`, `night.ts`, `den.ts`, `grave.ts`, `deal.ts`, listed in `chapters.ts`. What a place can do to the game is in `stage.ts`, and what is remembered from one to the next in `tale.ts`. It is kept in the browser. `?tale={"keeper":"fed","jobs":2}` sets any of it for a test, `&hour=day` the hour. Each has its file in `tools/checks/`, and `story.mjs` plays from noon to the graveyard with real keys.
+
+The way through: noon, night, den, graveyard, den, the inquisitor, den, and then the graveyard again in whatever state she has left it.
+
+- **Noon:** twelve seconds, in the sun, without a menu. It is dark 0.15 s after the trapdoor opens. E shortens it.
+- **Night:** she gets up as in every fight. If she kills the hangman she has her knives all the same, and nobody at the hearth.
+- **The den** has no meter, and says nothing about what anything costs:
+  - Three or more who give: she stays fed. One or two: 150 s. Whoever wonders gives nothing.
+  - Coming home gives at most one of them something to think about: the clerk if she fed on the gravekeeper, the locksmith if she fed on somebody else, the lookout if three or more got away, the old woman from the second job on. Drinking the cup at the table is seen too.
+  - Then the talk stops as she comes in, the chamber is barred, and one of them does not take his head off her. If she leaves it at that, he is gone the next time. The clerk goes to the Vigil.
+  - *Show the truth* (E beside him): the locksmith gives double, the lookout tells no more stories, so the drawing stops growing. The old woman wants to be turned and has no blood to give after that. The clerk goes to the Vigil all the same.
+  - Anybody she kills or empties at home drives out all who did not know. Emptying one makes her 6% stronger, for good.
+  - The old woman dies in her sleep after four jobs unless she has been turned.
+- **The graveyard** by day has guards on the bridge and people in the chapel, by night beasts. She can go home once it is decided and nobody is after her within 8 m. Fed on the gravekeeper, she sets out fed for 300 s the next time.
+- **The deal:** taking the paper is a yes, a blow or walking away from him is a no. He fights with sword and pistol. The shot takes a second to aim, costs a third of her, and after the first one that hits he looks at his pistol. On his knees he is hers to decide over, as the gravekeeper was. After a no the guards fight in earnest from the start, after a yes they leave her alone unless she begins.
+
+What is not built: what comes after the deal (the other two churches, the slip with her name), and the hunters.
+
+Two old faults came to light with the guard and are mended: a joint could jump when an action changed in the middle of a hit-stop, and whoever died in one piece could be flung up by whatever had moved his feet in the last step. A third came with the inquisitor: whoever went from walking into a blow could hop by up to 8 cm for one step.
+
+**Cutting the living.** Everybody can be tried with `node tools/check-slice.mjs --who=widow`. That was not done before the first evening was nearly finished, and it showed that the women had no body under their gowns, that a coat could go with the wrong leg, and that an old wound folded on itself could stay open. All three are mended. What is left: the hem of the pilgrim's robe stands too far from the leg it goes with in 7 of 250 cuts, 12 mm of the clerk stick out past the cut in one of 1000, and the beast's neck holds as said above, and its cut thigh looks a little hollow from one side.
 
 ## For the owner
 
@@ -333,8 +355,8 @@ Defaults that hold until somebody says otherwise.
 
 - Other games were looked up in search summaries, not played or read in full. What is said about *Dishonored* is from memory. Nothing was found with a vampire among thieves who fake vampires, or that uses "Noonwalker", but the searches were small. "The Vintage", "the Risen" and the names of the churches have not been checked. Do so before anything goes on a store page.
 - **What is history:** in early modern Germany, being handled by the hangman in his office could cost people their honour, though it was milder in daily life than in law. Graves were robbed for bodies in Britain in the 18th and 19th centuries, and watchmen were paid to guard them. The cup, the badly tied ropes and the den are ours.
-- The numbers on hunger are worked out from the code, not tried. The gravekeeper's are guesses.
-- Whether it moves anybody is only known after step 7.
+- The numbers on hunger are worked out from the code, not tried. The gravekeeper's, the den's and the inquisitor's are guesses.
+- Whether it moves anybody nobody has said yet: it can be played now.
 
 ## Where this comes from
 

@@ -20,6 +20,8 @@ const steel = new MeshStandardMaterial({ name: 'Steel', color: 0x9aa0a6, metalne
   wood = new MeshStandardMaterial({ name: 'Wood', color: 0x3b2718, roughness: 0.85 }),
   dark = new MeshStandardMaterial({ name: 'Grip', color: 0x1c130d, roughness: 0.8 }),
   char = new MeshStandardMaterial({ name: 'Char', color: 0x0b0908, roughness: 1 }),
+  sheet = new MeshStandardMaterial({ name: 'Paper', color: 0xb7a884, roughness: 0.9 }),
+  wax = new MeshStandardMaterial({ name: 'Wax', color: 0x5a0c0c, roughness: 0.5 }),
   glow = new MeshBasicMaterial({ name: 'Glow', color: 0xffb45a });
 const make = () => {
   const o = new Object3D(),
@@ -138,5 +140,25 @@ export function cleaver() {
   add(new BoxGeometry(0.2, 0.022, 0.028), iron, 0, 0.07);
   add(new CylinderGeometry(0.015, 0.013, 0.26, 8), dark, 0, -0.07);
   add(new SphereGeometry(0.026, 10, 8), iron, 0, -0.21).scale.y = 0.7;
+  return o;
+}
+
+/** One shot. The handle is along +Y as everywhere, the barrel points along +X: where the fingers go. */
+export function pistol() {
+  const { o, add } = make(),
+    along = (g: BufferGeometry) => g.rotateZ(-Math.PI / 2);
+  add(along(new CylinderGeometry(0.012, 0.014, 0.25, 9)), iron, 0.17, 0.065);
+  add(along(new CylinderGeometry(0.016, 0.016, 0.014, 9)), steel, 0.29, 0.065);
+  add(new BoxGeometry(0.21, 0.026, 0.024), wood, 0.12, 0.044);
+  add(new CylinderGeometry(0.015, 0.019, 0.13, 8), dark, -0.012, -0.005).rotation.z = -0.35;
+  add(new SphereGeometry(0.021, 9, 7), iron, -0.036, -0.07);
+  add(new BoxGeometry(0.035, 0.03, 0.01), steel, 0.03, 0.075, 0.016);
+  return o;
+}
+/** A sheet that somebody reads from. */
+export function paper() {
+  const { o, add } = make();
+  add(new BoxGeometry(0.17, 0.24, 0.002), sheet, 0, 0.1).castShadow = false;
+  add(new CylinderGeometry(0.012, 0.012, 0.02, 9).rotateX(Math.PI / 2), wax, 0.05, 0.01, 0.004);
   return o;
 }

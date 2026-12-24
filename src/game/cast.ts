@@ -1,14 +1,16 @@
 import { type Material, Object3D, Matrix4, Sprite, Vector3 } from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { ClipBank } from '../anim/pose';
-import { lantern, spade, sword, torch } from '../fx/arms';
+import { cleaver, lantern, paper, pistol, spade, sword, torch } from '../fx/arms';
 import { type CharTextures, GARBS, GUARDS, type Garb, livingMaterials, thrallMaterials } from '../fx/characters';
 import { sharedUniforms } from '../fx/materials';
 import { Fire, flame } from '../looks/kit';
 import { Enemy } from './Enemy';
+import { Folk } from './folk';
 import { Held, fixed, socket } from './held';
+import { Inquisitor } from './inquisitor';
 import { Keeper, openGrave } from './keeper';
-import { BEAST, GUARD, KEEPER, type Kind, THRALL } from './kinds';
+import { BEAST, GUARD, FOLK, INQUISITOR, KEEPER, type Kind, THRALL } from './kinds';
 import { type World, bindMaterials } from './World';
 
 /** Somebody who is there: what he is, where, and which way he looks. */
@@ -17,6 +19,8 @@ export interface Role {
   at: [x: number, z: number, yaw: number];
   /** Those with the same number belong together */ band?: number;
   torch?: boolean;
+  /** m above the ground */ up?: number;
+  /** What he has in his hands */ has?: 'paper' | 'lantern' | 'cleaver';
 }
 /** Everybody there can be: his kind, his model in public/assets, and what he wears. */
 export const ROLES = {
@@ -24,6 +28,19 @@ export const ROLES = {
   guard: { kind: GUARD, file: 'guard', garb: GUARDS },
   beast: { kind: BEAST, file: 'beast', garb: GARBS.beast },
   keeper: { kind: KEEPER, file: 'keeper', garb: GARBS.keeper },
+  inquisitor: { kind: INQUISITOR, file: 'inquisitor', garb: GARBS.inquisitor },
+  hangman: { kind: FOLK.hangman, file: 'hangman', garb: GARBS.hangman },
+  oldwoman: { kind: FOLK.oldwoman, file: 'oldwoman', garb: GARBS.oldwoman },
+  clerk: { kind: FOLK.clerk, file: 'clerk', garb: GARBS.clerk },
+  locksmith: { kind: FOLK.locksmith, file: 'locksmith', garb: GARBS.locksmith },
+  lookout: { kind: FOLK.lookout, file: 'lookout', garb: GARBS.lookout },
+  buried: { kind: FOLK.buried, file: 'keeper', garb: GARBS.keeper },
+  reader: { kind: FOLK.reader, file: 'inquisitor', garb: GARBS.inquisitor },
+  hanged: { kind: FOLK.hanged, file: 'farmer', garb: GARBS.farmer },
+  hanged2: { kind: FOLK.hanged2, file: 'pilgrim', garb: GARBS.pilgrim },
+  farmer: { kind: FOLK.farmer, file: 'farmer', garb: GARBS.farmer },
+  pilgrim: { kind: FOLK.pilgrim, file: 'pilgrim', garb: GARBS.pilgrim },
+  widow: { kind: FOLK.widow, file: 'widow', garb: GARBS.widow },
 } satisfies Record<string, { kind: Kind; file: string; garb?: Garb }>;
 const roleOf = (r: Role): { kind: Kind; file: string; garb?: Garb } => ROLES[r.who];
 export const filesOf = (cast: Role[]) => [...new Set(cast.map(r => roleOf(r).file))];
@@ -56,6 +73,7 @@ export class Cast {
       bank.join('Cut_A', 'Sword_Regular_A', 'Sword_Regular_A_Rec');
       bank.join('Cut_B', 'Sword_Regular_B', 'Sword_Regular_B_Rec');
       bank.mirror('OverhandThrow', 'OverhandThrow_L');
+      bank.mirror('Pistol_Shoot', 'Pistol_Shoot_L');
       bank.join('Leap', 'NinjaJump_Start', 'NinjaJump_Land');
     }
   }
@@ -73,12 +91,12 @@ export class Cast {
     const { kind, file } = roleOf(r),
       root = clone(this.models[file]),
       e = new Enemy(this.bank, root, nth, kind);
-    e.home.set(r.at[0], 0, r.at[1]);
+    e.home.set(r.at[0], r.up ?? 0, r.at[1]);
     e.homeYaw = r.at[2];
     e.look = this.look(r);
     e.band = r.band ?? -1;
     bindMaterials(root, e.look, e.u);
-    if (kind.id === 'guard') {
+    if (kind.id === 'guard' || kind.id === 'inquisitor') {
       e.hands = { r: socket(e.rig, 'r'), l: socket(e.rig, 'l', new Vector3(0.05, 0.25, 1)) };
       // the mouth of the scabbard, see man() in tools/build-characters.mjs
       const up = new Vector3(-0.1, 1, 0.42).normalize(),
@@ -87,6 +105,26 @@ export class Cast {
       e.belt = fixed(e.rig, 'pelvis', new Matrix4().makeBasis(x, up.clone().negate(), z.clone().negate()).setPosition(0.186, 1.1, 0.022));
       e.held.sword = new Held(this.scene, sword(), e.belt, 0.85);
       if (r.torch) this.burn(e, (e.held.torch = new Held(this.scene, torch(), e.hands.l, 0.5, 0.03)), 0.26, 13);
+    }
+    if (kind.id === 'inquisitor') {
+      // his pistol is at the other hip
+      const hip = fixed(e.rig, 'pelvis', new Matrix4().makeRotationZ(-Math.PI / 2 - 0.3).setPosition(-0.2, 1.06, 0.05));
+      e.held.pistol = new Held(this.scene, pistol(), hip, 0.3);
+    }
+    if (r.has) {
+      if (!e.hands.r) e.hands = { r: socket(e.rig, 'r'), l: socket(e.rig, 'l') };
+      const thing = { paper, lantern, cleaver }[r.has]();
+      const held = (e.held[r.has] = new Held(
+        this.scene,
+        thing,
+        r.has === 'cleaver' ? e.hands.r : e.hands.l,
+        { paper: 0.22, lantern: 0.27, cleaver: 1.05 }[r.has],
+        r.has === 'lantern' ? 0.06 : 0.02,
+      ));
+      if (r.has === 'lantern') {
+        held.hangs = true;
+        this.burn(e, held, 0.12, 15);
+      }
     }
     if (kind.id === 'keeper') {
       e.hands = { r: socket(e.rig, 'r'), l: socket(e.rig, 'l') };
@@ -105,7 +143,11 @@ export class Cast {
   private keeper?: Keeper;
   /** Once there is a world: those with a name get a mind of their own. */
   wake(w: World) {
-    for (const e of w.enemies) if (e.kind.id === 'keeper') w.fight.minds.push((this.keeper = new Keeper(w, e)));
+    for (const e of w.enemies) {
+      if (e.kind.id === 'keeper') w.fight.minds.push((this.keeper = new Keeper(w, e)));
+      else if (e.kind.id === 'inquisitor') w.fight.minds.push(new Inquisitor(w, e));
+      else if (e.kind.id in FOLK) w.fight.minds.push(new Folk(e));
+    }
   }
   /** Sets something in somebody's hand on fire. size: of the flame, m. i: how bright */
   burn(who: Enemy, held: Held, size: number, i: number, on = () => true) {

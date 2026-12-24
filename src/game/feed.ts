@@ -30,6 +30,7 @@ export class Feed implements Act {
   readonly safe = false;
   /** Whose blood it is */ who?: Enemy;
   /** Somebody has been drained: nothing is left of him */ onDone = (_: Enemy) => {};
+  /** m: from here she has him. Less where people sit side by side */ reach = F.reach;
   private t = 0;
   private hp = 0;
   private from = new Vector3();
@@ -47,7 +48,7 @@ export class Feed implements Act {
     const { hero: h, enemies } = this.world;
     if (h.down || h.act || h.casting) return;
     let best: Enemy | undefined,
-      least = F.reach;
+      least = this.reach;
     for (const e of enemies) {
       if (!e.alive || !e.kind.person || e.gripped || !e.easy()) continue;
       const d = e.pos.distanceTo(h.pos);

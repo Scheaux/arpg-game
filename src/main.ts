@@ -86,10 +86,29 @@ import { cloud1, heroAt } from './looks/kit';
 import { LOOKS, envScene } from './looks/looks';
 import { Mood } from './looks/mood';
 import { nightSky } from './looks/sky';
+import { CHAPTERS, keep, kept, open } from './story/chapters';
+import { type ChapterId, Stage } from './story/stage';
+import { LINES, type Line } from './story/lines';
+import { forget, load, save } from './story/tale';
 import { Q, Scaler, choice, gpuName, tierName, useWebGL, weak } from './quality';
 
 const params = new URLSearchParams(location.search),
-  lookId = params.get('look') ?? (params.has('test') ? 'room' : 'castle'),
+  /** The story: ?chapter=noon. Without it everything is as free as ever */ chapterId = params.get('chapter') as ChapterId | null,
+  chapter = chapterId ? CHAPTERS[chapterId] : undefined,
+  tale = load();
+if (params.has('hour')) tale.hour = params.get('hour') === 'day' ? 'day' : 'night';
+const veil = document.getElementById('veil')!;
+if (chapter) {
+  // it is black until everything is there, and sometimes there is something to read
+  document.body.dataset.story = chapterId!;
+  veil.style.opacity = '1';
+  for (const id of chapter.written?.(tale) ?? []) {
+    const p = document.createElement('p');
+    p.textContent = (LINES[id] as Line).text;
+    veil.append(p);
+  }
+}
+const lookId = chapter?.look(tale) ?? params.get('look') ?? (params.has('test') ? 'room' : 'castle'),
   look = LOOKS[lookId]; // 'room' is the plain test room, which the behaviour checks use
 const blind = params.has('blind'); // everything runs but the picture is left out: how checks work on machines without a graphics card
 const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: useWebGL });
@@ -195,7 +214,7 @@ if (!look) scene.add(rim);
 
 /** Who is played: ?hero=maid, tace or assassin */
 const HEROES = { maid: 'Maid', tace: 'Tace', assassin: 'Assassin' },
-  who = (Object.keys(HEROES).find(h => h === params.get('hero')) ?? 'maid') as keyof typeof HEROES;
+  who = (chapter ? 'tace' : (Object.keys(HEROES).find(h => h === params.get('hero')) ?? 'maid')) as keyof typeof HEROES;
 /** Who is there: ?foes=guards. The thralls if nothing is said */
 const FOES: Record<string, { name: string; cast: Role[]; /** Where she begins */ start?: [x: number, z: number] }> = {
     thralls: {
@@ -241,7 +260,10 @@ const FOES: Record<string, { name: string; cast: Role[]; /** Where she begins */
     },
   },
   foes = params.get('foes') ?? 'thralls',
-  { cast, start } = FOES[foes] ?? FOES.thralls;
+  begins = chapter?.start,
+  { cast, start } = chapter ? { cast: chapter.cast(tale), start: begins!.slice(0, 2) } : (FOES[foes] ?? FOES.thralls);
+// an empty house: the rest of the game always has somebody to look at, however far away
+if (!cast.length) cast.push({ who: 'hanged', at: [0, -40, 0] });
 const L = new GLTFLoader(),
   files = filesOf([...cast, { who: 'thrall', at: [0, 0, 0] }]),
   [[clipsG, heroG, props, ...folk], tex] = await Promise.all([
@@ -316,7 +338,7 @@ for (const e of enemies) {
     m = new Matrix4();
   pieces.seen = p => f.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).containsPoint(p);
 }
-if (foes === 'thralls') enemies[0].homeYaw = AXIS;
+if (!chapter && foes === 'thralls') enemies[0].homeYaw = AXIS;
 hero.after = dt => world.feed.pose(dt);
 {
   const minds = world.fight.guards;
@@ -324,9 +346,40 @@ hero.after = dt => world.feed.pose(dt);
 }
 function resetAll() {
   hero.pos.copy(START);
-  hero.yaw = AXIS + Math.PI;
+  hero.yaw = begins?.[2] ?? AXIS + Math.PI;
   world.reset();
 }
+const stage =
+  chapter &&
+  new Stage(
+    world,
+    cast,
+    tale,
+    o => scene.add(o),
+    on => dress(on),
+  );
+if (stage) {
+  const play = chapter!.play(stage);
+  stage.onLeave = (to, t) => {
+    if (!live || params.has('test')) return;
+    save(t);
+    keep(to);
+    open(to);
+  };
+  world.scenes.push({
+    reset() {},
+    late() {
+      stage.reset();
+      play.reset();
+      hero.settled();
+    },
+    step(w, dt) {
+      stage.step(dt);
+      play.step(w, dt);
+    },
+  });
+}
+let live = false; // the game is played, and not wound to some moment
 resetAll();
 
 // Post: ambient occlusion only darkens indirect light, then bloom, a cold/warm grade and a vignette.
@@ -434,6 +487,9 @@ const lab = new Lab({
     world.blood.step(dt);
   }),
   want = new Vector3();
+/** How much of the picture is the place's own: world.shot */ let framed = 0;
+const shot = { at: new Vector3(), off: new Vector3(), fov: 30 },
+  aimed = new Vector3();
 let far = 1; // how much further away the camera is than usual
 function goal() {
   const c = cams[lab.view],
@@ -452,6 +508,7 @@ for (const k of ['close', 'side', 'back']) cams[k].off.applyAxisAngle(new Vector
 function snap() {
   focus.copy(goal());
   far = 1;
+  framed = 0;
 }
 function aimCamera(dt: number) {
   if (cutter.active) focus.copy(cutter.spot);
@@ -468,7 +525,20 @@ function aimCamera(dt: number) {
   camera.position.copy(focus).addScaledVector(c.off, far).add(world.kick);
   camera.position.x += Math.sin(t * 97) * s;
   camera.position.y += Math.sin(t * 113 + 1) * s;
-  camera.lookAt(focus.x + world.kick.x, c.y, focus.z + world.kick.z);
+  if (world.shot && lab.mode === 'play' && lab.view === 'game') {
+    shot.at.copy(world.shot.at);
+    shot.off.copy(world.shot.off);
+    shot.fov = world.shot.fov * (wide < 1.2 ? 1.3 : 1);
+    framed = 1;
+  } else framed = framed < 0.002 ? 0 : framed * Math.exp(-2.6 * dt);
+  aimed.set(focus.x + world.kick.x, c.y, focus.z + world.kick.z);
+  if (framed) {
+    const k = framed * framed * (3 - 2 * framed);
+    camera.position.lerp(want.copy(shot.at).add(shot.off).add(world.kick), k);
+    aimed.lerp(shot.at, k);
+    camera.fov += (shot.fov - camera.fov) * k;
+  }
+  camera.lookAt(aimed);
   camera.updateProjectionMatrix();
   if (cutter.active) cutter.aim();
   key.position.set(focus.x - 5.5, 8.5, focus.z + 5);
@@ -505,7 +575,6 @@ const caption = new Caption(document.getElementById('say')!);
 world.onSay = id => {
   if (live) caption.show(id);
 };
-let live = false; // the game is played, and not wound to some moment
 world.onEvent = (n, at, power, who) => {
   if (!live || !sound.running) return;
   const [name, until] = heard(n, world, who, place.ground(at));
@@ -610,7 +679,12 @@ function input() {
       e.turn(Math.atan2(hero.pos.x - e.pos.x, hero.pos.z - e.pos.z), 1.6, DT);
 }
 
-for (const [id, name] of [...Object.entries(LOOKS).map(([k, l]) => [k, l.name]), ['room', 'Test room']]) {
+for (const [id, name] of [
+  ...Object.entries(LOOKS)
+    .filter(([, l]) => !l.story)
+    .map(([k, l]) => [k, l.name]),
+  ['room', 'Test room'],
+]) {
   const b = document.createElement('button');
   b.textContent = name;
   b.setAttribute('aria-pressed', String(id === (look ? lookId : 'room')));
@@ -620,6 +694,24 @@ for (const [id, name] of [...Object.entries(LOOKS).map(([k, l]) => [k, l.name]),
     location.search = q.toString();
   };
   document.getElementById('look')!.append(b);
+}
+{
+  // the story: from the beginning, or where it was left
+  const box = document.getElementById('story')!,
+    button = (name: string, f: () => void) => {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.onclick = f;
+      box.append(b);
+    },
+    left = kept();
+  button('From the beginning', () => {
+    forget();
+    keep('noon');
+    open('noon');
+  });
+  if (left && !chapter) button('Go on', () => open(left));
+  if (chapter) button('Free play', () => open());
 }
 for (const [id, name] of Object.entries(HEROES)) {
   const b = document.createElement('button');
@@ -720,6 +812,7 @@ for (const [id, name] of [
   box.append(b);
   if ((params.get('hunger') ?? (params.has('test') ? null : localStorage.getItem('hunger')) ?? 'off') === id) set();
 }
+if (chapter) fights = true;
 {
   // Volume, remembered. M turns it off and on
   const slider = document.getElementById('loud') as HTMLInputElement,
@@ -792,6 +885,10 @@ function frame(now: number) {
   skel.forEach(s => (s.visible = lab.skeleton));
   hero.cloak.mesh.visible = (lab.cloak || !!mantle) && !cutter.active;
   if (mantle && mantle.mesh.visible !== lab.cloak) dress(lab.cloak);
+  if (stage) {
+    veil.style.opacity = String(stage.dark);
+    if (!stage.dark && veil.firstChild) veil.replaceChildren();
+  }
   if (cutter.active) cutter.frame(dt * lab.speed, lab.playing);
   world.vfx = lab.vfx;
   if (lab.playing) {
@@ -894,7 +991,7 @@ seek(0);
   draw();
   for (const e of one) pieces.restore(e);
 }
-record();
+if (!chapter) record();
 // The same for everything that is not on screen yet, or only during the skill: one unseen picture of the whole level with nothing left out.
 const nextFrame = () => Promise.race([new Promise(requestAnimationFrame), new Promise(r => setTimeout(r, 120))]); // three draws the scene once per browser frame at most; a hidden tab has none
 await nextFrame();
@@ -932,7 +1029,14 @@ await (renderer.backend as any).device?.queue.onSubmittedWorkDone();
 await nextFrame();
 outline.clear();
 seek(0);
+if (chapter) {
+  lab.cloak = chapter.mantle;
+  dress(chapter.mantle);
+  lab.setMode('play');
+}
 if (!params.has('test')) {
+  // long enough to read it
+  if (veil.firstChild) await new Promise(r => setTimeout(r, Math.max(0, 5000 - performance.now())));
   renderer.setAnimationLoop(frame);
   void sound.load();
 }
@@ -960,6 +1064,7 @@ Object.assign(window, {
     place,
     mood,
     level: look?.level,
+    stage,
     camera,
     renderer,
     step: (n: number) => {

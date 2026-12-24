@@ -123,9 +123,12 @@ export class Actor {
   /** After commit: her feet. Then what she looks like is what the next motion starts from. */
   protected stand(dt: number) {
     if (this.loco) {
-      if (this.legs.step(dt, this.walks) || this.runW > 0.001) this.inert.saw(this.rig.bones, this.rig.map.pelvis.position);
+      if (this.legs.step(dt, this.walks) || this.runW > 0.001) this.saw();
     } else this.legs.leave();
     this.loco = false;
+  }
+  protected saw() {
+    this.inert.saw(this.rig.bones, this.rig.map.pelvis.position);
   }
   additive(out: Pose, clip: string, t: number, w: number, mask?: Float32Array) {
     const c = this.bank.get(clip);

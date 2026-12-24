@@ -330,3 +330,99 @@ export const BEAST: Kind = {
   ],
   voice: { notice: 'howl', claw: 'snarl', grunt: 'bark', die: 'howl' },
 };
+
+/** Those who do not fight. Their mind is in folk.ts. */
+const folk = (id: string, name: string, she = false): Kind => ({
+  ...LIVE,
+  id,
+  name,
+  hp: 160,
+  own: 0.2,
+  stances: { '': { idle: 'Idle_Loop' }, arms: { idle: 'Idle_FoldArms_Loop' }, lamp: { idle: 'Idle_Loop' } },
+  strikes: [],
+  voice: she ? { ...MAN, grunt: 'gasp', die: 'gasp' } : MAN,
+});
+export const FOLK = {
+  hangman: folk('hangman', 'The Hangman'),
+  oldwoman: folk('oldwoman', 'The Old Woman', true),
+  clerk: folk('clerk', 'The Clerk'),
+  locksmith: folk('locksmith', 'The Locksmith', true),
+  lookout: folk('lookout', 'The Lookout'),
+  buried: folk('buried', 'The Gravekeeper'),
+  reader: folk('reader', 'Inquisitor of the Vigil'),
+  farmer: folk('farmer', 'Farmer'),
+  // there is nothing left in them, and they do not make a sound
+  hanged: { ...folk('hanged', 'Hanged'), person: false, voice: { grunt: '', die: '', notice: '' } },
+  hanged2: { ...folk('hanged2', 'Hanged'), person: false, voice: { grunt: '', die: '', notice: '' } },
+  pilgrim: folk('pilgrim', 'Pilgrim'),
+  widow: folk('widow', 'Widow', true),
+};
+
+/** A sword in his right hand and one shot in his left. His mind is in inquisitor.ts, and so is which strike is which. */
+export const INQUISITOR: Kind = {
+  ...GUARD,
+  id: 'inquisitor',
+  name: 'Inquisitor of the Vigil',
+  hp: 900,
+  steady: 3.2,
+  heft: 0.6,
+  yields: true,
+  own: 0,
+  stances: { '': { idle: 'Idle_Loop' }, ready: { idle: 'Sword_Idle', keeps: 'r' } },
+  strikes: [
+    {
+      ...GUARD.strikes[1],
+      keys: [
+        [0, 0],
+        [0.44, 0.17],
+        [0.6, 0.242],
+        [0.7, 0.29],
+        [0.84, 0.43],
+        [0.98, 0.6],
+        [1.45, 1.15],
+      ],
+    },
+    GUARD.strikes[2],
+    // one long step, point first
+    {
+      clip: 'Sword_Dash',
+      aim: 0.66,
+      hit: 0.95,
+      end: 1.8,
+      stays: true,
+      lunge: [0.68, 0.97, 3.2],
+      keys: [
+        [0, 0],
+        [0.32, 0.14],
+        [0.7, 0.4],
+        [0.95, 0.7],
+        [1.12, 0.85],
+        [1.8, 1.45],
+      ],
+      reach: 1.85,
+      arc: 28,
+      damage: 24,
+      push: 5,
+      warn: 0.22,
+    },
+    // he aims for as long as it takes to step aside
+    {
+      clip: 'Pistol_Shoot_L',
+      aim: 0.72,
+      hit: 0.95,
+      end: 1.7,
+      lunge: [0, 0.1, 0],
+      keys: [
+        [0, 0],
+        [0.95, 0.001],
+        [1.05, 0.12],
+        [1.7, 0.6],
+      ],
+      reach: 13,
+      arc: 4.5,
+      damage: 30,
+      push: 4,
+      warn: 0.35,
+    },
+  ],
+};

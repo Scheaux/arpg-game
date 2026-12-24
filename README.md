@@ -13,6 +13,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - **Thralls fight back** in Free play: they notice her, walk up and strike. The red globe is her health; it refills after 4 seconds without a scratch, and at zero she falls and gets up again. Step aside, roll, or stop a strike with a blow. "Stand still" in the bottom bar turns it off. Numbers in `src/game/fight.ts` and `src/game/fall.ts`
 - **Who is there**: thralls, guards, the gravekeeper or beasts, in the panel or `?foes=guards`, `keeper`, `beasts`. Guards are people: they take her for a thief, may run, and do not come back. Numbers in `src/game/guards.ts`, `keeper.ts` and `beasts.ts`, what each kind of enemy can do in `src/game/kinds.ts`
 - **Hunger**: Off, Hungry or Fed in the panel, or `?hunger=hungry`. Hungry she deals less and takes more, until she feeds (E) on somebody living. Numbers in `src/game/hunger.ts` and `src/game/feed.ts`
+- **The story**: *From the beginning* in the panel, or `?chapter=noon`. Tace is hanged at noon, gets up at night, and has work to do. E does whatever is written above the skills. It goes on where it was left; *Free play* leads back out. One file per place in `src/story/`, what has been built of it in [the story plan](docs/story-plan.md)
 - **What people say** is in `src/story/lines.ts`, all of it
 - **Limbs**: with gore on Full, a thrall that is hit often enough in one place loses that arm and strikes with the other, or loses a leg and crawls. How much each holds is in `src/game/limbs.ts`
 - **Sound** begins with the first click. Volume in the bottom bar, M turns it off. Listen to every single sound at http://localhost:5173/sounds.html and tick what you do not like. How loud and how deep each one is: `src/sound/sounds.ts`. `node tools/build-sounds.mjs` (needs ffmpeg) cuts and packs them from `assets-src/sounds/`
@@ -22,6 +23,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - **Tune the attacks** in `src/game/slash.ts`, `src/game/impale.ts` and at the top of each file in `src/game/skills/`: timing, hit-stop, reach, damage. The page reloads on save.
 - `npm run check`: slicer, behaviour and frame-rate checks. `node tools/check.mjs slash blood` runs only those two files from `tools/checks/`. Works without a graphics card too, then without the frame rate
 - `npm run check:slice`: only the slicer (`src/gore/slice.ts`); needs no dev server or graphics card. Add `-- --shots` for a picture of the named cuts in `.shots/slice.png`
+- `node tools/check-slice.mjs --who=guard`: the same for anybody else, by the name of the file in `public/assets/`. Do this after changing what somebody wears
 - `node tools/wounds.mjs castle`: close-ups of cut thralls in `.shots/`
 - `node tools/shots.mjs '[{"out":"name","view":"close","t":[0,0.13,0.6]}]'`: frame sheets in `.shots/`
 - `node tools/pack-assets.mjs`: repacks the animation clips from `assets-src/`

@@ -77,6 +77,7 @@ export class Lab {
     addEventListener('keydown', e => {
       if (e.code === 'Space') e.preventDefault();
       if (!e.repeat && (e.code === 'KeyP' || (e.code === 'Space' && this.mode !== 'play'))) this.toggle(); // in Free play Space is hers
+      if (document.body.dataset.story) return; // the story only goes forward
       if (e.code === 'Comma') this.nudge(-1);
       if (e.code === 'Period') this.nudge(1);
       const v = ['game', 'close', 'side', 'back'][+e.key - 1];

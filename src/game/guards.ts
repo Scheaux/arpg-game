@@ -46,6 +46,8 @@ interface Band {
 /** They take her for a thief: one walks up to her, the others watch. When he falls they fight in earnest, and the last one may run. */
 export class Guards {
   private bands = new Map<number, Band>();
+  /** Nothing to do with her: she works for the same people */ truce = false;
+  /** They have been told what she looks like: nobody laughs */ warned = false;
   private n = 0;
   /** How far into a blow she was a step ago */ private seen = 9;
   constructor(private fight: Fight) {}
@@ -87,10 +89,10 @@ export class Guards {
       if (h.down) return;
       const hurt = up.find(e => e.hurt) ?? (up.length < members.length ? up[0] : undefined),
         saw = hurt ?? up.find((e, i) => (this.n + i) % 10 === 0 && this.sees(w, e));
-      if (!saw) return;
+      if (!saw || (this.truce && !hurt)) return;
       // whoever has a free hand and is closest
       const free = up.filter(e => !e.held.torch).sort((a, b) => a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos))[0];
-      if (hurt || !free) {
+      if (hurt || !free || this.warned) {
         this.turn(B, 'earnest');
         B.watch = 0;
       } else {

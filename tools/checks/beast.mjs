@@ -147,6 +147,6 @@ export const judge = (o, ok) => {
   ok('a swipe takes 12', Math.abs(o.swipe - 12) < 0.1, String(o.swipe));
   ok('without an arm it dies, and it does not come back', !o.arm[0] && o.arm[1] >= 1 && !o.arm[2], j(o.arm));
   ok('she cannot feed on it', !o.feed);
-  ok('no joint jumps', o.fight.worst[0] < 0.1, j(o.fight.worst));
+  ok('no joint jumps', o.fight.worst[0] < 0.045, j(o.fight.worst));
   ok('the same hunt twice is the same', o.same);
 };

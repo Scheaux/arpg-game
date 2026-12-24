@@ -75,6 +75,7 @@ export class World {
     step(w: World, dt: number): void;
     reset(): void;
     sync?(): void;
+    /** Once everybody else stands where he begins */ late?(): void;
   }[] = [];
   /** How many have got away from her */ escaped = 0;
   readonly hunger = new Hunger();
@@ -102,6 +103,8 @@ export class World {
   /** Time stands still for everything but her */ still = false;
   /** The camera shows all of this: its middle, and how far out it reaches */ view: { at: Vector3; wide: number } | null = null;
   /** How dark it is, 0..1: somebody has put out the light */ dim = 0;
+  /** Her knives have been taken from her */ bare = false;
+  /** Where the camera looks and from where, if not as always */ shot?: { at: Vector3; off: Vector3; fov: number };
   readonly fight = new Fight();
   private fall = new Fall(this);
   /** The picture reddens: 0..1 */ pain = 0;
@@ -180,11 +183,12 @@ export class World {
       s.pool.reset();
       s.reset();
     }
+    for (const s of this.scenes) s.late?.();
   }
   /** Asks for a skill. It is tried on every step until it works or PATIENT is over; the newest press wins. held: the key was down already, which never pushes another press aside. */
   press(id: string, aim: Aim, held = false) {
     const slot = this.skills.find(s => s.id === id);
-    if (!slot || (held && this.want && this.want.slot !== slot)) return;
+    if (!slot || (this.bare && id !== 'shadow') || (held && this.want && this.want.slot !== slot)) return;
     this.want = { slot, aim: { at: aim.at.clone(), who: aim.who }, left: PATIENT };
   }
   private grant(real: number) {
@@ -214,6 +218,7 @@ export class World {
   /** The basic attack, aimed at a point on the ground, or at somebody. Returns whom it is meant for. */
   attack(at: Vector3, who: Enemy | null = null) {
     const h = this.hero;
+    if (this.bare) return null;
     if (h.casting) {
       const t = h.target!,
         e = who?.alive && who.pos.distanceTo(t.pos) < 2.2 ? who : t;
@@ -344,13 +349,14 @@ export class World {
     h.poise.foe = this.nearest(h.pos)?.pos ?? null;
     h.step(dt);
     if (dt > 0 && !still) this.walk();
-    if (this.level && !h.casting) this.level.solve(h.pos);
+    if (this.level && !h.casting && !h.act?.lifted) this.level.solve(h.pos);
     if (h.casting && e && dt > 0) this.skillEvents(e, h.t);
     if (h.swing && dt > 0) this.swingEvents(dt);
     if (this.knife.visible && e) this.fly(e, h.t);
     for (const s of this.scenes) s.step(this, still ? 0 : dt);
     for (const s of this.skills) s.step(this, still ? 0 : dt);
-    h.right.visible = h.hasRight;
+    h.right.visible = h.hasRight && !this.bare;
+    h.left.visible = h.hasLeft && !this.bare;
     this.slash.step(fxdt);
     this.throwTrail.step(rest);
     this.smoke.step(still ? fxdt * 0.1 : fxdt);

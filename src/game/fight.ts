@@ -192,7 +192,7 @@ export class Fight {
         e.pos.addScaledVector(v, (Math.min(most, (room - d) * 9) * dt) / d);
       };
     for (const e of w.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.rooted) continue;
       for (const o of w.enemies) if (o !== e && o.alive) push(e, o.pos, F.room, 1.2);
       if (!h.casting && !h.act) push(e, h.pos, F.body + (e.crawls ? F.long : 0), 2.5);
       w.level?.solve(e.pos, 0.3);

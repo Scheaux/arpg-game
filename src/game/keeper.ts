@@ -77,7 +77,7 @@ function dig(t: number) {
 /** The grave he is digging: a dark hole and what came out of it. */
 export function openGrave(x: number, z: number) {
   const g = new Object3D(),
-    earth = new MeshStandardMaterial({ name: 'Earth', color: 0x0c0906, roughness: 1 }),
+    earth = new MeshStandardMaterial({ name: 'Earth', color: 0x17100a, roughness: 1 }),
     hole = new Mesh(new PlaneGeometry(1.0, 2.1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ name: 'Hole', color: 0x020203 }));
   hole.position.set(0, 0.022, 0);
   g.add(hole);
