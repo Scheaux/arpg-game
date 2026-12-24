@@ -24,7 +24,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - `node tools/pack-assets.mjs`: repacks the animation clips from `assets-src/`
 - `node tools/gif.mjs close 1`: records the skill as a GIF in `media/` (view, speed)
 - `npm run characters`: builds the maid, Tace, the hooded assassin and the crypt thrall (`tools/build-characters.mjs`: outfit + head/hands + apron, cap, hair, straps, wraps, irons). `node tools/build-characters.mjs tace` builds only her
-- **Heroine**: the maid, or under *Heroine* in the panel Tace (the vampire of the story: all but her feather mantle is done) or the hooded assassin; also `?hero=tace` and `?hero=assassin`. The maid's skirt and the cloth on Tace's hip are `src/fx/Skirt.ts`, Tace's hair `src/fx/Hair.ts`
+- **Heroine**: the maid, or under *Heroine* in the panel Tace (the vampire of the story) or the hooded assassin; also `?hero=tace` and `?hero=assassin`. The maid's skirt and the cloth on Tace's hip are `src/fx/Skirt.ts`, Tace's hair `src/fx/Hair.ts`, her feather mantle `src/fx/Mantle.ts` (*Mantle* in the panel takes it off)
 - **How she stands** is made in code, not a downloaded clip: the numbers are in `src/game/stances.ts`, when she changes and what she does to pass the time at the top of `src/game/poise.ts`
 - `npm run textures`: packs their textures and derives the wear masks (`tools/build-textures.mjs`)
 - **Looks**: pick one with the Look buttons or `?look=castle|crypt|graveyard|temple|desert|room` (`room` is the plain test room). Light, fog, grade and layout are in `src/looks/looks.ts`, the shared stonework, ground, water, fire and mist in `src/looks/kit.ts`

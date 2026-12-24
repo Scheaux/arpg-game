@@ -56,6 +56,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ClipBank } from './anim/pose';
 import { assassinMaterials, loadCharTextures, maidMaterials, taceMaterials, thrallMaterials } from './fx/characters';
 import { Hair, solidOf } from './fx/Hair';
+import { Mantle, netOf } from './fx/Mantle';
 import { HIP, MAID, Skirt, Worn } from './fx/Skirt';
 import { kitchenKnife } from './fx/knife';
 import { floorMaterial, sharedUniforms } from './fx/materials';
@@ -203,7 +204,7 @@ steel.traverse(o => {
     if (who !== 'maid') (m.material as MeshStandardMaterial).envMapIntensity = 6;
   }
 });
-let hers: ((n: string) => any) | undefined;
+let hers: ((n: string) => any) | undefined, mantle: Mantle | undefined, hair: Hair | undefined;
 const ghostSrc = clone(heroG.scene),
   hero = new Assassin(
     bank,
@@ -212,11 +213,12 @@ const ghostSrc = clone(heroG.scene),
     who === 'maid'
       ? (rig, u) => new Skirt(rig, MAID, (hers = maidMaterials(u, tex))('Skirt'), hers('Apron'))
       : who === 'tace'
-        ? (rig, u, glare) =>
-            new Worn([
-              new Hair(rig, (hers = taceMaterials(u, tex, glare))('Loose'), solidOf(heroG.scene)),
-              new Skirt(rig, HIP, hers('Rag')),
-            ])
+        ? (rig, u, glare) => {
+            hers = taceMaterials(u, tex, glare);
+            mantle = new Mantle(rig, netOf(heroG.scene), hers('Plume'));
+            hair = new Hair(rig, hers('Loose'), solidOf(heroG.scene), mantle);
+            return new Worn([hair, new Skirt(rig, HIP, hers('Rag')), mantle]);
+          }
         : undefined,
   );
 bindMaterials(heroG.scene, (hers ??= assassinMaterials(hero.u, tex)));
@@ -674,13 +676,25 @@ const bar = new SkillBar(document.getElementById('skills')!, world);
 let last = performance.now(),
   acc = 0,
   fps = 60;
+/** Tace with her feather mantle or without it. */
+function dress(on: boolean) {
+  if (!mantle || !hair) return;
+  mantle.mesh.visible = on;
+  hero.group.traverse(o => {
+    if (o.userData.part === 'Feather' || o.userData.part === 'Clasp') o.visible = on;
+  });
+  hair.lieOn(on ? mantle : null);
+  if (on) mantle.reset();
+}
+if (mantle) document.getElementById('cloak')!.nextSibling!.textContent = 'Mantle';
 function frame(now: number) {
   const dtReal = now - last,
     dt = Math.min(0.05, dtReal / 1000);
   last = now;
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
   skel.forEach(s => (s.visible = lab.skeleton));
-  hero.cloak.mesh.visible = lab.cloak && !cutter.active;
+  hero.cloak.mesh.visible = (lab.cloak || !!mantle) && !cutter.active;
+  if (mantle && mantle.mesh.visible !== lab.cloak) dress(lab.cloak);
   if (cutter.active) cutter.frame(dt * lab.speed, lab.playing);
   world.vfx = lab.vfx;
   if (lab.playing) {
@@ -825,6 +839,7 @@ Object.assign(window, {
     cams,
     focus,
     IMPALE,
+    dress,
     seek,
     draw,
     world,

@@ -34,6 +34,7 @@ export type CharTextures = Record<'ranger' | 'peasant' | 'skin_f' | 'skin_m', Te
   cloth: Texture;
   eye: Texture;
   hair: Texture;
+  feather: Texture;
 };
 
 export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextures> {
@@ -50,7 +51,7 @@ export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextur
     const [color, nrw, orm] = await Promise.all([get(n + '_color.webp', true), get(n + '_nrw.jpg'), get(n + '_orm.webp')]);
     return { color, nrw, orm };
   };
-  const [ranger, peasant, skin_f, skin_m, leather, cloth, eye, hair] = await Promise.all([
+  const [ranger, peasant, skin_f, skin_m, leather, cloth, eye, hair, feather] = await Promise.all([
     set('ranger'),
     set('peasant'),
     set('skin_f'),
@@ -59,8 +60,9 @@ export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextur
     get('detail_cloth.jpg'),
     get('eye.webp', true),
     get('hair.webp'),
+    get('feather.webp'),
   ]);
-  return { ranger, peasant, skin_f, skin_m, leather, cloth, eye, hair };
+  return { ranger, peasant, skin_f, skin_m, leather, cloth, eye, hair, feather };
 }
 
 const P = positionGeometry,
@@ -562,6 +564,28 @@ export function hairMaterial(u: BodyU, T: CharTextures, p: any, solid: any) {
   m.aoNode = tone.mul(0.6).add(0.4);
   return effects(m, u, max(t.a, solid).greaterThan(0.42), p);
 }
+/** Raven feathers: black, with a gleam of blue and violet where they turn away from the eye. p: where it is when she stands still */
+export function featherMaterial(u: BodyU, T: CharTextures, p: any) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    t = texture(T.feather, uv()),
+    shaft = smoothstep(0.92, 0.98, t.b),
+    tone = t.g.mul(float(1).sub(shaft.mul(0.6))),
+    each: any = mx_noise_float(p.mul(17)).mul(0.5).add(0.5),
+    turn = float(1).sub(abs(normalView.dot(positionViewDirection))),
+    gleam = mix(vec3(0.012, 0.04, 0.115), vec3(0.055, 0.018, 0.1), smoothstep(0.35, 0.7, each)).mul(turn.mul(turn).mul(0.9).add(0.12));
+  // dark where it grows from under the others, a paler rim at the tip: so that each can be told from the next
+  const tip = smoothstep(0.1, 0.95, uv().y);
+  m.colorNode = mix(vec3(0.003, 0.003, 0.005), vec3(0.021, 0.022, 0.028), tone)
+    .mul(each.mul(0.5).add(0.7))
+    .add(gleam.mul(tone))
+    .mul(tip.mul(tip).mul(1.05).add(0.1));
+  m.roughnessNode = mix(float(0.7), float(0.42), tone);
+  // it shines in its own colour, not in that of the light
+  m.metalnessNode = float(0.88);
+  m.normalNode = bump(vec2(t.r, 0.5), vec2(0.5), 0);
+  m.aoNode = smoothstep(0, 0.45, uv().y).mul(0.6).add(0.4);
+  return effects(m, u, t.a.greaterThan(0.42), p);
+}
 /** Close-fitting black leather. The points say how far it stands out and is rubbed (x), and which part it is (z: 0 jerkin, .5 trousers, 1 gloves and boots). */
 export function taceLeather(u: BodyU, T: CharTextures) {
   const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
@@ -648,6 +672,9 @@ export function taceMaterials(u: BodyU, T: CharTextures, glare: any): (n: string
     Brows: bodyMaterial(u, { color: 0x8d8b94, rough: 0.7 }),
     Hair: hairMaterial(u, T, P, (attribute('color', 'vec4') as any).x),
     Loose: hairMaterial(u, T, attribute('rest', 'vec3'), float(0)),
+    Feather: featherMaterial(u, T, P),
+    Plume: featherMaterial(u, T, attribute('rest', 'vec3')),
+    Clasp: bodyMaterial(u, { color: 0x8d8574, rough: 0.42, metal: 1, grain: 60 }),
     Strap: strapMaterial(u, T, 2.1),
     Steel: bodyMaterial(u, { color: 0x9aa3ae, rough: 0.3, metal: 1, grain: 30 }),
     Brass: bodyMaterial(u, { color: 0x6b4a22, rough: 0.45, metal: 1 }),

@@ -69,7 +69,7 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `src/anim/pose.ts`, `Rig.ts` | Sampling and blending clips, smoothing changes (`Inertializer`), inverse kinematics |
 | `src/anim/stances.ts` | Makes a clip out of a few numbers: where hips, feet and hands are, which way chest, head and blades look |
 | `src/gore/` | Slicing, wounds, loose pieces, physics, blood |
-| `src/fx/` | Particles, weapon trails, cloak, skirt, hair, outline, materials |
+| `src/fx/` | Particles, weapon trails, cloak, skirt, hair, feather mantle, outline, materials |
 | `src/sound/` | What can be heard: `sounds.ts` is the table to tune, `Sound.ts` plays it, `place.ts` is wind, fires and echo |
 | `src/quality.ts` | What each quality level may cost |
 | `tools/checks/` | One file per subject. Add your own file; the format is at the top of `tools/check.mjs` |
@@ -452,7 +452,7 @@ These need decisions from the owner first.
 
 - **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first four steps are built, all but the last can start.
 - **Running and walking** too: [walking-plan.md](walking-plan.md). Its first four steps are built, the last one needs a decision.
-- **A story**: [story-plan.md](story-plan.md) the heroine is a vampire in a guild of thieves who kill for three churches and make it look like beasts. Ten steps. The maid of the first one is built, and is to be replaced in the second: the new heroine is done but for her feather mantle.
+- **A story**: [story-plan.md](story-plan.md) the heroine is a vampire in a guild of thieves who kill for three churches and make it look like beasts. Ten steps. The first two are built: the maid, and the new heroine who is to replace her.
 
 ## For the owner: how to hand this out
 

@@ -623,17 +623,21 @@ export class Worn implements Cloth {
   get x() {
     return Float32Array.from(this.parts.flatMap(p => [...p.x]));
   }
+  /** Those she wears now, the last first: what others lie on comes last */
+  private get on() {
+    return this.parts.filter(p => p.mesh.visible).reverse();
+  }
   reset() {
-    for (const p of this.parts) p.reset();
+    for (const p of this.on) p.reset();
   }
   transform(m: Matrix4) {
-    for (const p of this.parts) p.transform(m);
+    for (const p of this.on) p.transform(m);
   }
   kick(k: Vector3) {
-    for (const p of this.parts) p.kick(k);
+    for (const p of this.on) p.kick(k);
   }
   step(dt: number, yaw = 0) {
-    for (const p of this.parts) {
+    for (const p of this.on) {
       p.wind.copy(this.wind);
       p.step(dt, yaw);
     }

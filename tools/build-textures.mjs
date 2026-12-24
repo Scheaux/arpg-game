@@ -4,6 +4,7 @@
 //   <name>_orm.webp    ambient occlusion, roughness, metal
 //   detail_leather / detail_cloth: tiling normal.xy + height
 //   hair.webp          four locks of hair, see hair(). Only this one: node tools/build-textures.mjs hair
+//   feather.webp       four black feathers, see feather(). Only this one: node tools/build-textures.mjs feather
 import sharp from 'sharp';
 import fs from 'node:fs';
 const Q = 'assets-src/quaternius/', OUT = 'public/assets/tex/'; fs.mkdirSync(OUT, { recursive: true });
@@ -44,9 +45,26 @@ async function hair(name, W, H) {
   [130, 90, 46, 20].forEach((n, tile) => { for (let i = 0; i < n; i++) { const e = r() * 2 - 1, u = tile < 2 ? e * (1 - .12 * Math.abs(e)) : Math.sign(e) * Math.abs(e) ** 1.4; strand((tile + .5 + u * .43) * T, tile, .35 + .65 * r(), 1.1 + r() * 1.5, .72 + .27 * r() ** .6, true); } });
   await sharp(Buffer.from(o.buffer), { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 88, alphaQuality: 90, effort: 5, exact: true }).toFile(OUT + name + '.webp');
 }
+/** Four feathers side by side, the quill at the top: a broad round one, a pointed one, a long one from a wing, a ragged one from a throat. Which way each barb is round (normal.x), how high it lies, which barb it is (above .9: the shaft), and where there is any. */
+async function feather(name, W, H) {
+  const o = new Uint8Array(W * H * 4), T = W / 4, smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, h1 = (i, s) => rnd(i, 17, s);
+  // half as wide as the picture at most: [how wide, where it is widest, how pointed, how steep the barbs lie, how many, how ragged, which way the shaft bends, narrower side]
+  const kinds = [[.92, .6, .62, .13, 74, .16, .03, 1], [.8, .5, 1.05, .17, 80, .2, .05, .94], [.62, .5, .8, .2, 96, .12, .09, .62], [.7, .42, 1.5, .3, 46, .5, .06, .9]];
+  kinds.forEach(([wide, at, point, steep, n, rag, bend, narrow], k) => { for (let y = 0; y < H; y++) for (let x = 0; x < T; x++) {
+    const v = (y + .5) / H, e = ((x + .5) / T * 2 - 1) - bend * Math.sin(v * 3) + bend * .8, side = e < 0 ? -1 : 1, a = Math.abs(e), i = (y * W + k * T + x) * 4;
+    // barbs run from the shaft out and towards the tip, in bunches that come apart
+    const s = v - a * steep * (1 + .5 * a), b = s * n + 40, id = Math.floor(b) + (side > 0 ? 500 : 0), f = b - Math.floor(b), bunch = vnoise((s + 1) / 3, .37 + side * .2 + k * .11, 40, 21 + k), split = smooth(.62, .82, bunch) * rag * 2.2;
+    const up = Math.min(1, v / at), dn = Math.max(0, (v - at) / (.985 - at)), full = wide * (side < 0 ? narrow : 1) * (dn > 0 ? Math.max(0, 1 - dn ** (2.6 / point)) ** (.62 * point) : .3 + .7 * smooth(0, 1, up)), reach = full * (1 - split * smooth(0, .5, v) - rag * .35 * h1(id, k)) + .015;
+    const shaft = .045 * (1 - v * .8), on = v < .975 && a < shaft, there = on || (v > .02 && v < .985 && a < reach), round = Math.cos((f - .5) * Math.PI);
+    o[i] = 127.5 + (on ? e / shaft : (f - .5) * 1.7) * 105; o[i + 1] = 255 * (on ? .95 : (.35 + .4 * round) * (.7 + .3 * h1(id, 5)) * (1 - .3 * smooth(.3, 0, v)) + .22 * smooth(.72, 1, a / Math.max(.02, reach))); o[i + 2] = on ? 255 : 220 * h1(id, 9);
+    o[i + 3] = there ? 255 * (on ? 1 : Math.min(1, (reach - a) * T * .5 * .7 + .25) * (a > reach * .72 ? .45 + .55 * round : 1)) : 0;
+  } });
+  await sharp(Buffer.from(o.buffer), { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 88, alphaQuality: 90, effort: 5, exact: true }).toFile(OUT + name + '.webp');
+}
+if (process.argv[2] === 'feather') { await feather('feather', 512, 512); console.log('feather', fs.statSync(OUT + 'feather.webp').size); process.exit(); }
 if (process.argv[2] === 'hair') { await hair('hair', 512, 512); console.log('hair', fs.statSync(OUT + 'hair.webp').size); process.exit(); }
 await Promise.all([
-  hair('hair', 512, 512),
+  hair('hair', 512, 512), feather('feather', 512, 512),
   set('ranger', 2048, Q + 'outfits/T_Ranger_BaseColor.png', Q + 'outfits/T_Ranger_Normal.png', Q + 'outfits/T_Ranger_ORM.png'), set('peasant', 2048, Q + 'outfits/T_Peasant_BaseColor.png', Q + 'outfits/T_Peasant_Normal.png', Q + 'outfits/T_Peasant_ORM.png'),
   set('skin_f', 1024, Q + 'base/T_Superhero_Female_Light_BaseColor.png', Q + 'base/T_Superhero_Female_Normal.png', null, Q + 'base/T_Superhero_Female_Roughness.png'), set('skin_m', 2048, Q + 'base/T_Superhero_Male_Ligh.png', Q + 'base/T_Superhero_Male_Normal.png', null, Q + 'base/T_Superhero_Male_Roughness.png'),
   detail('detail_leather', 512, leather, 1.6), detail('detail_cloth', 512, cloth, 1.1), sharp(Q + 'base/T_Eye_Brown.png').removeAlpha().webp({ quality: 90 }).toFile(OUT + 'eye.webp'),

@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Material, Matrix3, Matrix4, Mesh, Object3D, Vector3 } from 'three/webgpu';
 import { Rig } from '../anim/Rig';
+import type { Mantle } from './Mantle';
 import type { Cloth } from './Skirt';
 
 /** What hair must stay out of, from tools/build-characters.mjs. mid: the middle of her head; far: how far out it reaches, turns around by
@@ -9,7 +10,12 @@ export interface Solid {
   turns: number;
   downs: number;
   far: number[];
-  spots: { p: number[]; n: number[]; w: [string, number][] }[];
+  spots: {
+    /** How much further out it is under her mantle, m. -1: there hair lies on the mantle that swings */ m?: number;
+    p: number[];
+    n: number[];
+    w: [string, number][];
+  }[];
 }
 
 /** What is simulated: C strands across the back of her head, from ear to ear, R points long, */
@@ -33,6 +39,7 @@ const C = 11,
   /** m around a spot in which it counts */ NEAR = 0.075,
   /** How much of a lock hangs straight down, whatever way she looks */ PLUMB = 0.8,
   /** How far around her neck hair may swing, from straight behind her, rad */ ROUND = 1.75,
+  /** m to each side of the middle, between the feathers of the collar */ BETWEEN = 0.066,
   /** How far down from the crown the table of her head goes, rad */ DEEP = 2.5,
   ease = (a: number, b: number, x: number) => {
     const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -70,6 +77,9 @@ export class Hair implements Cloth {
   private unspine = new Matrix4();
   private bones: { m: Matrix4; name: string; now: Matrix4 }[] = [];
   private spots: { p: Vector3; n: Vector3; w: [number, number][] }[] = [];
+  /** All she has, with the mantle and without */ private every: { p: Vector3; n: Vector3; w: [number, number][]; m: number }[] = [];
+  /** What it lies on down her back, when she wears it */ private under: Mantle | null = null;
+  /** How many numbers of `out` count */ private full = 0;
   /** The spots where she is now: x y z and the way out */ private out: Float32Array;
   /** For each point the spot next to it, -1: none near */ private near = new Int32Array(N).fill(-1);
   /** Which points lie on her and do not slide so easily */ private lies = new Uint8Array(N);
@@ -87,6 +97,7 @@ export class Hair implements Cloth {
     private rig: Rig,
     mat: Material,
     private solid: Solid,
+    mantle: Mantle | null = null,
   ) {
     const mid = new Vector3(...(solid.mid as [number, number, number])),
       dir = (t: number, a: number) => new Vector3(Math.sin(t) * Math.sin(a), Math.cos(a), Math.cos(t) * Math.sin(a)),
@@ -151,7 +162,8 @@ export class Hair implements Cloth {
     this.unspine.copy(rig.rest.get('spine_03')!).invert();
     const known = new Map<string, number>();
     for (const s of solid.spots)
-      this.spots.push({
+      this.every.push({
+        m: s.m ?? 0,
         p: new Vector3(...(s.p as [number, number, number])),
         n: new Vector3(...(s.n as [number, number, number])),
         w: s.w.map(([name, w]) => {
@@ -162,9 +174,9 @@ export class Hair implements Cloth {
           return [known.get(name)!, w];
         }),
       });
-    this.out = new Float32Array(this.spots.length * 6);
+    this.out = new Float32Array((this.every.length + (mantle?.size ?? 0)) * 6);
+    this.lieOn(mantle);
     // combed it lies on her back, not in it
-    this.spots.forEach((s, i) => this.out.set([...s.p.toArray(), ...s.n.toArray()], i * 6));
     for (const p of this.rest) {
       let least = NEAR * NEAR,
         at = -1;
@@ -178,6 +190,15 @@ export class Hair implements Cloth {
       if (far < 0) p.addScaledVector(n, -far);
     }
     this.draw(mat);
+  }
+  /** With her mantle or without it. */
+  lieOn(mantle: Mantle | null) {
+    this.under = mantle;
+    this.spots = this.every
+      .filter(s => !mantle || s.m >= 0)
+      .map(s => ({ p: s.p.clone().addScaledVector(s.n, mantle ? s.m : 0), n: s.n, w: s.w }));
+    this.full = (this.spots.length + (mantle?.size ?? 0)) * 6;
+    this.near.fill(-1);
   }
   /** How far out her head reaches that way, m */
   private reach(x: number, y: number, z: number) {
@@ -285,6 +306,7 @@ export class Hair implements Cloth {
       const l = 1 / (Math.sqrt(u * u + w * w + q * q) || 1);
       out.set([X, Y, Z, u * l, w * l, q * l], i * 6);
     });
+    this.under?.spots(out, this.spots.length * 6);
   }
   /** Where a point lies when nothing moves it: near her head it goes with that, further down it lies on her back. */
   private combed(i: number, to: Vector3) {
@@ -345,7 +367,7 @@ export class Hair implements Cloth {
   /** Finds the spot every point lies next to. */
   private find() {
     const { x, out, near } = this,
-      n = this.spots.length * 6;
+      n = this.full;
     for (let i = 0; i < N; i++) {
       if (this.fixed[i]) continue;
       const X = x[i * 3],
@@ -429,6 +451,19 @@ export class Hair implements Cloth {
           aside = left - far * Math.sin(to);
         }
         for (let q = 0; q < 3; q++) x[k + q] -= rows[r + 3 + q] * back + rows[r + 6 + q] * aside;
+        if (this.under) {
+          // the collar of her mantle stands to both sides of it: there it falls between, unless she dives forward and it streams
+          const m = this.spine.elements,
+            a = x[k] - (m[4] * NAPE[0] + m[8] * NAPE[1] + m[12]),
+            b = x[k + 1] - (m[5] * NAPE[0] + m[9] * NAPE[1] + m[13]),
+            c = x[k + 2] - (m[6] * NAPE[0] + m[10] * NAPE[1] + m[14]),
+            up = a * m[4] + b * m[5] + c * m[6],
+            side = a * m[0] + b * m[1] + c * m[2],
+            behind = -(a * m[8] + b * m[9] + c * m[10]),
+            far = Math.abs(side) - BETWEEN;
+          if (far > 0 && behind > 0.04 && up > -0.03 && up < 0.17)
+            for (let q = 0; q < 3; q++) x[k + q] -= m[q] * Math.sign(side) * far * 0.6 * ease(0.5, 0.9, m[5]);
+        }
       } else {
         // and a lock stays on its own side of her face
         const own = i < C * R + LR ? 1 : -1,

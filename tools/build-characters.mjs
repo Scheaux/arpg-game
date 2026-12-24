@@ -273,7 +273,52 @@ function leathers(R, B, D) {
   { const s = -1, w = { thigh_r: 1 }, at = nearest(trousers, [s * .3, .8, -.05], [s, 0, 0]), o = V.add(at.p, [s, 0, 0], .015), up = V.norm([s * .1, 1, .12]), out = [s, 0, 0], z = V.norm(V.add(out, up, -V.dot(out, up))), x = V.cross(up, z);
     straps.push(sweep([[.1, 1.12], [.088, 1.05], [.08, 1], [0, .98], [-.1, .85], [-.17, .6], [-.19, .3]].map(([d, k]) => ({ o: V.add(o, up, d), x: x.map(q => q * k), y: z.map(q => q * k) })), Array.from({ length: 10 }, (_, i) => [Math.cos(i / 10 * TAU) * .026, Math.sin(i / 10 * TAU) * .012]), w));
     for (const h of [.86, .765]) straps.push(belt(trousers.clone().clip(x => x.p[0] * s - .001), [s * .082, h, -.045], [1, 0, 0], V.norm([0, .12, 1]), .011, .005, null, 48, .15).mesh.each(x => { x.w = w; })); }
-  return { jerkin: cut, sleeves: under, leather: Mesh3.merge(jerkin, tail, ...plates, gloves, trousers, shaft, foot), cloth: sleeves, straps, steel, grip };
+  return { jerkin: cut, sleeves: under, all: Mesh3.merge(jerkin, sleeves, ...plates, tail, trousers, ...straps).clone(), leather: Mesh3.merge(jerkin, tail, ...plates, gloves, trousers, shaft, foot), cloth: sleeves, straps, steel, grip };
+}
+/** The raven mantle. What lies on her shoulders and stands around her neck is stiff: every feather goes along with the place it grows from. What hangs down her back swings, and is made in src/fx/Mantle.ts from the points that are left here.
+ *  all: everything she wears, neck: the standing collar. */
+function plumage(all, neck) {
+  const over = Mesh3.merge(all.clone(), neck.clone()).clip(x => x.p[1] - .7).clip(x => .42 - Math.abs(x.p[0])), tops = over.clone().clip(x => x.p[1] - 1.2), body = tops.v;
+  let seed = 23; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = (seed * 48271) % 2147483647) / 2147483647);
+  /** Which way is out around a place, and what it goes along with: what the places near it agree on */ const about = (p, was, r = .05) => { let n = V.add([0, 0, 0], was, .001); const w = {}; let sum = 0; for (const x of body) { const d = V.len(V.sub(x.p, p)); if (d > r || V.dot(x.n, was) < -.1) continue; const k = (1 - d / r) ** 2; n = V.add(n, x.n, k); sum += k; for (const b in x.w) w[b] = (w[b] ?? 0) + x.w[b] * k; } for (const b in w) w[b] /= sum; return { n: V.norm(n), w: sum ? w : null }; };
+  /** A path over her from her neck outwards, a step every cm */
+  const H = .01, walk = (t, far) => {
+    const d = [Math.sin(t), 0, Math.cos(t)], o = [0, 1.462, -.075], h = cast(tops, o, d, .2); let p = V.add(o, d, h.l), n = V.norm([d[0], .8, d[2]]), T = d, path = [];
+    for (let i = 0; i * H <= far; i++) { const q = about(p, n); n = q.n; const c = cast(tops, V.add(p, n, -.05), n, .1); if (c.w) p = V.add(p, n, (c.l - .05) * .7); path.push({ p, n, w: q.w ?? path.at(-1).w });
+      // on her shoulder it goes on down the arm, in front and behind down her body
+      const arm = ss(.1, .15, Math.abs(p[0])); T = V.add(V.add(T, [Math.sign(d[0]), 0, 0], arm * .5), [0, -1, 0], .12); T = V.norm(V.add(T, n, -V.dot(T, n))); path.at(-1).T = T; p = V.add(p, T, H); }
+    return path;
+  };
+  const feathers = [], SH = [.62, 1, 1, .92, .42], K = SH.length;
+  /** One feather along f(0..1) => {p, n, w} */ const feather = (f, wide, tile, cup = .16, turn = 0) => { const q = Array.from({ length: K }, (_, j) => f(j / (K - 1))), m = grid(3, K, (i, j) => { const { p, n, w } = q[j], T = V.sub(q[Math.min(K - 1, j + 1)].p, q[Math.max(0, j - 1)].p), X = V.norm(V.cross(n, T)), N = V.norm(V.cross(T, X)), e = (i - 1) * SH[j]; return { p: V.add(V.add(p, X, e * wide / 2 + turn * (j / (K - 1)) ** 2), N, (i === 1 ? .5 : -.5) * cup * wide), w }; }); m.v.forEach((x, k) => { const i = k % 3, j = Math.floor(k / 3); x.uv = [(tile + .5 + .485 * (i - 1) * SH[j]) / 4, .02 + .96 * j / (K - 1)]; }); feathers.push(m); return m; };
+  const mix = (a, b, k) => { const w = {}; for (const q in a) w[q] = (w[q] ?? 0) + a[q] * (1 - k); for (const q in b) w[q] = (w[q] ?? 0) + b[q] * k; return w; };
+  // Paths all around, open over her breastbone
+  const OPEN = .5, paths = [], N = 120;
+  const reach = t => { const q = Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); return q < 1 ? .045 + .06 * ss(OPEN, 1, q) : q < 2.2 ? .105 + .075 * ss(.95, 1.45, q) : .18 - .06 * ss(2.2, 2.6, q); };
+  for (let i = 0; i < N; i++) { const t = OPEN + (TAU - 2 * OPEN) * i / (N - 1); paths.push(walk(t, reach(t) + .13)); }
+  // Rows from the outside in, so that each lies on the one before
+  const rows = [.18, .147, .115, .083, .052, .022]; let count = 0;
+  rows.forEach((s0, r) => { let since = 9; const at = i => paths[i][Math.round(s0 / H)];
+    for (let i = 0; i < N; i++) { const t = OPEN + (TAU - 2 * OPEN) * i / (N - 1); if (s0 > reach(t)) { since = 9; continue; } since += i ? V.len(V.sub(at(i).p, at(i - 1).p)) : 0; const gap = .03 - .006 * ss(.08, .02, s0); if (since < gap) continue; since = since > 1 ? rnd(0, gap * .5) : since - gap;
+      const P = paths[i], j = Math.max(0, Math.round((s0 + rnd(-.006, .006)) / H)), len = (.088 + .27 * s0) * rnd(.9, 1.14), root = P[Math.min(P.length - 1, j)], up = rnd(.8, 1.25), tile = s0 < .06 ? [0, 3, 1, 3][Math.floor(rnd(0, 3.99))] : [0, 1, 1, 0, 3][Math.floor(rnd(0, 4.99))];
+      feather(k => { const q = Math.min(P.length - 1.001, j + k * len / H), a = P[Math.floor(q)], b = P[Math.ceil(q)], f = q - Math.floor(q), c = Mesh3.lerp({ ...a, uv: [0, 0] }, { ...b, uv: [0, 0] }, f); return { p: V.add(c.p, c.n, .005 + (.009 + .02 * k) * up), n: c.n, w: mix(root.w, c.w, .6 * k) }; }, (.04 + .06 * s0) * rnd(.9, 1.12), tile, .16, rnd(-.008, .008)); count++; } });
+  // Around her upper arms, behind too, where they hang down when she lowers them
+  for (const s of [1, -1]) for (const [x0, len] of [[.262, .115], [.232, .115], [.2, .11], [.17, .1]]) for (let a = -.9 + (x0 * 100 % 2) * .15; a < 2.5; a += .4) { const f = a + rnd(-.08, .08), d = [0, Math.cos(f), -Math.sin(f)], L = len * rnd(.88, 1.14), up = rnd(.8, 1.25), q = [0, .25, .5, .75, 1].map(k => { const o = [s * (x0 + k * L), 1.4, -.068], c = cast(all, o, d, .14); return { p: V.add(o, d, (c.w ? c.l : .05) + .004 + (.004 + .022 * k) * up), n: d, w: c.w }; }); for (let k = 1; k < 5; k++) q[k].p = V.add(q[k].p, d, Math.max(0, V.dot(V.sub(q[k - 1].p, q[k].p), d) - .006));
+    const root = q.find(h => h.w)?.w; if (!root) continue; feather(k => { const h = q[Math.round(k * 4)]; return { ...h, w: mix(root, h.w ?? root, .6 * k) }; }, .054 * rnd(.9, 1.1), [0, 1, 0, 1, 3][Math.floor(rnd(0, 4.99))], .16, rnd(-.008, .008)); count++; }
+  // The collar: feathers that stand up behind and beside her head and bend outwards. In the middle, where her hair falls, there are none
+  const nk = { spine_03: .6, neck_01: .4 }; let standing = 0;
+  for (const [n, out, tall] of [[11, .016, .72], [13, .006, 1]]) for (const s of [1, -1]) for (let i = 0; i < n; i++) { const q = (i + rnd(.2, .8)) / n, t = s * (1.12 + 1.13 * q), d = [Math.sin(t), 0, Math.cos(t)], o = [0, 1.46, -.075], l = cast(tops, o, d, .2).l + out, len = (.065 + .1 * ss(0, .75, q)) * tall * rnd(.88, 1.12), lean = .62 - .16 * q + rnd(-.08, .08), bend = .62;
+    const pts = [{ p: V.add(o, d, l), a: lean }]; for (let j = 1; j <= 12; j++) { const a = lean + bend * (j / 12) ** 1.6, b = pts.at(-1); pts.push({ p: V.add(V.add(b.p, d, Math.sin(a) * len / 12), [0, 1, 0], Math.cos(a) * len / 12), a }); }
+    // seen from outside its back is hollow, as a collar's
+    feather(k => { const b = pts[Math.round(k * 12)]; return { p: b.p, n: V.add(V.add([0, 0, 0], d, -Math.cos(b.a)), [0, 1, 0], Math.sin(b.a)), w: nk }; }, .036 * rnd(.9, 1.1), [1, 3, 1, 2][Math.floor(rnd(0, 3.99))], .14, rnd(-.006, .006)); standing++; }
+  // A chain across her breastbone holds it
+  const a = paths[2][4], b = paths[N - 3][4], hang = Array.from({ length: 9 }, (_, i) => { const u = i / 8, x = a.p[0] + (b.p[0] - a.p[0]) * u, y = a.p[1] + (b.p[1] - a.p[1]) * u - .022 * Math.sin(u * Math.PI), c = cast(tops, [x, y, -.05], [0, 0, 1], .3); return [x, y, -.05 + c.l + .009]; }), clasp = [a, b].map(q => { const n = V.norm(V.add(q.n, [0, 0, 1])); return sweep([0, .004, .007].map((h, i) => ({ o: V.add(q.p, n, .016 + h), x: basis(n)[0].map(z => z * [1, .92, .5][i]), y: basis(n)[1].map(z => z * [1, .92, .5][i]) })), Array.from({ length: 14 }, (_, i) => [Math.cos(i / 14 * TAU) * .013, Math.sin(i / 14 * TAU) * .013]), q.w); }), links = []; for (let i = 0; i < 8; i++) links.push(chain(hang[i], hang[i + 1], a.w, .0085, .0017));
+  // What swings: a net of points down her back. For each where it lies, which way is out, how far her clothes are below it, and what it goes along with
+  const C = 9, D = 10, TOP = 1.375, END = .77, hits = Array.from({ length: D }, (_, j) => Array.from({ length: C }, (_, i) => { const k = j / (D - 1), y = TOP - (TOP - END) * k, t = Math.PI - (1 - i / (C - 1) * 2) * (1.12 + .3 * k), d = [Math.sin(t), 0, Math.cos(t)]; return { y, d, ...cast(over, [0, y, -.035], d, .3) }; })); let F = hits.map(q => q.map(h => h.l));
+  for (let q = 0; q < 6; q++) F = F.map((q, j) => q.map((l, i) => { const g = (a, b) => F[Math.max(0, Math.min(D - 1, a))][Math.max(0, Math.min(C - 1, b))]; return Math.max(l, (g(j - 1, i) + g(j + 1, i)) / 2, (g(j, i - 1) + g(j, i + 1)) / 2); }));
+  const cm = x => Math.round(x * 1e4) / 1e4, net = { cols: C, rows: D, at: hits.flatMap((q, j) => q.map((h, i) => { const k = j / (D - 1), up = .014 + .05 * Math.min(1, k * 1.3) ** 1.2; let w = {}; for (const [a, b] of [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0]]) w = mix(w, hits[Math.max(0, Math.min(D - 1, j + a))][Math.max(0, Math.min(C - 1, i + b))].w ?? h.w ?? {}, w.x ? .5 : .34); for (const b of ['thigh_l', 'thigh_r']) if (w[b]) { w.pelvis = (w.pelvis ?? 0) + w[b] * .75; w[b] *= .25; } const top = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 3), sum = top.reduce((a, e) => a + e[1], 0); return { p: V.add([0, h.y, -.035], h.d, F[j][i] + up).map(cm), n: V.norm(V.add(h.d, [0, .15, 0])).map(cm), up: cm(up), w: top.map(([b, e]) => [b, cm(e / sum)]) }; })) };
+  console.log(count, 'feathers lie,', standing, 'stand');
+  return { feathers: Mesh3.merge(...feathers), steel: [...links, ...clasp], net, paths: paths.flatMap((P, i) => P.filter((_, j) => j * H <= reach(OPEN + (TAU - 2 * OPEN) * i / (N - 1)) + .05)) };
 }
 async function tace() {
   const R = load(Q + 'outfits/Female_Ranger.gltf'), B = load(Q + 'base/Superhero_Female_FullBody.gltf'), D = load('public/assets/props.glb'), rest = R.rest, HEAD = { Head: 1 };
@@ -315,7 +360,7 @@ async function tace() {
   // A collar that stands, where the hood was. Its rim bends with her neck, its foot stays with her coat, and there is no neck where it hides it.
   const no = [0, 1.478, -.075], out = [], collar = grid(48, 8, (i, r) => { const t = i / 48 * TAU, h = r / 5, k = Math.min(1, h), c = Math.cos(t), d = [Math.sin(t), 0, c], o = V.add(no, [0, 1, 0], .046 - .066 * h), up = out[r * 48 - 48 + i], at = cast(base, o, d, up ? up.l + .006 : .16), l = up ? Math.min(at.l || 1, up.l + (r > 5 ? -.004 : .004)) : at.l; out[r * 48 + i] = { l, w: up?.w ?? at.w }; const w = { ...out[i].w }; for (const b in w) w[b] *= 1 - k; w.spine_03 = (w.spine_03 ?? 0) + k; return { p: V.add(V.add(o, d, l + .008 + .016 * k * k + .003 * (1 - k) ** 2), [0, 1, 0], -.012 * Math.max(0, c) * (1 - k)), w }; }, true), neckline = collar.clone(); collar.shell(.0018, .0022); woven(collar);
   head.clip(x => x.p[1] - 1.482);
-  const { jerkin, sleeves, ...worn } = leathers(R, B, D);
+  const { jerkin, sleeves, all, ...worn } = leathers(R, B, D), plumes = plumage(all, neckline);
   // For the hair that moves (src/fx/Hair.ts): how far out her head reaches in every direction with the hair that lies on it, and places all over her shoulders, back and chest that know which way is out
   const crown = round(Mesh3.merge(skull.clone().clip(x => x.p[1] - 1.55), scalp.clone()), c0), HT = 24, HA = 12, cm = x => Math.round(x * 1e4) / 1e4, solid = { mid: c0, turns: HT, downs: HA, far: Array.from({ length: HT * (HA + 1) }, (_, q) => cm(crown(dirOf((q % HT) / HT * TAU, Math.max(.001, Math.floor(q / HT) / HA * 2.5))))), spots: [] };
   const over = Mesh3.merge(jerkin, sleeves, neckline, bare.clone().clip(x => (x.p[2] < -.07 && Math.abs(x.p[0]) < .06 ? 1.605 : 1.535) - x.p[1])).clip(x => x.p[1] - 1.04).clip(x => .31 - Math.abs(x.p[0])).normals(), spots = [];
@@ -323,8 +368,11 @@ async function tace() {
   const mean = over.v.map(x => { let n = [0, 0, 0]; for (const y of over.v) { const d = V.len(V.sub(x.p, y.p)); if (d < .05) n = V.add(n, y.n, 1 - d / .05); } return V.norm(n); }), agree = over.v.filter((x, i) => V.dot(x.n, mean[i]) > .6); over.v.forEach((x, i) => { x.n = mean[i]; });
   // outermost first, so that what lies under something else is left out
   for (const x of agree.slice().sort((a, b) => V.dot(V.sub(b.p, [0, 1.3, -.04]), b.n) - V.dot(V.sub(a.p, [0, 1.3, -.04]), a.n))) if (x.n[1] < .985 && !spots.some(q => V.len(V.sub(q.p, x.p)) < .034)) spots.push(x);
-  for (const x of spots) { const w = Object.entries(x.w).filter(([b]) => b !== 'root').sort((a, b) => b[1] - a[1]).slice(0, 3), sum = w.reduce((a, q) => a + q[1], 0); solid.spots.push({ p: x.p.map(cm), n: x.n.map(cm), w: w.map(([b, q]) => [b, cm(q / sum)]) }); }
-  await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/tace.glb', { Outfit: worn.leather, Cloth: worn.cloth, Skin: head, Eyes: eyes, Brows: brows, Hair: Mesh3.merge(scalp, ...locks, ...braids), Steel: Mesh3.merge(...ring, ...worn.steel), Grip: Mesh3.merge(...worn.grip), Strap: Mesh3.merge(collar, ...worn.straps) }, { solid });
+  for (const x of spots) {
+    const w = Object.entries(x.w).filter(([b]) => b !== 'root').sort((a, b) => b[1] - a[1]).slice(0, 3), sum = w.reduce((a, q) => a + q[1], 0); // under the mantle: where it lies on her shoulders they are that much further out, and down her back it is the mantle itself that hair lies on
+    let near = 1; for (const q of plumes.paths) near = Math.min(near, V.len(V.sub(q.p, x.p))); const back = x.p[2] < -.06 && x.p[1] < 1.39 && Math.abs(x.p[0]) < .17, m = back ? -1 : cm(.024 * ss(.05, .02, near));
+    solid.spots.push({ ...(m ? { m } : {}), p: x.p.map(cm), n: x.n.map(cm), w: w.map(([b, q]) => [b, cm(q / sum)]) }); }
+  await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/tace.glb', { Outfit: worn.leather, Cloth: worn.cloth, Skin: head, Eyes: eyes, Brows: brows, Hair: Mesh3.merge(scalp, ...locks, ...braids), Steel: Mesh3.merge(...ring, ...worn.steel), Grip: Mesh3.merge(...worn.grip), Strap: Mesh3.merge(collar, ...worn.straps), Feather: plumes.feathers, Clasp: Mesh3.merge(...plumes.steel) }, { solid, net: plumes.net });
   console.log(spots.length, 'spots');
 }
 const all = { assassin, maid, tace, thrall }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));

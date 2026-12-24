@@ -514,11 +514,12 @@ export class World {
     ghost.quaternion.copy(h.group.quaternion);
     const map: Record<string, Object3D> = {};
     h.group.traverse(o => {
-      if ((o as any).isBone) map[o.name] = o;
+      if ((o as any).isBone || (o as any).isSkinnedMesh) map[o.name] = o;
     });
     ghost.traverse(o => {
       const s = map[o.name];
-      if (s) {
+      if ((s as any)?.isSkinnedMesh) o.visible = s.visible;
+      else if (s) {
         o.position.copy(s.position);
         o.quaternion.copy(s.quaternion);
       }
