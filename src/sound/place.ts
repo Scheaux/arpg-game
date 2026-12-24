@@ -98,7 +98,7 @@ export class Place {
     // One of those who stand around and have not noticed her
     if ((this.groan -= dt) < 0) {
       this.groan = this.r(GROAN);
-      const idle = w.enemies.filter(e => e.alive && !e.mind.after && e.pos.distanceTo(h.pos) < 14),
+      const idle = w.enemies.filter(e => e.alive && !e.kind.voice && !e.mind.after && e.pos.distanceTo(h.pos) < 14),
         e = idle[Math.floor(this.r() * idle.length)];
       if (e) M.play('groan', { ...this.spot(e.pos), power: 0.5, who: e, pitch: throat(w.enemies.indexOf(e)) });
     }

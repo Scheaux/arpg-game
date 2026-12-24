@@ -156,6 +156,10 @@ export class Assassin extends Actor {
     if (!this.swing && !this.act) this.shove.copy(dir).multiplyScalar(HURT.push);
     return this.hp <= 0;
   }
+  /** Something heavy throws her back, m/s. */
+  throw(dir: Vector3, speed: number) {
+    if (!this.act && !this.casting) this.shove.copy(dir).multiplyScalar(speed);
+  }
   /** Nothing can hurt her. */
   get safe() {
     return this.casting || !!this.act?.safe;
@@ -200,6 +204,7 @@ export class Assassin extends Actor {
     this.next = undefined;
   }
   /** Begins an act. blow: which one of SLASH follows if there is a click meanwhile. */
+  /** Moves her once more after everything else, before her hair and her clothes follow */ after?: (dt: number) => void;
   perform(act: Act, blow = 0) {
     this.stop();
     this.ghost = 0;
@@ -356,6 +361,7 @@ export class Assassin extends Actor {
       this.up = to.map((x, i) => x + this.rest[i] * f);
       this.raise(this.up[0], this.up[1]);
     }
+    this.after?.(dt);
     this.ground();
     this.cloak.wind.copy(this.vel).multiplyScalar(-1.5);
     this.cloak.step(dt, this.yaw);

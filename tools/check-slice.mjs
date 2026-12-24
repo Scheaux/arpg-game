@@ -1,5 +1,5 @@
 // Checks the slicer on the real thrall in real poses. Needs no browser, graphics card or dev server.
-//   node tools/check-slice.mjs [cuts] [--shots]   -> with --shots also draws .shots/slice.png
+//   node tools/check-slice.mjs [cuts] [--who=guard] [--shots]   -> with --shots also draws .shots/slice.png
 // Times the slicer first, on its own, then shares the checks out over a few processes.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,18 +7,18 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
-const COUNT = +(process.argv.slice(2).find(a => /^\d+$/.test(a)) ?? 500), SHOTS = process.argv.includes('--shots'), PART = process.argv.find(a => a.startsWith('--part='))?.slice(7).split('/');
+const COUNT = +(process.argv.slice(2).find(a => /^\d+$/.test(a)) ?? 500), SHOTS = process.argv.includes('--shots'), WHO = process.argv.find(a => a.startsWith('--who='))?.slice(6) ?? 'thrall', PART = process.argv.find(a => a.startsWith('--part='))?.slice(7).split('/');
 let bad = 0; const ok = (n, c, d = '') => { console.log(c ? 'PASS' : 'FAIL', n, d); if (!c) bad++; };
 if (!PART) {
-  const run = part => new Promise(done => { const p = spawn(process.execPath, [fileURLToPath(import.meta.url), String(COUNT), '--part=' + part, ...SHOTS ? ['--shots'] : []], { stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; p.stdout.on('data', x => out += x); p.on('close', code => { const [text, json] = out.split('@@'); process.stdout.write(text); if (code) bad++; done(json && JSON.parse(json)); }); });
+  const run = part => new Promise(done => { const p = spawn(process.execPath, [fileURLToPath(import.meta.url), String(COUNT), '--part=' + part, '--who=' + WHO, ...SHOTS ? ['--shots'] : []], { stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; p.stdout.on('data', x => out += x); p.on('close', code => { const [text, json] = out.split('@@'); process.stdout.write(text); if (code) bad++; done(json && JSON.parse(json)); }); });
   await run('speed'); const n = Math.max(1, Math.min(4, os.availableParallelism() - 3)), split = kind => Promise.all(Array.from({ length: n }, (_, i) => run(`${kind}/${i}/${n}`))), sum = (R, k) => R.reduce((s, r) => s + r[k], 0), max = (R, k) => Math.max(...R.map(r => r[k])); await run('named'); const R0 = await split('random'), R1 = await split('reach');
   if ([...R0, ...R1].some(r => !r)) ok('all parts finished', false); else {
     const R = R0, worst = k => R.reduce((a, b) => b[k] > a[k] ? b : a);
     ok(`${sum(R, 'done')} random cuts: no invalid numbers`, sum(R, 'done') === COUNT && !sum(R, 'nan'), `${sum(R, 'nan')}; ${sum(R, 'pieces')} pieces, ${sum(R, 'none')} cuts separated nothing`); ok('no open wounds', !sum(R, 'open'), `${sum(R, 'open')} open edges`); ok('weights total 1', max(R, 'weight') < 1e-5, max(R, 'weight').toExponential(1)); ok('normals have length 1', max(R, 'norm') < 1e-3, max(R, 'norm').toExponential(1));
-    ok('the same cut gives the same result', !sum(R, 'again') && sum(R, 'repeats') > 0, `${sum(R, 'again')} of ${sum(R, 'repeats')} differ`); ok('surface area is kept', max(R, 'area') < 1e-3, `${(max(R, 'area') * 100).toFixed(4)}% at worst (${worst('area').areaAt})`); ok('volume is kept', max(R, 'vol') < 1e-3, `${(max(R, 'vol') * 100).toFixed(4)}%`); ok('nothing sticks out past the cut', max(R, 'side') < 1e-3, `${(max(R, 'side') * 1000).toFixed(2)} mm`);
+    ok('the same cut gives the same result', !sum(R, 'again') && sum(R, 'repeats') > 0, `${sum(R, 'again')} of ${sum(R, 'repeats')} differ`); ok('surface area is kept', max(R, 'area') < 1e-3, `${(max(R, 'area') * 100).toFixed(4)}% at worst (${worst('area').areaAt})`); ok('volume is kept', max(R, 'vol') < 1e-3, `${(max(R, 'vol') * 100).toFixed(4)}%`); ok('nothing sticks out past the cut', max(R, 'side') < (WHO === 'thrall' ? 1e-3 : .02), `${(max(R, 'side') * 1000).toFixed(2)} mm`);
     ok('wounds rarely fold over themselves', sum(R, 'over') <= COUNT * .02, `${sum(R, 'over')} by more than 2%${R.map(r => r.overAt).join('')}`);
     const Q = R1; ok(`${sum(Q, 'done')} cuts within a blade's reach, on thralls turned and placed around the level`, sum(Q, 'done') === COUNT * 2 && !sum(Q, 'nan') && !sum(Q, 'open') && max(Q, 'area') < 1e-3 && max(Q, 'vol') < 1e-3 && !sum(Q, 'again'), `${sum(Q, 'open')} open edges, ${(max(Q, 'area') * 100).toFixed(4)}% area, ${sum(Q, 'none')} did not reach through anything`);
-    ok('within reach: no flesh sticks out past the cut', max(Q, 'side') < 1e-3, `${(max(Q, 'side') * 1000).toFixed(2)} mm`); ok('loose flaps of clothing stay short', Math.max(max(R, 'flap'), max(Q, 'flap')) < .08, `${(Math.max(max(R, 'flap'), max(Q, 'flap')) * 100).toFixed(1)} cm`); ok('clothing stays with what it covers', sum(Q, 'stray') <= COUNT * .01, `${sum(Q, 'stray')} cuts with cloth more than 8 cm further from its piece than before${Q.map(r => r.strayAt).join('')}`);
+    ok('within reach: no flesh sticks out past the cut', max(Q, 'side') < (WHO === 'thrall' ? 1e-3 : .005), `${(max(Q, 'side') * 1000).toFixed(2)} mm`); ok('loose flaps of clothing stay short', Math.max(max(R, 'flap'), max(Q, 'flap')) < (WHO === 'thrall' ? .08 : .45 /* a tabard or a coat hangs down over nothing */), `${(Math.max(max(R, 'flap'), max(Q, 'flap')) * 100).toFixed(1)} cm`); ok('clothing stays with what it covers', sum(Q, 'stray') <= COUNT * .01, `${sum(Q, 'stray')} cuts with cloth more than 8 cm further from its piece than before${Q.map(r => r.strayAt).join('')}`);
     ok('a blade through a limb takes it off', sum(Q, 'limbs') > 300 && sum(Q, 'kept') <= sum(Q, 'limbs') * .005, `${sum(Q, 'kept')} of ${sum(Q, 'limbs')} stayed on${Q.map(r => r.keptAt).join('')}`);
   }
   process.exit(bad ? 1 : 0);
@@ -28,7 +28,7 @@ const [{ prepare, slice, fill, FLESH, SEAL }, { ClipBank, Pose }, { Rig }, { GLT
 
 // ---------- the thrall ----------
 globalThis.self ??= globalThis; const read = f => { const b = fs.readFileSync(new URL('../public/assets/' + f, import.meta.url)); return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ''); };
-const [clips, thrall] = await Promise.all([read('enemy_and_clips.glb'), read('thrall.glb')]), bank = new ClipBank(clips.scene, clips.animations), rig = new Rig(thrall.scene, bank);
+const [clips, thrall] = await Promise.all([read('enemy_and_clips.glb'), read(WHO + '.glb')]), bank = new ClipBank(clips.scene, clips.animations), rig = new Rig(thrall.scene, bank);
 const names = rig.meshes[0].skeleton.bones.map(b => b.name), pelvis = names.indexOf('pelvis'), legs = new Set(names.flatMap((n, i) => /^(thigh|calf|foot|ball)/.test(n) ? [i] : []));
 const parts = rig.meshes.map(m => { const g = m.geometry, a = n => { const A = g.attributes[n], z = A.itemSize, o = new Float32Array(A.count * z); for (let i = 0; i < A.count; i++) for (let k = 0; k < z; k++) o[i * z + k] = A.getComponent(i, k); return o; }; /* the glb interleaves them */ return { mat: m.material.name, pos: a('position'), nor: a('normal'), uv: a('uv'), joint: a('skinIndex'), weight: a('skinWeight'), index: g.index.array }; });
 const t0 = performance.now(), whole = prepare(parts, ['Skin', 'Maw'], legs), t1 = performance.now(); if (PART[0] === 'speed') console.log(`INFO prepare ${(t1 - t0).toFixed(0)} ms once per character, ${whole.mat.length} triangles, ${whole.rep.length} places, ${whole.mat.filter(m => whole.mats[m] === SEAL).length} hidden`);

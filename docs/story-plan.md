@@ -1,6 +1,6 @@
 # Story plan
 
-Status: agreed in outline with the owner on 24 December 2026. She was a maid in a manor before; now she is a thief. The maid is built and still played until the new heroine is better. Nothing else in here is built. Working title: *Tace*, after the heroine.
+Status: agreed in outline with the owner on 24 December 2026. She was a maid in a manor before; now she is a thief. The maid is built and still played until the new heroine is better. What else is built stands under *Steps*. Working title: *Tace*, after the heroine.
 
 **In one sentence:** in a world where three churches live off the fear of vampires, a guild of thieves who are dead on paper fakes the vampires' kills for them, and nobody in it knows that the best of them is not faking.
 
@@ -277,8 +277,8 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 |---|---|---|
 | 1 | The maid: dress, skirt, apron, cap, kitchen knives | **done**. Replaced by step 2 |
 | 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | **done**. The maid is still the one who starts, see *For the owner* |
-| 3 | **The guard,** the first living enemy: a sword and a torch. **He underestimates her, the others watch, and the last one may run.** The clips are there (`Sword_Regular_*`, `Sword_Block`, `Idle_Torch_Loop`, `Idle_FoldArms_Loop`). He can be cut apart, but does not fight on and does not come back | can start |
-| 4 | **Hunger** and feeding on him. A switch in the panel until there is a den | after 3 |
+| 3 | **The guard,** the first living enemy: a sword and a torch. He underestimates her, the others watch, and the last one may run | **done**. See *What is built of the others* |
+| 4 | **Hunger** and feeding on him. A switch in the panel until there is a den | **done** |
 | 5 | **The gravekeeper,** the fight: what is written above, up to his knees | after 3 |
 | 6 | **The choice** over him, the slip before, and the graveyard afterwards | after 4 and 5 |
 | 7 | **Noon and night:** the gallows in full sun, the cart, the hangman. A daylight look, and the first text | can start |
@@ -287,6 +287,20 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 | 10 | **The inquisitor's deal,** and the fight if she refuses | after 8 |
 
 **After step 6 a contract can be judged by playing, after step 7 the story.** The other marks are not planned in detail before that.
+
+## What is built of the others
+
+**The guard** (`?foes=guards`, or *Who is there* in the panel; `src/game/guards.ts`, `src/game/kinds.ts`, `src/game/cast.ts`, `src/game/held.ts`, `src/fx/arms.ts`, `tools/checks/guard.mjs`):
+
+- What an enemy can do is a `Kind`: health, clips, strikes, how he stands. The thrall is one, the guard another. A new enemy is a new `Kind` and a role in `cast.ts`.
+- Guards stand in bands. A band is calm, then laughs while the first one walks up and takes her by the collar (4 damage), then is in earnest: at her first blow, or when the first one has had his go. He is in reach within two seconds from 6 m.
+- In earnest two of them strike at a time, the others keep their distance. One who sees her blow coming may stop it with his sword. The last one of a band drops everything and runs for the nearest way out. Whoever gets there has told of a beast, and the drawing at the gate grows by one.
+- He is mortal: a lost arm or leg is his end, and he does not come back. What he held falls and stays where it falls. A dropped torch goes on burning.
+- All people are one recipe, `man()` in `tools/build-characters.mjs`: the peasant's outfit, or a gown on the woman's body, and then hats, hoods, beards, coats, aprons, belts.
+
+**Hunger** (*Hunger* in the panel, `?hunger=off|hungry|fed`; `src/game/hunger.ts`, `src/game/feed.ts`, `tools/checks/hunger.mjs`): 15% less and 10% more as planned. E feeds on a living person within 2.3 m who does not expect it or has less than 40% of his health left. It takes 2.5 s, then she is whole and fed for 150 s. A hit, a roll or a skill ends it early: he lives, weaker, and she has had a little. The others of his band fight at once.
+
+Two old faults came to light with him and are mended: a joint could jump when an action changed in the middle of a hit-stop, and whoever died in one piece could be flung up by whatever had moved his feet in the last step.
 
 ## For the owner
 

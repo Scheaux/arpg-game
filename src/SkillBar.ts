@@ -12,6 +12,9 @@ export class SkillBar {
   private all: { slot: Slot; box: HTMLElement; wait: HTMLElement; dots: HTMLElement[]; k: number; left: number; off?: boolean }[];
   private life = document.getElementById('life')!;
   private hp = -1;
+  private hungry = false;
+  /** What E does right now */ private prompt = document.getElementById('use')!;
+  private use = '';
   constructor(
     at: HTMLElement,
     private world: World,
@@ -35,6 +38,16 @@ export class SkillBar {
     if (hp !== this.hp) {
       this.life.style.setProperty('--k', (this.hp = hp) + '%');
       this.life.title = `${hp}`;
+    }
+    const { hungry } = this.world.hunger;
+    if (hungry !== this.hungry) {
+      this.life.classList.toggle('hungry', (this.hungry = hungry));
+      this.life.title = hungry ? `${hp}, hungry` : `${hp}`;
+    }
+    const use = this.world.offer()?.text ?? '';
+    if (use !== this.use) {
+      this.prompt.hidden = !(this.use = use);
+      this.prompt.lastChild!.textContent = use;
     }
     for (const s of this.all) {
       const { left, fill } = s.slot.pool,

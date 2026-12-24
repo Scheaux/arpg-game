@@ -19,7 +19,7 @@ import { painter, sendWounds } from './flesh';
 import type { Bleed } from './Bleed';
 import { CHEST, HEAD, PELVIS, RAD, SEGMENTS, angles, axes, bend, ease, frame, limits } from './joints';
 import { Joint, Physics, RigidBody, shapeOf } from './physics';
-import { Carcass, Cut, Part, Piece, SEAL, Wound, prepare, slice } from './slice';
+import { FLESH as MEAT, Carcass, Cut, Part, Piece, SEAL, Wound, prepare, slice } from './slice';
 
 /** One stiff stretch of something loose: a segment, with the slivers of its neighbours that are too small to bend. */
 interface Stiff {
@@ -96,6 +96,17 @@ const LIMP = 0.35,
   /** Of the push he gets: what the whole of him takes along, and what the segment that was hit takes on top */ ALL = 0.5,
   THERE = 1,
   /** Less than this much of a segment does not bend by itself */ SLIVER = 0.12;
+interface Prepared {
+  whole: Carcass;
+  full: number[];
+}
+const skinned = (model: Object3D) => {
+  const all: SkinnedMesh[] = [];
+  model.traverse(o => {
+    if ((o as SkinnedMesh).isSkinnedMesh) all.push(o as SkinnedMesh);
+  });
+  return all;
+};
 const one = new Vector3(1, 1, 1),
   spin = new Quaternion(),
   mid = new Vector3(),
@@ -121,7 +132,8 @@ class Still extends Skeleton {
 
 /** Turns cuts into things on screen, and lets them fall. One for the whole world; every thrall shares the prepared body until it is cut. */
 export class Pieces {
-  readonly whole: Carcass;
+  /** An untouched thrall */ readonly whole: Carcass;
+  /** The same for everybody who is something else */ private others = new Map<string, Prepared>();
   private joint: Map<string, number>;
   /** Bones, counted as in his meshes */ readonly names: string[];
   private pelvis: number;
@@ -149,15 +161,30 @@ export class Pieces {
     private all: Enemy[],
     readonly physics: Physics,
   ) {
-    const meshes: SkinnedMesh[] = [];
-    model.traverse(o => {
-      if ((o as SkinnedMesh).isSkinnedMesh) meshes.push(o as SkinnedMesh);
-    });
-    const names = (this.names = meshes[0].skeleton.bones.map(b => b.name));
+    const meshes = skinned(model),
+      names = (this.names = meshes[0].skeleton.bones.map(b => b.name));
     this.joint = new Map(names.map((n, i) => [n, i]));
     this.pelvis = this.joint.get('pelvis')!;
     this.limb = Uint8Array.from(names, n => SEGMENTS.findIndex(s => s.has.test(n)));
     this.rest = meshes[0].skeleton.boneInverses.map(m => m.clone().invert());
+    ({ whole: this.whole, full: this.full } = this.ready(meshes));
+  }
+  /** Somebody of another kind, still with the material names from his file. */
+  add(kind: string, model: Object3D) {
+    this.others.set(kind, this.ready(skinned(model)));
+  }
+  knows(kind: string) {
+    return this.others.has(kind);
+  }
+  /** What of is made of while nothing of him is missing. */
+  wholeOf(of: Enemy | Loose) {
+    return this.others.get(('skeleton' in of ? of.of : of).kind.id)?.whole ?? this.whole;
+  }
+  private fullOf(e: Enemy) {
+    return this.others.get(e.kind.id)?.full ?? this.full;
+  }
+  private ready(meshes: SkinnedMesh[]): Prepared {
+    const names = this.names;
     const parts = meshes.map((m): Part => {
       const g = m.geometry,
         get = (n: string) => {
@@ -177,19 +204,20 @@ export class Pieces {
         index: g.index!.array,
       };
     });
-    this.whole = prepare(parts, ['Skin', 'Maw'], new Set(names.flatMap((n, i) => (/^(thigh|calf|foot|ball)/.test(n) ? [i] : []))));
-    this.full = shapeOf(
-      this.whole,
+    const whole = prepare(parts, ['Skin', 'Maw'], new Set(names.flatMap((n, i) => (/^(thigh|calf|foot|ball)/.test(n) ? [i] : []))));
+    const full = shapeOf(
+      whole,
       Float32Array.from({ length: names.length * 16 }, (_, i) => +((i % 16) % 5 === 0)),
       this.limb,
     ).size;
+    return { whole, full };
   }
   /** Cuts a thrall as it stands right now. Returns how many parts came off, 0 if the blade separated nothing. The part with the pelvis stays the thrall and keeps moving. push: which way the blade drags what it cuts, in m/s. most: do nothing if it would end up in more parts than that. */
   cut(e: Enemy, cut: Cut, push?: Vector3, most = Infinity) {
     if (e.down) return e.corpse ? this.cutLoose(e.corpse, cut, push) : 0;
     const sk = e.rig.meshes[0].skeleton,
       bones = this.pose(e),
-      R = this.run(e.body ?? this.whole, bones, cut);
+      R = this.run(e.body ?? this.wholeOf(e), bones, cut);
     if (!R || R.length > most) return 0;
     const t1 = performance.now();
     this.clear(e.main);
@@ -375,7 +403,7 @@ export class Pieces {
     u.woundPos.value.copy(e.u.woundPos.value);
     const l: Loose = {
       group,
-      body: e.body ?? this.whole,
+      body: e.body ?? this.wholeOf(e),
       wounds: [],
       side: 1,
       skeleton,
@@ -407,12 +435,12 @@ export class Pieces {
   /** Works out ahead of time how he will fall if he dies exactly as he stands now, so that many can die in one step. */
   prepare(of: Enemy | Loose) {
     if ('skeleton' in of) {
-      if (!of.stiff) this.build(of);
+      if (!of.stiff) this.build(of, of.of);
       return;
     }
-    const body = of.body ?? this.whole,
+    const body = of.body ?? this.wholeOf(of),
       l = { body, bones: this.pose(of), stiff: undefined, links: [] };
-    this.build(l);
+    this.build(l, of);
     of.ready = l;
   }
   /** Too many parts. While they are kept the smallest go first, otherwise the oldest out of sight. */
@@ -443,13 +471,13 @@ export class Pieces {
   }
   /** The same for one point of the skin, which may follow several bones at once. Without the stretching that comes with it. */
   skin(of: Enemy | Loose, v: number, out: Matrix4): Matrix4 {
-    const { joint, weight } = of.body ?? this.whole,
+    const { joint, weight } = of.body ?? this.wholeOf(of),
       sum = new Array<number>(16).fill(0);
     for (let k = v * 4; k < v * 4 + 4; k++)
       if (weight[k]) this.moved(of, joint[k], out).elements.forEach((x, i) => (sum[i] += weight[k] * x));
     out.fromArray(sum).decompose(spot, spin, new Vector3());
     // where that point is, turned the way it is turned
-    const p = (of.body ?? this.whole).pos;
+    const p = (of.body ?? this.wholeOf(of)).pos;
     spot.set(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]).applyMatrix4(out);
     return out.compose(spot, spin, one);
   }
@@ -488,10 +516,11 @@ export class Pieces {
   }
 
   /** Finds out what bends in it. */
-  private build(l: Pick<Loose, 'body' | 'bones' | 'stiff' | 'links'>) {
+  private build(l: Pick<Loose, 'body' | 'bones' | 'stiff' | 'links'>, e: Enemy) {
     const s = shapeOf(l.body, l.bones, this.limb),
       N = SEGMENTS.length,
-      own = Array.from({ length: N }, (_, i) => s.limbs.includes(i) && s.size[i] >= this.full[i] * SLIVER);
+      full = this.fullOf(e),
+      own = Array.from({ length: N }, (_, i) => s.limbs.includes(i) && s.size[i] >= full[i] * SLIVER);
     if (!own.some(Boolean))
       own[s.limbs.length ? s.limbs.reduce((a, b) => (s.size[b] > s.size[a] ? b : a)) : this.limb[l.body.joint[0]]] = true;
     // everything else goes with the closest one that is there
@@ -551,7 +580,7 @@ export class Pieces {
   /** Makes it solid, joints and all, from where it is. */
   private wake(l: Loose) {
     const g = l.group;
-    if (!l.stiff) this.build(l);
+    if (!l.stiff) this.build(l, l.of);
     for (const s of l.stiff!) {
       s.p.applyQuaternion(g.quaternion).add(g.position);
       s.q.premultiply(g.quaternion);
@@ -901,7 +930,7 @@ export class Pieces {
         skinWeight: new BufferAttribute(b.weight, 4),
       },
       count = new Uint32Array(b.mats.length),
-      maw = b.mats.indexOf('Maw'),
+      maw = [b.mats.indexOf('Maw'), b.mats.indexOf(MEAT)].find(i => i >= 0)!, // the living have no open mouth: their own flesh then
       as = b.mats.map((n, i) => (n === SEAL ? maw : i));
     for (const m of b.mat) count[as[m]]++; // the hidden triangles show once the clothes over them are gone: dark flesh
     const index = b.mats.map((_, i) => new Uint32Array(count[i] * 3)),

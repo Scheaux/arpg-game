@@ -3,7 +3,9 @@ import { ClipBank, Pose, blend } from '../anim/pose';
 import { Actor } from './Actor';
 import { calm } from './fight';
 import { ease } from './skill';
-import { OWN, THEIRS } from './stride';
+import { Held } from './held';
+import { type Kind, type Strike, THRALL } from './kinds';
+import { OWN, measure } from './stride';
 import type { Loose } from '../gore/Pieces';
 import type { Carcass } from '../gore/slice';
 
@@ -16,27 +18,14 @@ export interface Hit {
   clip: 'Hit_Chest' | 'Hit_Head';
   /** How much he trembles, and lights up */ shake?: number;
   flash?: number;
+  /** Not her blow: her hunger and his wounds have nothing to do with it */ flat?: boolean;
   /** Leaves an open wound: seconds, and how much harder everything after it hits meanwhile */ open?: [time: number, exposed: number];
 }
 
 /** Seconds until he is whole again. */
 const BACK = 4.2;
-/** His strike: s, and the clip it is made from. aim: until then he turns with her. */
-const CLAW = {
-    aim: 0.36,
-    hit: 0.6,
-    end: 1.5,
-    lunge: [0.44, 0.64, 0.38], // from, to, m
-    keys: [
-      [0, 0.12],
-      [0.5, 0.5],
-      [0.62, 0.62],
-      [0.72, 0.72],
-      [0.9, 0.95],
-      [1.5, 1.72],
-    ],
-  },
-  /** The same from the ground: one arm goes back, up and comes down on her */ GRAB = {
+const /** A thrall's strike from the ground: one arm goes back, up and comes down on her */ GRAB: Strike = {
+    clip: 'Swim_Fwd_Loop',
     aim: 0.45,
     hit: 0.68,
     end: 1.35,
@@ -48,6 +37,9 @@ const CLAW = {
       [0.9, 1.9],
       [1.35, 2.3],
     ],
+    reach: 1.55,
+    arc: 40,
+    damage: 8,
   },
   /** Crawling is the clip Swim_Fwd_Loop: how much slower, how far his hips are raised, and the arms' pull, 0..1 of the clip */ CRAWL = {
     rate: 0.5,
@@ -56,7 +48,6 @@ const CLAW = {
     pull: [0.45, 0.85],
   },
   SWIM = 'Swim_Fwd_Loop',
-  WALK = 'Zombie_Walk_Fwd_Loop',
   LEG = /^(thigh|calf|foot|ball)/,
   /** How deep his hands and feet may go, m */ FLOOR = [
     ['upperarm_l', 'lowerarm_l', 'hand_l', 0.05],
@@ -64,7 +55,18 @@ const CLAW = {
     ['thigh_l', 'calf_l', 'foot_l', 0.05],
     ['thigh_r', 'calf_r', 'foot_r', 0.05],
   ] as const,
-  STAGGER = 0.55;
+  STAGGER = 0.55,
+  /** s it takes him to draw his sword */ DRAW = 0.66,
+  /** Catching her blade: until when it counts, and the clip */ BLOCK = {
+    till: 0.42,
+    end: 0.62,
+    keys: [
+      [0, 0.04],
+      [0.1, 0.16],
+      [0.4, 0.45],
+      [0.62, 0.72],
+    ],
+  };
 const swimP = new Vector3(),
   at = (keys: number[][], t: number) => {
     const i = Math.max(
@@ -76,9 +78,23 @@ const swimP = new Vector3(),
     return b > a ? x + ((y - x) * (t - a)) / (b - a) : x;
   };
 
+/** Something he does on his own: part of a clip, once, over and over, or to and fro. */
+export interface Play {
+  clip: string;
+  from?: number;
+  to?: number;
+  rate?: number;
+  loop?: boolean;
+  /** s from one end to the other and back */ sway?: number;
+  /** Stays in the last picture */ hold?: boolean;
+  then?: Play;
+  blend?: number;
+  t?: number;
+}
+
 export class Enemy extends Actor {
-  hp = 300;
-  readonly maxHp = 300;
+  hp: number;
+  readonly maxHp: number;
   /** Goes up whenever he is made new */ life = 0;
   home = new Vector3();
   homeYaw = 0;
@@ -100,6 +116,24 @@ export class Enemy extends Actor {
   /** What he wants: which way to walk, m/s, and s since his strike began, or -1 */ go = new Vector3();
   strike = -1;
   mind = calm();
+  /** Which of his strikes it is */ no = 0;
+  /** What he is doing instead of standing and walking */ play?: Play;
+  /** One of his kind's bearings */ stance = '';
+  /** He runs instead of walking */ fast = false;
+  /** Those he is with */ band = -1;
+  /** He got away */ gone = false;
+  /** s since he raised his blade against hers, or -1 */ block = -1;
+  /** What he looks at, if it is not straight ahead */ eyes?: Vector3;
+  private head = [0, 0];
+  private sunk = -1;
+  private swoon = 0;
+  private faint = 0;
+  /** What is in his hands or at his belt */ readonly held: Record<string, Held> = {};
+  /** Places in his hands, and at his belt */ hands: Record<string, Object3D> = {};
+  belt?: Object3D;
+  /** s since he reached for his sword, or -1 */ draws = -1;
+  /** Which hands are closed around something */ fists = '';
+  private fist?: Pose;
   /** Something has just hit him */ hurt = false;
   /** s until he can strike or walk again */ private reel = 0;
   private walk = new Vector3();
@@ -124,12 +158,25 @@ export class Enemy extends Actor {
     return [OWN.long, OWN.bent, OWN.askew, OWN.head].map((most, i) => most * (2 * ((0.5 + nth * [0.618, 0.755, 0.57, 0.82][i]) % 1) - 1));
   }
   /** nth: which of them he is */
-  constructor(bank: ClipBank, model: Object3D, nth = 0) {
-    if (nth % 2) bank.mirror(WALK, WALK + '_L'); // every other one limps on the other leg
-    super(bank, model, 'Zombie_Idle_Loop', WALK + (nth % 2 ? '_L' : ''), THEIRS);
-    this.own = Enemy.own(nth);
+  constructor(
+    bank: ClipBank,
+    model: Object3D,
+    nth = 0,
+    readonly kind: Kind = THRALL,
+  ) {
+    const left = kind.limps && nth % 2,
+      { walk } = kind;
+    if (left) bank.mirror(walk, walk + '_L'); // every other one limps on the other leg
+    super(bank, model, kind.stances[''].idle, walk + (left ? '_L' : ''), kind.style);
+    this.hp = this.maxHp = kind.hp;
+    this.own = Enemy.own(nth).map(x => x * kind.own);
     this.legs.long = 1 + this.own[0];
-    bank.mirror('Zombie_Scratch', 'Zombie_Scratch_L');
+    if (kind === THRALL) bank.mirror('Zombie_Scratch', 'Zombie_Scratch_L');
+    else {
+      this.fist = new Pose(bank.bones.length);
+      bank.sample('Melee_Hook', 0.1, false, this.fist);
+      if (kind.run) measure(bank, this.rig, kind.run, this.tmp);
+    }
     this.side = new Pose(bank.bones.length);
     this.trail = new Pose(bank.bones.length);
     bank.sample(SWIM, 0.44, true, this.trail);
@@ -147,7 +194,22 @@ export class Enemy extends Actor {
     this.go.set(0, 0, 0);
     this.walk.set(0, 0, 0);
     this.mind = calm();
-    this.strike = -1;
+    this.strike = this.block = -1;
+    this.no = 0;
+    this.play = this.eyes = undefined;
+    this.stance = '';
+    this.gripped = false;
+    this.fast = this.gone = false;
+    this.head = [0, 0];
+    this.sunk = -1;
+    this.twice = 0;
+    this.swoon = this.faint = 0;
+    this.draws = -1;
+    this.fists = this.holds();
+    this.idle = this.kind.stances[''].idle;
+    if (this.kind.run) this.pace(false);
+    for (const k in this.held) this.held[k].reset();
+    this.group.visible = true;
     this.hurt = this.hold = this.crawls = false;
     this.reel = this.low = this.stroke = 0;
     this.wear.fill(0);
@@ -164,7 +226,62 @@ export class Enemy extends Actor {
     this.step(1e-3, 1e-3);
   }
   get alive() {
-    return this.deadT < 0;
+    return this.deadT < 0 && !this.gone;
+  }
+  /** Out of reach for good. */
+  leave() {
+    this.gone = true;
+    this.group.visible = false;
+    for (const k in this.held) if (this.held[k].at) this.held[k].thing.visible = false;
+  }
+  /** Which of his hands have something in them. */
+  private holds() {
+    return ['l', 'r'].filter(s => this.hands[s]?.children.length).join('');
+  }
+  /** Held by the neck he hangs back from her, his head to one side, and less and less of him stands by itself. */
+  private limp(dt: number) {
+    this.swoon += ((this.gripped ? 1 : 0) - this.swoon) * (1 - Math.exp(-(this.gripped ? 11 : 9) * dt));
+    this.faint = this.gripped ? this.faint + dt : Math.max(0, this.faint - 3 * dt);
+    const k = this.swoon;
+    if (k < 0.004) return;
+    const f = Math.min(1, Math.max(0, (this.faint - 0.9) / 1.4)) * k;
+    this.pitch('spine_01', -9 * k - 5 * f);
+    this.pitch('spine_03', -8 * k);
+    this.pitch('neck_01', -14 * k - 8 * f);
+    this.roll('spine_02', 6 * k + 7 * f);
+    this.roll('Head', 26 * k);
+  }
+  /** He reaches across to his belt, and by the time his hand is back the sword is in it. */
+  private reach(dt: number) {
+    const t = (this.draws += dt),
+      k = 0.5 - 0.5 * Math.cos(2 * Math.PI * Math.min(1, t / DRAW));
+    if (t >= DRAW / 2 && this.held.sword.at === this.belt) {
+      this.held.sword.put(this.hands.r);
+      this.fists = this.holds();
+    }
+    if (t >= DRAW) this.draws = -1;
+    else this.rig.ik('upperarm_r', 'lowerarm_r', 'hand_r', this.belt!.getWorldPosition(swimP).clone(), k);
+  }
+  /** Walks, or runs. */
+  private pace(fast: boolean) {
+    const to = fast ? this.kind.run! : this.kind.walk;
+    if (to === this.run) return;
+    this.run = to;
+    this.legs.use(to);
+    this.settle(0.07);
+  }
+  /** Whether he catches a blow that comes along dir with his own blade. */
+  catches(dir: Vector3) {
+    return this.block >= 0 && this.block < BLOCK.till && dir.dot(this.forward(new Vector3())) < -0.35;
+  }
+  /** Raises his blade. */
+  parry() {
+    this.block = 0;
+  }
+  /** Goes over from whatever he does now. */
+  perform(p?: Play) {
+    this.play = p && { ...p, t: 0 };
+    this.strike = this.block = -1;
   }
   /** A heavy blow has just stopped him. */
   get reels() {
@@ -174,19 +291,24 @@ export class Enemy extends Actor {
   get arm() {
     return !this.lost[1] ? 'r' : !this.lost[0] ? 'l' : '';
   }
-  get claw() {
-    return this.crawls ? GRAB : CLAW;
+  get claw(): Strike {
+    return this.crawls ? GRAB : this.kind.strikes[this.no];
   }
   /** Too little left to walk or to reach her. */
   get helpless() {
     return this.crawls && this.lost[0] && this.lost[1];
   }
   /** How much harder it hits him right now. */
+  /** How much more or less than usual she does to him: see Hunger */ against = 1;
+  /** She has him by the neck */ gripped = false;
+  /** Whether he lets her come close, or cannot help it. His mind says so */ easy = () => this.hp < this.maxHp * 0.4;
   get weak() {
-    return this.debuff > 0 ? this.exposed : 1;
+    return (this.debuff > 0 ? this.exposed : 1) * this.against;
   }
   /** room: how far he can step before he stands in her */
-  begin(room: number) {
+  begin(room: number, no = 0) {
+    this.no = no;
+    this.block = -1;
     this.strike = 0;
     this.stride = Math.max(0, Math.min(room, this.claw.lunge[2]));
     this.stroke = 0;
@@ -219,13 +341,13 @@ export class Enemy extends Actor {
     if (!this.alive) return false;
     this.flinch = 0;
     this.hurt = true;
-    if (h.knock >= 1) {
+    if (h.knock >= (this.kind.steady ?? 1)) {
       this.strike = -1;
       this.reel = STAGGER;
     }
     this.bend = this.facing(h.dir) * h.bend;
     this.flinchClip = h.clip;
-    this.hp -= h.damage * (h.open ? 1 : this.weak);
+    this.hp -= h.damage * (h.flat ? 1 : h.open ? this.against : this.weak);
     if (h.open) {
       this.debuff = Math.max(this.debuff, h.open[0]);
       this.exposed = h.open[1];
@@ -235,6 +357,15 @@ export class Enemy extends Actor {
     this.u.flash.value = h.flash ?? 1;
     if (this.hp <= 0) {
       this.deadT = this.debuff = 0;
+      this.go.set(0, 0, 0);
+      for (const k in this.held)
+        if (this.held[k].at !== this.belt)
+          this.held[k].drop(
+            h.dir
+              .clone()
+              .multiplyScalar(0.6 + h.knock * 0.12)
+              .setY(1.2),
+          );
       this.onDie(h);
     }
     this.onVoice(this.alive ? 'grunt' : 'die');
@@ -288,6 +419,89 @@ export class Enemy extends Actor {
   }
   private left?: Float32Array;
   private leg?: Float32Array;
+  /** One arm, or the fingers of the hands in it. The masks are made once. */
+  private masks: Record<string, Float32Array> = {};
+  private one(side: string) {
+    return (this.masks['arm' + side] ??= this.mask(b => (new RegExp(`^(clavicle|upperarm|lowerarm|hand)_${side}$`).test(b) ? 1 : 0)));
+  }
+  private closed(sides: string) {
+    return (this.masks[sides] ??= this.mask(b => (new RegExp(`^(index|middle|ring|pinky|thumb).*_[${sides}]$`).test(b) ? 1 : 0)));
+  }
+  /** What he has been told to do. */
+  private perforce(dt: number) {
+    const p = this.play!,
+      { dur } = this.bank.get(p.clip),
+      from = p.from ?? 0,
+      to = p.to ?? dur;
+    this.enter('play' + p.clip + from, p.blend ?? 0.12);
+    this.runW = 0;
+    this.idleT += dt;
+    p.t! += dt * (p.rate ?? 1);
+    const x = p.sway
+      ? from + (to - from) * (0.5 - 0.5 * Math.cos((2 * Math.PI * p.t!) / p.sway))
+      : from + (p.loop ? p.t! % (to - from) : p.t!);
+    this.bank.sample(p.clip, Math.min(to, x), false, this.pose);
+    if (!p.loop && !p.sway && x >= to) {
+      if (p.then) this.perform(p.then);
+      else if (!p.hold) this.play = undefined;
+    }
+  }
+  /** What he really looked like in the last two steps: his head, his feet and whatever holds him have moved him after his pose was made. */
+  private seen?: Pose[];
+  private twice = 0;
+  private keep(dt: number) {
+    if (dt <= 0) return;
+    const [a] = (this.seen ??= [new Pose(this.bank.bones.length), new Pose(this.bank.bones.length)]).reverse();
+    this.rig.bones.forEach((b, i) => b.quaternion.toArray(a.q, i * 4));
+    a.p.copy(this.rig.map.pelvis.position);
+    this.twice++;
+  }
+  override before<T>(look: () => T) {
+    if (!this.kind.mortal) return super.before(look);
+    if (!this.seen || this.twice < 2) return look();
+    this.rig.apply(this.seen[1]);
+    const x = look();
+    this.rig.apply(this.seen[0]);
+    return x;
+  }
+  /** The clips were made for other legs: whoever stands in one would be up to his ankles in the floor. */
+  private ground(dt: number) {
+    let low = 0;
+    for (const s of ['l', 'r']) {
+      this.rig.pos('ball_' + s, swimP);
+      low = Math.min(low, swimP.y - 0.012);
+      this.rig.pos('foot_' + s, swimP);
+      low = Math.min(low, swimP.y - 0.06);
+    }
+    this.sunk = this.sunk < 0 ? -low : this.sunk + (-low - this.sunk) * (1 - Math.exp(-14 * dt));
+    if (this.sunk < 1e-4) return;
+    const p = this.rig.map.pelvis;
+    p.position.z += this.sunk;
+    p.updateMatrixWorld(true);
+  }
+  /** His head follows what he looks at, as far as a neck goes. */
+  private gaze(dt: number) {
+    const H = this.head;
+    let yaw = 0,
+      down = 0;
+    if (this.eyes && this.strike < 0 && this.alive) {
+      this.rig.pos('Head', swimP);
+      const dx = this.eyes.x - swimP.x,
+        dz = this.eyes.z - swimP.z,
+        off = Math.atan2(dx, dz) - this.yaw;
+      yaw = Math.atan2(Math.sin(off), Math.cos(off));
+      yaw = Math.abs(yaw) > 2.2 ? 0 : Math.max(-0.95, Math.min(0.95, yaw));
+      down = Math.max(-0.35, Math.min(0.5, Math.atan2(swimP.y - this.eyes.y, Math.hypot(dx, dz))));
+    }
+    const k = 1 - Math.exp(-6 * dt);
+    H[0] += (yaw - H[0]) * k;
+    H[1] += (down - H[1]) * k;
+    if (Math.abs(H[0]) + Math.abs(H[1]) < 0.01) return;
+    const deg = 180 / Math.PI;
+    this.yawBone('neck_01', H[0] * deg * 0.4);
+    this.yawBone('Head', H[0] * deg * 0.6);
+    this.pitch('Head', H[1] * deg * 0.7);
+  }
   /** Looks up at her, hands on the floor. */
   private touch() {
     const k = this.low / CRAWL.fall,
@@ -305,6 +519,7 @@ export class Enemy extends Actor {
     }
   }
   step(dt: number, real: number) {
+    if (this.gone) return;
     if (this.main) this.u.dry.value = Math.min(1, this.u.dry.value + dt / 20);
     this.clock += real;
     this.u.flash.value *= Math.exp(-22 * real);
@@ -321,7 +536,7 @@ export class Enemy extends Actor {
     this.pos.addScaledVector(this.vel, dt);
     if (this.deadT >= 0) {
       this.deadT += dt;
-      if (this.deadT > BACK && !this.hold) {
+      if (this.deadT > BACK && !this.hold && !this.kind.mortal) {
         this.reset();
         return;
       }
@@ -329,15 +544,31 @@ export class Enemy extends Actor {
       this.enter('dead', 0.11); // nobody sees this: it is what his muscles still try to do
       this.bank.sample('Death01', 0.2 + this.deadT * 1.25, false, this.pose);
     } else {
+      if (this.block >= 0 && (this.block += dt) > BLOCK.end) this.block = -1;
       if (this.strike >= 0 && !this.crawls) {
-        const S = CLAW;
-        this.enter('strike', 0.09);
+        const S = this.claw;
+        this.enter(this.no ? 'strike' + this.no : 'strike', 0.09);
         this.runW = 0;
         this.idleT += dt;
-        this.bank.sample(this.arm === 'l' ? 'Zombie_Scratch_L' : 'Zombie_Scratch', at(S.keys, this.strike), false, this.pose);
-      } else {
-        this.enter('loco', this.mode === 'strike' ? 0.14 : 0.1);
+        this.bank.sample(
+          this.arm === 'l' && S.clip === 'Zombie_Scratch' ? 'Zombie_Scratch_L' : S.clip,
+          at(S.keys, this.strike),
+          false,
+          this.pose,
+        );
+      } else if (this.block >= 0) {
+        this.enter('block', 0.05);
+        this.runW = 0;
+        this.bank.sample('Sword_Block', at(BLOCK.keys, this.block), false, this.pose);
+      } else if (this.play) this.perforce(dt);
+      else {
+        const S = this.kind.stances[this.stance];
+        this.enter('loco' + this.stance, this.mode === 'strike' ? 0.14 : this.stance ? 0.13 : 0.1);
+        this.idle = S.idle;
+        if (this.kind.run) this.pace(this.fast);
         this.locomotion(dt, this.pose, this.go);
+        if (S.keeps && this.runW > 0.001)
+          blend(this.pose, this.bank.sample(S.idle, this.idleT, true, this.tmp), this.walks, this.one(S.keeps));
       }
       if (this.strike >= 0) this.lunge(this.claw.lunge, dt);
       if (this.crawls) {
@@ -350,7 +581,15 @@ export class Enemy extends Actor {
         if (this.flinch > 0.42) this.flinch = -1;
       }
     }
+    // he keeps his torch away from his face, whatever the rest of him does
+    if (this.held.torch && this.held.torch.at === this.hands.l)
+      blend(this.pose, this.bank.sample('Idle_Torch_Loop', this.idleT, true, this.tmp), 0.85, this.one('l'));
+    if (this.fist && this.fists) blend(this.pose, this.fist, 1, this.closed(this.fists));
     this.commit(dt);
+    if (this.kind.mortal) this.ground(dt);
+    if (this.kind.person) this.gaze(dt);
+    this.limp(dt);
+    if (this.draws >= 0 && this.strike < 0) this.reach(dt);
     if (this.loco && this.runW > 0.01) {
       const [, bent, askew, head] = this.own,
         k = this.walks;
@@ -361,6 +600,7 @@ export class Enemy extends Actor {
       this.roll('Head', head * k);
     }
     this.stand(dt);
+    if (this.kind.mortal) this.keep(dt);
     if (this.crawls && this.alive) this.touch();
     if (this.shake > 0.02) {
       const x = Math.sin(this.clock * 190) * 0.022 * this.shake,

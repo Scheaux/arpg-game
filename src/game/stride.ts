@@ -235,6 +235,24 @@ export class Legs {
       for (const x of [F.at, F.v, F.base, F.was, F.off, F.dv]) x.set(0, 0, 0);
     }
   }
+  /** Another way of getting on, a run instead of a walk: at the same moment of a step, and no foot jumps. */
+  use(clip: string) {
+    if (clip === this.clip) return;
+    const { rig, bank, tmp } = this.a,
+      was = [this.middle(0), this.middle(1)],
+      one = (x: number) => x - Math.floor(x);
+    this.clip = clip;
+    this.gait = measure(bank, rig, clip, tmp);
+    const now = [this.middle(0), this.middle(1)],
+      half = one(was[1] - was[0]) || 0.5,
+      x = one(this.phase - was[0]);
+    this.phase = one(
+      now[0] +
+        (x < half ? (x / half) * one(now[1] - now[0]) : one(now[1] - now[0]) + ((x - half) / (1 - half)) * (1 - one(now[1] - now[0]))),
+    );
+    this.push = undefined;
+    if (this.mode === 'go') this.fresh = 2;
+  }
   /** Something else moves her now. */
   leave() {
     this.mode = 'off';

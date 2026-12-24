@@ -1,5 +1,6 @@
 import { Vector3 } from 'three/webgpu';
 import type { Enemy } from './Enemy';
+import { Guards } from './guards';
 import type { World } from './World';
 
 /** How the thralls fight. Metres, seconds, degrees; damage out of her 100. */
@@ -43,25 +44,30 @@ export interface Mind {
 }
 export const calm = (): Mind => ({ wake: -1, after: false, wait: 0, yaw: 0, side: 0 });
 
-/** The thralls notice her, walk up and strike. Off: they stand where they are. */
+/** The thralls notice her, walk up and strike. People have minds of their own. Off: they stand where they are. */
 export class Fight {
   on = false;
+  readonly guards = new Guards(this);
   private n = 0;
   private seed = 1;
-  private gap = 0;
-  private r([a, b]: number[]) {
+  /** s until the next one may strike */ gap = 0;
+  /** A number in between, the same every time */ r([a, b]: number[]) {
     this.seed = (this.seed * 48271) % 2147483647;
     return a + ((b - a) * this.seed) / 2147483647;
   }
   reset() {
     this.n = this.gap = 0;
     this.seed = 9091;
+    this.guards.reset();
   }
   step(w: World, dt: number) {
     if (!this.on || dt <= 0) return;
     this.n++;
     this.gap -= dt;
+    const guards = w.enemies.filter(e => e.kind.id === 'guard');
+    if (guards.length) this.guards.step(w, guards, dt);
     w.enemies.forEach((e, i) => {
+      if (e.kind.mortal) return;
       if (e.alive) this.mind(w, e, i, dt);
       e.hold = !e.alive && w.hero.pos.distanceTo(e.home) < F.back;
     });
@@ -108,18 +114,27 @@ export class Fight {
       w.onEvent('claw', e.pos, 1, e);
     }
   }
-  private strike(w: World, e: Enemy, d: number, off: number, dt: number) {
+  /** One who strikes: he turns with her until it is too late for that, and it hits her or it does not. */
+  strike(w: World, e: Enemy, d: number, off: number, dt: number) {
     const S = e.claw,
       h = w.hero,
-      was = e.strike - dt;
+      was = e.strike - dt,
+      other = e.kind.mortal,
+      warn = S.warn ?? F.swipe;
     e.go.set(0, 0, 0);
-    if (was < S.hit - F.swipe && e.strike >= S.hit - F.swipe) w.onEvent('swipe', e.pos, e.crawls || !e.arm ? 0.6 : 1, e);
+    if (was < S.hit - warn && e.strike >= S.hit - warn) w.onEvent('swipe', e.pos, e.crawls || !e.arm ? 0.6 : 1, e);
     if (e.strike < S.aim) e.yaw += off * (1 - Math.exp(-6 * dt)); // from then on she can step aside
     if (e.strike >= S.end) {
       e.strike = -1;
-      e.mind.wait = this.r(F.pause);
-    } else if (was < S.hit && e.strike >= S.hit && d < F.hit + (e.crawls ? F.long : 0) && Math.abs(off) < F.arc * RAD)
-      w.wound(h.pos.clone().sub(e.pos).setY(0).normalize(), e.crawls || !e.arm ? F.weak : F.damage, e);
+      if (!other) e.mind.wait = this.r(F.pause);
+    } else if (was < S.hit && e.strike >= S.hit) {
+      const reach = other ? S.reach : F.hit + (e.crawls ? F.long : 0);
+      if (d < reach && Math.abs(off) < (other ? S.arc : F.arc) * RAD) {
+        const dir = h.pos.clone().sub(e.pos).setY(0).normalize();
+        w.wound(dir, other ? S.damage : e.crawls || !e.arm ? F.weak : F.damage, e);
+        if (S.push && !h.safe) h.throw(dir, S.push);
+      }
+    }
   }
   /** Nobody stands in anybody: they make room, for her as well. */
   private spread(w: World, dt: number) {

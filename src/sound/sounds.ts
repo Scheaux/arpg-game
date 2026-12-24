@@ -136,6 +136,50 @@ export const SOUNDS: Record<string, Sound> = {
   grunt: { layers: [{ of: 'grunt', loud: -13 }], group: 'bodies', most: 2, gap: 0.1, voice: 3 },
   die: { layers: [{ of: 'die', loud: -9, pitch: 0.92 }], group: 'bodies', most: 2, gap: 0.05, voice: 4 },
 
+  // Voices of people
+  huff: { layers: [{ of: 'huff', loud: -13 }], group: 'bodies', most: 2, gap: 0.1, voice: 2 },
+  ugh: { layers: [{ of: 'ugh', loud: -11 }], group: 'bodies', most: 2, gap: 0.1, voice: 3 },
+  yell: { layers: [{ of: 'yell', loud: -7 }], group: 'bodies', most: 2, gap: 0.05, voice: 4 },
+  // and of beasts
+  snarl: { layers: [{ of: 'snarl', loud: -10, pitch: 0.85 }], group: 'bodies', most: 2, gap: 0.2, voice: 2 },
+  bark: { layers: [{ of: 'bark', loud: -9, pitch: 0.9 }], group: 'bodies', most: 2, gap: 0.1, voice: 3 },
+  howl: { layers: [{ of: 'howl', loud: -7, pitch: 0.85 }], group: 'bodies', most: 2, gap: 0.05, voice: 4 },
+  // Steel on steel: he has caught her blade
+  block: {
+    layers: [
+      { of: 'clash', loud: -8 },
+      { of: 'thump', loud: -11 },
+    ],
+    group: 'blows',
+    most: 2,
+    gap: 0.06,
+    ends: [],
+  },
+  // His sword through the air
+  sword: { layers: [{ of: 'flat', loud: -11, pitch: 0.85 }], group: 'bodies', most: 2, gap: 0.1 },
+  // He lets go of what he held
+  clatter: { layers: [{ of: 'clink', loud: -12, pitch: 0.8 }], group: 'bodies', most: 3, gap: 0.05 },
+
+  // She feeds on him
+  bite: {
+    layers: [
+      { of: 'wet', loud: -15, gore: 1 },
+      { of: 'cloth', loud: -13 },
+      { of: 'huff', loud: -13, pitch: 0.9 },
+    ],
+    group: 'bodies',
+    most: 1,
+    gap: 0.2,
+  },
+  drink: {
+    layers: [
+      { of: 'heart', loud: -11 },
+      { of: 'wet', loud: -27, pitch: 0.75, gore: 1 },
+    ],
+    group: 'bodies',
+    most: 2,
+    gap: 0.15,
+  },
   // What falls: a trunk, an arm or a leg, a head
   drop: {
     layers: [
@@ -168,6 +212,7 @@ export const SOUNDS: Record<string, Sound> = {
 
   // Far away
   crow: { layers: [{ of: 'crow', loud: -27 }], group: 'far', most: 1, gap: 5 },
+  bell: { layers: [{ of: 'bell', loud: -25 }], group: 'far', most: 1, gap: 2 },
   chain: { layers: [{ of: 'chain', loud: -30, pitch: 0.7 }], group: 'far', most: 1, gap: 5 },
   door: { layers: [{ of: 'door', loud: -24, pitch: 0.55 }], group: 'far', most: 1, gap: 5 },
   rubble: { layers: [{ of: 'rubble', loud: -28, pitch: 0.75 }], group: 'far', most: 1, gap: 5 },
@@ -181,6 +226,8 @@ export function heard(event: string, w: World, who?: Enemy, ground: Ground = 'st
   const h = w.hero;
   if (event === 'step') return [(who ? 'sole ' : 'step ') + ground, 0];
   if (event === 'drag') return ['drag ' + ground, 0];
+  const own = who?.kind.voice?.[event];
+  if (own !== undefined) return [own, event === 'swipe' ? FIGHT.swipe : 0];
   if (event === 'notice') return ['groan', 0];
   if (event === 'claw') return ['rasp', 0];
   if (event === 'fall') return [event, 0.82];

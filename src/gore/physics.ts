@@ -68,6 +68,8 @@ export interface Shape {
   limbs: number[];
   /** Per segment: how many points of the body it has */ size: number[];
 }
+/** What swings around people and is not part of how thick they are: with a scabbard or the skirts of a coat in it, his hips would push his own legs away. */
+const HANGS = new Set(['Tabard', 'Coat', 'Strap']);
 /** bones: 16 numbers per joint, rest pose to world. limb: which segment a joint belongs to. */
 export function shapeOf(b: Carcass, bones: Float32Array, limb: ArrayLike<number>): Shape {
   const n = b.rep.length,
@@ -75,7 +77,8 @@ export function shapeOf(b: Carcass, bones: Float32Array, limb: ArrayLike<number>
     of: number[][] = [],
     cloth: number[][] = [],
     used = new Uint8Array(n);
-  for (const v of b.tri) used[b.weld[v]] = 1;
+  const hangs = b.mats.map(m => HANGS.has(m));
+  for (let i = 0; i < b.tri.length; i++) if (!hangs[b.mat[(i / 3) | 0]]) used[b.weld[b.tri[i]]] = 1;
   for (let w = 0; w < n; w++) {
     if (!used[w]) continue;
     const v = b.rep[w],

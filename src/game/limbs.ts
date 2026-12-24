@@ -73,12 +73,12 @@ export function sever(parts: Pieces, e: Enemy, i: number, at: Vector3, n: Vector
     for (let t = 0; t < 8 && N.dot(along) < FLAT; t++) N.addScaledVector(along, 0.25).normalize();
     const side = new Vector3().crossVectors(N, Math.abs(N.y) < 0.9 ? v.set(0, 1, 0) : v.set(1, 0, 0)).normalize(),
       cut: Cut = within(plane(p, N), p, side, WIDE[+leg], WIDE[+leg]);
-    e.crawls ||= leg; // before he is cut: whoever has lost a foot would fall down dead otherwise
+    if (!e.kind.mortal) e.crawls ||= leg; // before he is cut: whoever has lost a foot would fall down dead otherwise
     if (parts.cut(e, cut, push, most)) {
       e.lost[i] = true;
       return true;
     }
-    e.crawls = e.lost[2] || e.lost[3];
+    e.crawls = !e.kind.mortal && (e.lost[2] || e.lost[3]);
   }
   return false;
 }

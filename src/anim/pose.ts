@@ -51,6 +51,14 @@ export class ClipBank {
     }
     this.clips.set(as, { ...c, name: as, q, p });
   }
+  /** Clips one after the other as one. The last picture of one is the first of the next. */
+  join(as: string, ...names: string[]) {
+    if (this.clips.has(as)) return;
+    const all = names.map(n => this.get(n)), n = this.bones.length, frames = all.reduce((s, c) => s + c.frames - 1, 1), q = new Float32Array(frames * n * 4), p = new Float32Array(frames * 3); let f = 0;
+    for (const c of all) { q.set(c.q, f * n * 4); p.set(c.p, f * 3); f += c.frames - 1; }
+    for (let o = n * 4; o < q.length; o += 4) { const l = o - n * 4; if (q[o] * q[l] + q[o + 1] * q[l + 1] + q[o + 2] * q[l + 2] + q[o + 3] * q[l + 3] < 0) for (let k = 0; k < 4; k++) q[o + k] *= -1; }
+    this.clips.set(as, { name: as, dur: all.reduce((s, c) => s + c.dur, 0), frames, q, p });
+  }
   get(name: string) { const c = this.clips.get(name); if (!c) throw new Error(`Unknown clip "${name}"`); return c; }
   sample(name: string, t: number, loop: boolean, out: Pose) {
     const c = this.get(name), last = c.frames - 1;
@@ -124,14 +132,14 @@ export class Inertializer {
   update(pose: Pose, dt: number, switchHalflife = 0, same = false) {
     if (!this.sure) this.seen = 0; this.sure = false;
     if (switchHalflife && this.started > 1) {
-      this.halflife = switchHalflife; const last = this.seen && !same ? this.shown[0] : this.last, prev = this.seen > 1 && !same ? this.shown[1] : this.prev;
+      this.halflife = switchHalflife; const took = Math.max(this.took, 1 / 240), /* while a hit freezes everything a step takes next to no time, and how fast something moved in it says nothing */ last = this.seen && !same ? this.shown[0] : this.last, prev = this.seen > 1 && !same ? this.shown[1] : this.prev;
       for (let i = 0; i < this.n; i++) {
         const o = i * 4, v = i * 3;
         rotvec(last.q, pose.q, o, this.off, v);
         rotvec(last.q, prev.q, o, _rv, 0); // outgoing velocity; the incoming clip's own is unknown on frame one
-        for (let k = 0; k < 3; k++) this.vel[v + k] = Math.max(-25, Math.min(25, _rv[k] / this.took));
+        for (let k = 0; k < 3; k++) this.vel[v + k] = Math.max(-25, Math.min(25, _rv[k] / took));
       }
-      this.po.subVectors(last.p, pose.p); this.pv.subVectors(last.p, prev.p).divideScalar(this.took).clampLength(0, 4);
+      this.po.subVectors(last.p, pose.p); this.pv.subVectors(last.p, prev.p).divideScalar(took).clampLength(0, 4);
     }
     const y = 2 * .6931 / this.halflife, e = Math.exp(-y * dt);
     for (let i = 0; i < this.n; i++) {

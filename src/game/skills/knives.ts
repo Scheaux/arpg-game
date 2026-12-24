@@ -402,7 +402,7 @@ export class Knives implements Slot {
       // Compared in the rest pose
       const P = this.world.parts!;
       if (k.skin === undefined) b.copy(tip).applyMatrix4(P.moved(from, k.bone, _at).invert());
-      else b.fromArray((from.body ?? P.whole).pos, k.skin * 3);
+      else b.fromArray((from.body ?? P.wholeOf(from)).pos, k.skin * 3);
       let best = 1e9,
         to = into[0],
         skin = 0;

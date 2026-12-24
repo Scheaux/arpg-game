@@ -699,3 +699,129 @@ export function thrallMaterials(u: BodyU, T: CharTextures): (n: string) => any {
     return M[n];
   };
 }
+
+type Col = [number, number, number];
+/** What tells one of the living from another. Colours are linear. */
+export interface Garb {
+  shirt: Col;
+  legs: Col;
+  tabard?: Col;
+  /** Painted on his chest: the eye of the Vigil */ eye?: boolean;
+  coat?: Col;
+  felt?: Col;
+  beard?: Col;
+  /** How weathered his face is, 0..1 */ skin?: number;
+}
+export const GUARDS: Garb = { shirt: [0.055, 0.052, 0.055], legs: [0.05, 0.043, 0.036], tabard: [0.17, 0.017, 0.02], eye: true, skin: 0.3 };
+
+/** Cloth somebody has worn for years. */
+function wornCloth(u: BodyU, T: CharTextures, c: Col, o: { eye?: boolean; hem?: number; tile?: number } = {}) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    d = texture(T.cloth, vec2(P.x.add(P.z), P.y).mul(o.tile ?? 7)),
+    big = fbm(5, 4),
+    fine = fbm(31, 3);
+  let col: any = vec3(...c)
+    .mul(big.mul(0.7).add(0.55))
+    .mul(d.b.mul(0.7).add(0.6));
+  col = mix(col, vec3(c.reduce((a, b) => a + b) / 3).mul(1.5), smoothstep(0.55, 0.8, fine).mul(0.25)); // where it has faded
+  if (o.eye) {
+    const x = abs(P.x),
+      y = abs(P.y.sub(1.285)),
+      lid = x.mul(x).mul(7.2).add(y),
+      ring = smoothstep(0.007, 0.003, abs(lid.sub(0.058))).add(smoothstep(0.024, 0.02, vec2(P.x, P.y.sub(1.285)).length()));
+    const rays = smoothstep(0.004, 0.002, abs(x.sub(y.sub(0.062).mul(0.55)))).mul(band(y, 0.075, 0.1, 0.003));
+    const mark = clamp(ring.add(rays), 0, 1)
+      .mul(smoothstep(0.02, 0.05, P.z))
+      .mul(smoothstep(0.25, 0.5, big.mul(0.6).add(fine.mul(0.5))));
+    col = mix(col, vec3(0.42, 0.38, 0.28), mark.mul(0.85));
+  }
+  col = mix(col, vec3(0.034, 0.027, 0.02), smoothstep((o.hem ?? 0.7) + 0.2, o.hem ?? 0.7, P.y.add(big.sub(0.5).mul(0.25))).mul(0.6));
+  m.colorNode = col;
+  m.roughnessNode = float(0.93);
+  m.normalNode = bump(vec2(0.5), d.rg, float(0.8));
+  return effects(m, u);
+}
+function folkOutfit(u: BodyU, T: CharTextures, shirt: Col, legs: Col) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    t = uv(),
+    c = texture(T.peasant.color, t).rgb,
+    nrw = texture(T.peasant.nrw, t),
+    metal = smoothstep(0.3, 0.7, texture(T.peasant.orm, t).b),
+    L = c.dot(vec3(0.3, 0.6, 0.1)),
+    wear = nrw.b.mul(2).sub(1),
+    dc = texture(T.cloth, t.mul(9)),
+    dl = texture(T.leather, t.mul(8)),
+    big = fbm(5, 4),
+    boots = smoothstep(0.47, 0.45, P.y)
+      .add(band(P.y, 1.0, 1.06, 0.004))
+      .min(1),
+    trousers = band(P.y, 0.46, 1.0, 0.012);
+  let col: any = mix(vec3(...shirt), vec3(...legs), trousers)
+    .mul(dc.b.mul(0.7).add(0.6))
+    .mul(big.mul(0.6).add(0.7));
+  col = mix(col, vec3(0.045, 0.029, 0.018).mul(dl.b.mul(0.8).add(0.5)), boots);
+  col = col.mul(L.mul(1.4).add(0.6)).mul(mix(float(1), float(0.42), smoothstep(-0.05, -0.7, wear)));
+  col = mix(col, vec3(0.05, 0.04, 0.028), smoothstep(0.35, 0.02, P.y.add(big.mul(0.2))).mul(0.7));
+  m.colorNode = mix(col, vec3(0.16, 0.13, 0.09), metal);
+  m.metalnessNode = metal.mul(0.8);
+  m.roughnessNode = mix(float(0.9), float(0.5), metal);
+  m.normalNode = bump(nrw.rg, mix(dc.rg, dl.rg, boots), float(0.7));
+  return effects(m, u);
+}
+function folkSkin(u: BodyU, T: CharTextures, worn: number) {
+  const m = new MeshStandardNodeMaterial(),
+    t = uv(),
+    c = texture(T.skin_m.color, t).rgb,
+    nrw = texture(T.skin_m.nrw, t),
+    big = fbm(7, 3),
+    fine = fbm(60, 2),
+    beard = smoothstep(1.668, 1.64, P.y)
+      .mul(smoothstep(0.012, 0.035, P.z))
+      .mul(smoothstep(1.55, 1.575, P.y)),
+    red = smoothstep(0.03, 0.0, vec2(abs(P.x).sub(0.036), P.y.sub(1.665)).length()).add(
+      smoothstep(0.02, 0, vec2(P.x, P.y.sub(1.665)).length()),
+    );
+  let col: any = c.mul(mix(vec3(0.72, 0.66, 0.62), vec3(0.6, 0.47, 0.4), worn)).mul(big.mul(0.4).add(0.8));
+  col = mix(col, vec3(0.32, 0.12, 0.09), red.mul(0.28));
+  col = mix(col, vec3(0.06, 0.048, 0.042), beard.mul(fine.mul(0.5).add(0.2)));
+  m.colorNode = col;
+  m.roughnessNode = float(0.6);
+  m.normalNode = bump(nrw.rg, vec2(0.5), 0);
+  return effects(m, u);
+}
+/** Rings of iron, too small to see one by one. */
+function mailMaterial(u: BodyU) {
+  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
+    s = vec2(P.x.add(P.z).mul(620), P.y.mul(620)),
+    ring = s.x.sin().mul(s.y.add(s.x.mul(0.5)).sin()),
+    n = fbm(24, 3);
+  m.colorNode = mix(vec3(0.02, 0.02, 0.022), vec3(0.19, 0.19, 0.2), smoothstep(-0.2, 0.7, ring)).mul(n.mul(0.7).add(0.5));
+  m.metalnessNode = float(0.75);
+  m.roughnessNode = float(0.52).add(n.mul(0.2));
+  return effects(m, u);
+}
+/** Everybody who breathes. */
+export function livingMaterials(u: BodyU, T: CharTextures, g: Garb): (n: string) => any {
+  const M: Record<string, any> = {
+    Outfit: folkOutfit(u, T, g.shirt, g.legs),
+    Skin: folkSkin(u, T, g.skin ?? 0.5),
+    Eyes: eyeMaterial(u, T),
+    Brows: bodyMaterial(u, { color: 0x1a120d, rough: 0.9, cloth: true }),
+    Mail: mailMaterial(u),
+    Iron: ironMaterial(u),
+    Strap: strapMaterial(u, T),
+    Tabard: wornCloth(u, T, g.tabard ?? [0.2, 0.18, 0.15], { eye: g.eye }),
+    Coat: wornCloth(u, T, g.coat ?? [0.05, 0.045, 0.04], { hem: 0.5 }),
+    Gown: wornCloth(u, T, g.coat ?? [0.05, 0.045, 0.04], { hem: 0.5 }),
+    Felt: wornCloth(u, T, g.felt ?? [0.03, 0.027, 0.025], { hem: 0, tile: 12 }),
+    Beard: bodyMaterial(u, { color: 0x000000, rough: 0.95, grain: 90, cloth: true }),
+    [FLESH]: fleshMaterial(u),
+  };
+  const [r, gr, b] = g.beard ?? [0.05, 0.035, 0.025],
+    hair = fbm(vec3(150, 22, 90), 2);
+  M.Beard.colorNode = vec3(r, gr, b).mul(hair.mul(1.5).add(0.3));
+  return n => {
+    if (!M[n]) throw new Error('No material for ' + n);
+    return M[n];
+  };
+}

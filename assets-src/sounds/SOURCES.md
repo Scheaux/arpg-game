@@ -15,6 +15,9 @@ Written by `tools/build-sounds.mjs`. All of them are CC0: free to use, change an
 | `fire` | PagDev and AntumDeluge | https://opengameart.org/content/fireplace-sound-loop (14 s of it) and https://opengameart.org/content/fire-crackling |
 | `chain` | bart | https://opengameart.org/content/chain-winch-sounds |
 | `crows` | fvcalderan and zeroisnotnull | https://opengameart.org/content/crow and https://opengameart.org/content/crow-caw |
+| `thebardofblasphemy` | thebardofblasphemy | https://opengameart.org/content/grunts-male-death-and-pain |
+| `darsycho` | Darsycho | https://opengameart.org/content/monster-snarls |
+| `starninjas` | StarNinjas | https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes and https://opengameart.org/content/crowd-shoutingspeaking-ambience |
 | `cicifyre` | cicifyre | https://opengameart.org/content/female-rpg-voice-starter-pack (type 3) |
 
-Made by the script itself: quick, flat, heavy, arm, thump, boom, heart.
+Made by the script itself: quick, flat, heavy, arm, thump, boom, bell, heart.

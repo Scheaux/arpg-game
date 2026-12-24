@@ -6,6 +6,7 @@ export class Level {
     readonly floor: [x0: number, x1: number, z0: number, z1: number][],
     readonly posts: [x: number, z: number, r: number][] = [],
     readonly spawns: [x: number, z: number, yaw: number][] = [],
+    /** Where somebody who runs away is gone */ readonly exits: [x: number, z: number][] = [],
   ) {}
   inside(x: number, z: number) {
     return this.floor.some(([a, b, c, d]) => x >= a && x <= b && z >= c && z <= d);

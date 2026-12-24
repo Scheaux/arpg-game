@@ -24,6 +24,7 @@ export class Lab {
   skeleton = false;
   /** Timeline: the basic attack follows the skill */ combo = true;
   length = 2.3;
+  private named = '';
   constructor(private h: Host) {
     $('skill').append(
       ...h.world.skills.map(s => {
@@ -135,6 +136,7 @@ export class Lab {
     $('play').textContent = this.playing ? 'Pause' : 'Play';
     $('fps').textContent = `${Math.round(fps)} fps${res && ' · ' + res}`;
     $('hp').style.transform = `scaleX(${Math.max(0, e.hp / e.maxHp)})`;
+    if (this.named !== e.kind.name) document.querySelector('#top b')!.textContent = this.named = e.kind.name;
     const d = $('debuff');
     d.hidden = e.debuff <= 0 || !e.alive;
     d.textContent = `Exposed Wound · ${e.debuff.toFixed(1)} s`;

@@ -175,15 +175,18 @@ export function canopy(r: Rng, count: number, c: Vector3, size: Vector3, leaf = 
   for (let i = 0, k = 0; k < count && i < count * 20; i++) { p.set(c.x + r.s(size.x), c.y + r.s(size.y), c.z + r.s(size.z)); if (noise(p.x * .42, 3, p.z * .42) < .02) continue; const f = leaf * r.in(.5, 1.3); M.compose(p, q.set(r.s(), r.s(), r.s(), r.s()).normalize(), new Vector3(f, f, f)); x.setMatrixAt(k++, M); } x.castShadow = true; x.frustumCulled = false; return x;
 }
 
+/** One flame, s m wide. k: any number, so that no two burn alike */
+export function flame(s: number, col: RGB = [1, .36, .07], k = 0) {
+  const m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending }), u = uv(), n = mx_fractal_noise_float(vec3(u.x.mul(2.6).add(k), u.y.mul(1.7).sub(time.mul(1.9)), time.mul(.5).add(k)), 3), d = abs(u.x.sub(.5).add(n.mul(.16).mul(u.y))).mul(2), body = smoothstep(float(1).sub(u.y).pow(.7).mul(.62), 0, d).mul(smoothstep(0, .14, u.y)).mul(smoothstep(1, .45, u.y.add(n.mul(.35))));
+  m.colorNode = mix(vec3(...col).mul(.8), vec3(1, .82, .5), body.pow(3)).mul(body.pow(1.4)).mul(5.5); const f = new Sprite(m as any); f.scale.set(s * .8, s * 1.35, 1); return f;
+}
 export class Fire {
   /** Every fire in the level is an emitter; a handful of real lights follow the camera and serve the nearest ones, so cost stays flat. */
   private spots: { p: Vector3; c: Color; i: number; range: number; k: number; d: number }[] = []; private pool: PointLight[];
-  constructor(readonly root: Group) { this.pool = Array.from({ length: Q.lights }, () => { const l = new PointLight(0xffffff, 0, 8, 1.9); root.add(l); return l; }); }
-  flame(x: number, y: number, z: number, s: number, col: RGB = [1, .36, .07]) {
-    const m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending }), u = uv(), k = x * 3.7 + z * 1.9, n = mx_fractal_noise_float(vec3(u.x.mul(2.6).add(k), u.y.mul(1.7).sub(time.mul(1.9)), time.mul(.5).add(k)), 3), d = abs(u.x.sub(.5).add(n.mul(.16).mul(u.y))).mul(2), body = smoothstep(float(1).sub(u.y).pow(.7).mul(.62), 0, d).mul(smoothstep(0, .14, u.y)).mul(smoothstep(1, .45, u.y.add(n.mul(.35))));
-    m.colorNode = mix(vec3(...col).mul(.8), vec3(1, .82, .5), body.pow(3)).mul(body.pow(1.4)).mul(5.5); const f = new Sprite(m as any); f.scale.set(s * .8, s * 1.35, 1); f.position.set(x, y + s * .6, z); this.root.add(f);
-  }
-  light(x: number, y: number, z: number, color: number, i: number, range: number) { this.spots.push({ p: new Vector3(x, y, z), c: new Color(color), i, range, k: this.spots.length * 17.3, d: 0 }); }
+  /** The one of the level that is shown, for whoever carries a light through it */ static here?: Fire;
+  constructor(readonly root: Group) { Fire.here = this; this.pool = Array.from({ length: Q.lights }, () => { const l = new PointLight(0xffffff, 0, 8, 1.9); root.add(l); return l; }); }
+  flame(x: number, y: number, z: number, s: number, col: RGB = [1, .36, .07]) { const f = flame(s, col, x * 3.7 + z * 1.9); f.position.set(x, y + s * .6, z); this.root.add(f); return f; }
+  light(x: number, y: number, z: number, color: number, i: number, range: number) { const s = { p: new Vector3(x, y, z), c: new Color(color), i, range, k: this.spots.length * 17.3, d: 0 }; this.spots.push(s); return s; }
   update(t: number, f: Vector3) {
     for (const s of this.spots) s.d = Math.hypot(s.p.x - f.x, s.p.z - f.z) - Math.min(3, s.i * .1); this.spots.sort((a, b) => a.d - b.d);
     this.pool.forEach((l, n) => { const s = this.spots[n]; if (!s) { l.intensity = 0; return; } l.position.copy(s.p); l.color.copy(s.c); l.distance = s.range; l.intensity = s.i * Math.min(1, Math.max(0, (17 - s.d) / 4)) * (1 + noise(t * 7 + s.k, s.k, 0) * .13 + noise(t * 2.3 + s.k, 5, s.k) * .1); });

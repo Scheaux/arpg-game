@@ -37,6 +37,13 @@ const SOURCES = {
     page: 'https://opengameart.org/content/crow and https://opengameart.org/content/crow-caw',
     licence: 'CC0',
   },
+  thebardofblasphemy: { by: 'thebardofblasphemy', page: 'https://opengameart.org/content/grunts-male-death-and-pain', licence: 'CC0' },
+  darsycho: { by: 'Darsycho', page: 'https://opengameart.org/content/monster-snarls', licence: 'CC0' },
+  starninjas: {
+    by: 'StarNinjas',
+    page: 'https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes and https://opengameart.org/content/crowd-shoutingspeaking-ambience',
+    licence: 'CC0',
+  },
   cicifyre: { by: 'cicifyre', page: 'https://opengameart.org/content/female-rpg-voice-starter-pack (type 3)', licence: 'CC0' },
 };
 /** Recorded sounds: file, and from where to where in seconds. */
@@ -108,6 +115,49 @@ const TAKEN = {
   grunt: [3, 5, 7, 11, 24].map(n => [`artisticdude/zombie-${n}.flac`, 0, 0.38]),
   die: [4, 8, 15, 20, 21].map(n => [`artisticdude/zombie-${n}.flac`, 0, 1.1]),
   cloth: [1, 2, 3, 4].map(n => [`kenney/cloth${n}.ogg`, 0, 0.5]),
+  // somebody who is alive: before he strikes, when he is hit, and the last time
+  huff: [
+    [38.84, 39.35],
+    [40.42, 41],
+    [42.87, 43.35],
+    [17.47, 18],
+  ].map(([a, b]) => ['thebardofblasphemy/grunts.flac', a, b]),
+  ugh: [
+    [6.94, 7.36],
+    [8.35, 8.95],
+    [29.85, 30.3],
+    [31.52, 32.1],
+    [20.35, 20.9],
+    [27.58, 28.2],
+  ].map(([a, b]) => ['thebardofblasphemy/grunts.flac', a, b]),
+  yell: [
+    [0.49, 1.85],
+    [3.95, 5.7],
+    [14.45, 16.1],
+    [23.87, 25.6],
+    [35.97, 37.3],
+    [47.38, 48.8],
+  ].map(([a, b]) => ['thebardofblasphemy/grunts.flac', a, b]),
+  // steel on steel
+  clash: [1, 2, 3, 4, 5, 6].map(n => [`starninjas/sword_clash.${n}.ogg`, 0, 0.75]),
+  // a beast: when it comes or is hit, before it strikes, and the last time
+  snarl: [
+    [0.06, 0.9],
+    [1.62, 2.5],
+    [6.74, 7.5],
+    [12.61, 13.5],
+  ].map(([a, b]) => ['darsycho/attack.ogg', a, b]),
+  bark: [
+    [3.4, 4.1],
+    [5.18, 5.9],
+    [8.76, 9.4],
+    [10.57, 11.2],
+  ].map(([a, b]) => ['darsycho/attack.ogg', a, b]),
+  howl: [
+    [0.15, 2.4],
+    [4.94, 7.2],
+    [9.72, 11.9],
+  ].map(([a, b]) => ['darsycho/snarls.ogg', a, b]),
   // a skull on stone
   knock: [1, 2, 3].map(n => [`rubberduck/wood_0${n}.ogg`, 0, 0.3]),
   // far away
@@ -195,6 +245,25 @@ const MADE = {
   arm: [4, whoosh(0.13, 0.09, 130, 420, 0.8)], // a thrall's arm
   thump: [3, thump(210, 84, 0.02, 0.055, 5)],
   boom: [3, thump(170, 52, 0.045, 0.13, 6)],
+  // a church bell, far off: what it is made of does not fit together, which is why it sounds like a bell
+  bell: [
+    3,
+    i => {
+      const n = Math.round(3.4 * RATE),
+        a = new Float32Array(n);
+      for (const [f, k, last] of [
+        [0.5, 0.5, 2.6],
+        [1, 0.9, 1.7],
+        [1.19, 0.7, 1.3],
+        [1.5, 0.35, 0.9],
+        [2, 0.8, 0.8],
+        [2.74, 0.3, 0.4],
+        [3.76, 0.2, 0.25],
+      ])
+        for (let j = 0; j < n; j++) a[j] += k * Math.sin((2 * Math.PI * 214 * (1 - i * 0.06) * f * j) / RATE) * Math.exp(-j / RATE / last);
+      return a;
+    },
+  ],
   // her heart: two beats
   heart: [
     3,
@@ -210,6 +279,7 @@ const MADE = {
 };
 /** What goes on without an end. s each of them lasts: different, so that they never line up. */
 const LOOPS = {
+  crowd: [[21, () => read('starninjas/crowd_shouting.ogg')]],
   wind: [
     [19, () => read('wind/wind1_5s.flac')],
     [26, () => read('wind/wind2_28s.flac')],

@@ -6,8 +6,11 @@ import { BodyU, ghostMaterial } from '../fx/materials';
 import { Assassin, RUN } from './Assassin';
 import { Enemy } from './Enemy';
 import { Fall, HURT } from './fall';
+import { Feed } from './feed';
+import { Hunger } from './hunger';
 import { FIGHT, Fight } from './fight';
 import type { Level } from './Level';
+import type { LineId } from '../story/lines';
 import { holds, met, sever } from './limbs';
 import { Skill } from './skill';
 import { REACH, SEEK, SEVER, THROUGH } from './slash';
@@ -36,6 +39,11 @@ const v = new Vector3(),
   UPV = new Vector3(0, 1, 0);
 
 /** Fixed-step, seeded simulation: the same time always gives the same frame, which is what makes scrubbing possible. */
+/** What E does right now. */
+export interface Offer {
+  text: string;
+  go(): void;
+}
 export class World {
   /** 2: cuts and blood, 1: blood only, 0: neither. */ gore = 2;
   time = 0;
@@ -60,6 +68,24 @@ export class World {
   /** Something happened: what, where, how hard from 0 to 1, and which of them, if it is one of them. For the marks on the Timeline, the sound and the checks. The place is only good until the call returns */
   onEvent = (_name: string, _at: Vector3, _power: number, _who?: Enemy) => {};
   /** A skill has made somebody her target */ onTake = (_: Enemy) => {};
+  /** Somebody says something, or she reads it */ onSay = (_: LineId, _who?: Enemy) => {};
+  /** How many have got away from her */ escaped = 0;
+  readonly hunger = new Hunger();
+  readonly feed: Feed = new Feed(this);
+  /** What E would do right now, the first one that says something. The place she is in adds to it */ readonly offers: (() =>
+    Offer | undefined)[] = [
+    () => {
+      const who = this.hunger.on && this.feed.prey();
+      return who ? { text: 'Feed', go: () => this.feed.start(who) } : undefined;
+    },
+  ];
+  offer() {
+    if (this.hero.down || this.hero.casting) return;
+    for (const f of this.offers) {
+      const o = f();
+      if (o) return o;
+    }
+  }
   readonly skills: Slot[] = makeSkills();
   /** The key press that is still waiting */ private want?: { slot: Slot; aim: Aim; left: number };
   chase?: Chase;
@@ -97,6 +123,7 @@ export class World {
       this.soles.set(e, (n, at) => this.onEvent(n, at, 1, e));
     }
   }
+  private clatter = (at: Vector3, power: number) => this.onEvent('clatter', at, power);
   private soles = new Map<Enemy, (what: string, at: Vector3) => void>();
   /** Whose feet can be heard: whoever walks, and is not in the middle of something else. */
   private walk() {
@@ -117,6 +144,9 @@ export class World {
   }
   reset() {
     this.time = this.stop = this.shake = this.drip = this.pain = 0;
+    this.escaped = 0;
+    this.hunger.reset();
+    this.feed.reset();
     this.fight.reset();
     this.seed = 20261;
     this.kick.set(0, 0, 0);
@@ -290,10 +320,15 @@ export class World {
       this.knife.visible = false;
       this.stuck = false;
     }
+    this.hunger.step(still ? 0 : dt);
+    for (const x of this.enemies) x.against = this.hunger.deals;
     if (this.cuts.length) this.cuts.shift()!(); // one per step, during the freeze
     if (!still) this.fight.step(this, dt);
     if (!still) this.enemies.forEach(x => x.step(dt, real));
-    if (dt > 0 && !still) this.parts?.step(dt);
+    if (dt > 0 && !still) {
+      this.parts?.step(dt);
+      for (const x of this.enemies) for (const k in x.held) x.held[k].step(dt, this.clatter);
+    }
     this.stepChase(dt);
     if (h.hp < HURT.health && !h.down && (h.sound += dt) > HURT.rest) h.hp = Math.min(HURT.health, h.hp + HURT.heal * dt);
     this.pain *= Math.exp(-5 * real);
@@ -345,7 +380,7 @@ export class World {
     this.kick.addScaledVector(dir, HURT.shake * 0.8);
     this.bleed(at, dir, 14, 2.2);
     this.onEvent('hurt', at, Math.min(1, damage / FIGHT.damage));
-    if (h.hurt(dir, damage, by.crawls ? 'Hit_Chest' : 'Hit_Head')) {
+    if (h.hurt(dir, damage * this.hunger.takes, by.crawls ? 'Hit_Chest' : 'Hit_Head')) {
       this.chase = this.want = undefined;
       this.fall.start(h);
     }
@@ -379,7 +414,8 @@ export class World {
     this.cuts.push(() => {
       if (!e.alive || e.lost[i] || !sever(this.parts!, e, i, at, n, push)) return;
       this.onEvent('limb', at, 1);
-      if (e.helpless) e.hit({ dir: push.clone().setY(0).normalize(), damage: e.maxHp, knock: 0.3, bend: 0.5, clip: 'Hit_Chest' });
+      if (e.helpless || e.kind.mortal)
+        e.hit({ dir: push.clone().setY(0).normalize(), damage: e.maxHp, knock: 0.3, bend: 0.5, clip: 'Hit_Chest' });
     });
   }
   /** The basic attack: a trail behind the blade, and whoever stands in its way. */
@@ -409,8 +445,21 @@ export class World {
       const d = e.pos.clone().sub(h.pos).setY(0),
         l = d.length();
       if (!e.alive || l > REACH || d.dot(f) < Math.cos((s.arc * Math.PI) / 180) * l) continue;
-      hits++;
       d.normalize();
+      if (e.catches(d)) {
+        // steel on steel: it hardly reaches him, and she has not lost anything but this blow
+        const at = tip.clone().lerp(e.chest(new Vector3()), 0.5);
+        e.hit({ dir: d, damage: s.damage * 0.2, knock: 0.9, bend: 0.25, clip: 'Hit_Chest', flash: 0.2 });
+        this.sparks(at, 22);
+        this.flash.position.copy(at);
+        this.flash.color.set(0xffd9a0);
+        this.flash.intensity = 2.4;
+        this.stop = Math.max(this.stop, 0.04);
+        this.shake += 0.05;
+        this.onEvent('block', at, 1, e);
+        continue;
+      }
+      hits++;
       const at = e.chest(new Vector3()),
         dead = e.hit({
           dir: d,

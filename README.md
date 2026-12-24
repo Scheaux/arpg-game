@@ -11,6 +11,9 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - **Pause** with P. In Timeline and Cut, Space does it too
 - **Falling bodies**: segments, joints and how far they bend in `src/gore/joints.ts`, how they go limp in `src/gore/Pieces.ts`. How many at once is `bodies` in `src/quality.ts`
 - **Thralls fight back** in Free play: they notice her, walk up and strike. The red globe is her health; it refills after 4 seconds without a scratch, and at zero she falls and gets up again. Step aside, roll, or stop a strike with a blow. "Stand still" in the bottom bar turns it off. Numbers in `src/game/fight.ts` and `src/game/fall.ts`
+- **Who is there**: thralls or guards, in the panel or `?foes=guards`. Guards are people: they take her for a thief, may run, and do not come back. Numbers in `src/game/guards.ts`, what each kind of enemy can do in `src/game/kinds.ts`
+- **Hunger**: Off, Hungry or Fed in the panel, or `?hunger=hungry`. Hungry she deals less and takes more, until she feeds (E) on somebody living. Numbers in `src/game/hunger.ts` and `src/game/feed.ts`
+- **What people say** is in `src/story/lines.ts`, all of it
 - **Limbs**: with gore on Full, a thrall that is hit often enough in one place loses that arm and strikes with the other, or loses a leg and crawls. How much each holds is in `src/game/limbs.ts`
 - **Sound** begins with the first click. Volume in the bottom bar, M turns it off. Listen to every single sound at http://localhost:5173/sounds.html and tick what you do not like. How loud and how deep each one is: `src/sound/sounds.ts`. `node tools/build-sounds.mjs` (needs ffmpeg) cuts and packs them from `assets-src/sounds/`
 - **Skills** are one file each in `src/game/skills/`, listed in its `index.ts`. Pick the one the Timeline shows with its buttons or `?skill=impale`
@@ -23,7 +26,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - `node tools/shots.mjs '[{"out":"name","view":"close","t":[0,0.13,0.6]}]'`: frame sheets in `.shots/`
 - `node tools/pack-assets.mjs`: repacks the animation clips from `assets-src/`
 - `node tools/gif.mjs close 1`: records the skill as a GIF in `media/` (view, speed)
-- `npm run characters`: builds the maid, Tace, the hooded assassin and the crypt thrall (`tools/build-characters.mjs`: outfit + head/hands + apron, cap, hair, straps, wraps, irons). `node tools/build-characters.mjs tace` builds only her
+- `npm run characters`: builds the maid, Tace, the hooded assassin, the crypt thrall and all the people (`tools/build-characters.mjs`: outfit + head/hands + apron, cap, hair, straps, wraps, irons). `node tools/build-characters.mjs tace` builds only her
 - **Heroine**: the maid, or under *Heroine* in the panel Tace (the vampire of the story) or the hooded assassin; also `?hero=tace` and `?hero=assassin`. The maid's skirt and the cloth on Tace's hip are `src/fx/Skirt.ts`, Tace's hair `src/fx/Hair.ts`, her feather mantle `src/fx/Mantle.ts` (*Mantle* in the panel takes it off)
 - **How she stands** is made in code, not a downloaded clip: the numbers are in `src/game/stances.ts`, when she changes and what she does to pass the time at the top of `src/game/poise.ts`
 - `npm run textures`: packs their textures and derives the wear masks (`tools/build-textures.mjs`)
@@ -32,7 +35,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - **Tune the look** of the characters (leather, dirt, blood, rot, tears) in `src/fx/characters.ts`
 - `flatpak run org.blender.Blender -b --factory-startup --python "$PWD/tools/blender/build_props.py"`: rebuilds the dagger and hood
 
-Plans: [what comes next](docs/game-plan.md), written so that cloud agents can build it task by task, [sound](docs/sound-plan.md), [walking](docs/walking-plan.md), [a story](docs/story-plan.md) (a vampire among thieves who fake vampires, planned) and [dismemberment](docs/dismemberment-plan.md)
+Plans: [what comes next](docs/game-plan.md), written so that cloud agents can build it task by task, [sound](docs/sound-plan.md), [walking](docs/walking-plan.md), [a story](docs/story-plan.md) (a vampire among thieves who fake vampires, being built) and [dismemberment](docs/dismemberment-plan.md)
 
 The checks and capture tools (`tools/browser.mjs`) start the dev server themselves if none is running and expose only the discrete GPU (`GPU=1002:73df!`); change `GPU` on another machine, or set `SOFT=1` to draw with the processor.
 

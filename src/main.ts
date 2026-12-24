@@ -54,20 +54,23 @@ import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ClipBank } from './anim/pose';
-import { assassinMaterials, loadCharTextures, maidMaterials, taceMaterials, thrallMaterials } from './fx/characters';
+import { assassinMaterials, loadCharTextures, maidMaterials, taceMaterials } from './fx/characters';
 import { Hair, solidOf } from './fx/Hair';
 import { Mantle, netOf } from './fx/Mantle';
 import { HIP, MAID, Skirt, Worn } from './fx/Skirt';
 import { kitchenKnife } from './fx/knife';
-import { floorMaterial, sharedUniforms } from './fx/materials';
+import { floorMaterial } from './fx/materials';
 import { Assassin, RUN } from './game/Assassin';
-import { Enemy } from './game/Enemy';
+import { Cast, type Role, filesOf, lives } from './game/cast';
+import { type Enemy } from './game/Enemy';
+import { HUNGER } from './game/hunger';
 import { HURT } from './game/fall';
 import { Target } from './game/Target';
 import { Outline } from './fx/Outline';
 import { DT, World, bindMaterials } from './game/World';
 import { IMPALE } from './game/impale';
 import { CutMode } from './CutMode';
+import { Caption } from './Caption';
 import { Lab } from './Lab';
 import { SkillBar } from './SkillBar';
 import { Mixer } from './sound/Sound';
@@ -188,13 +191,38 @@ if (!look) scene.add(rim);
 /** Who is played: ?hero=maid, tace or assassin */
 const HEROES = { maid: 'Maid', tace: 'Tace', assassin: 'Assassin' },
   who = (Object.keys(HEROES).find(h => h === params.get('hero')) ?? 'maid') as keyof typeof HEROES;
+/** Who is there: ?foes=guards. The thralls if nothing is said */
+const FOES: Record<string, { name: string; cast: Role[] }> = {
+    thralls: {
+      name: 'Thralls',
+      cast: ([[0, 0, 0], [3.4, -2.2, 0.5], [-3.6, -1.8, -0.4], ...(look?.level?.spawns ?? [])] as [number, number, number][]).map(at => ({
+        who: 'thrall',
+        at,
+      })),
+    },
+    guards: {
+      name: 'Guards',
+      cast: [
+        { who: 'guard', at: [0.6, 0.2, 0.5], band: 0 },
+        { who: 'guard', at: [2.3, -1.3, -0.9], band: 0, torch: true },
+        { who: 'guard', at: [-0.4, -2.2, 0.5], band: 0 },
+        ...((look?.level?.spawns ?? []).map((at, i) => ({ who: 'guard', at, band: i < 2 ? 1 : 2, torch: i % 2 === 1 })) as Role[]),
+      ],
+    },
+  },
+  foes = params.get('foes') ?? 'thralls',
+  cast = (FOES[foes] ?? FOES.thralls).cast;
 const L = new GLTFLoader(),
-  [[clipsG, heroG, thrallG, props], tex] = await Promise.all([
-    Promise.all(['enemy_and_clips', who, 'thrall', 'props'].map(n => L.loadAsync(`assets/${n}.glb`))),
+  files = filesOf([...cast, { who: 'thrall', at: [0, 0, 0] }]),
+  [[clipsG, heroG, props, ...folk], tex] = await Promise.all([
+    Promise.all(
+      ['enemy_and_clips', who, 'props', ...files, ...(lives(cast) ? ['people_clips'] : [])].map(n => L.loadAsync(`assets/${n}.glb`)),
+    ),
     loadCharTextures(),
     loadPhysics(),
-  ]);
-const bank = new ClipBank(clipsG.scene, clipsG.animations);
+  ]),
+  models = Object.fromEntries(files.map((f, i) => [f, folk[i].scene]));
+const bank = new ClipBank(clipsG.scene, [...clipsG.animations, ...(folk[files.length]?.animations ?? [])]);
 
 const steel = who === 'maid' ? kitchenKnife() : props.scene.getObjectByName('Dagger')!;
 steel.traverse(o => {
@@ -222,21 +250,13 @@ const ghostSrc = clone(heroG.scene),
         : undefined,
   );
 bindMaterials(heroG.scene, (hers ??= assassinMaterials(hero.u, tex)));
-const thrallLook = thrallMaterials(sharedUniforms(), tex);
-const enemies = [[0, 0, 0], [3.4, -2.2, 0.5], [-3.6, -1.8, -0.4], ...(look?.level?.spawns ?? [])].map(([x, z, yaw], i) => {
-  const root = clone(thrallG.scene),
-    e = new Enemy(bank, root, i);
-  e.home.set(x, 0, z);
-  e.homeYaw = yaw;
-  e.look = thrallLook;
-  bindMaterials(root, thrallLook, e.u);
-  return e;
-});
+const casting = new Cast(bank, tex, models, scene),
+  enemies = cast.map((r, i) => casting.make(r, i));
 const world = new World(scene, hero, enemies, steel.clone(), ghostSrc, look?.level),
   START = new Vector3(-4.3, 0, 2.7),
   AXIS = Math.atan2(START.x, START.z);
 const solid = new Physics(scene, DT),
-  pieces = new Pieces(scene, thrallG.scene, enemies, solid),
+  pieces = new Pieces(scene, models.thrall, enemies, solid),
   rooms = look?.level?.floor ?? [[-10, 10, -10, 10]],
   stains = new Stains(
     [0, 1, 2, 3].map(k => (k % 2 ? Math.max : Math.min)(...rooms.map(f => f[k])) + (k % 2 ? 1.2 : -1.2)) as [
@@ -246,6 +266,8 @@ const solid = new Physics(scene, DT),
       number,
     ],
   );
+for (const e of enemies)
+  if (e.kind.id !== 'thrall' && !pieces.knows(e.kind.id)) pieces.add(e.kind.id, models[filesOf([cast[enemies.indexOf(e)]])[0]]);
 scene.add(stains.walls);
 pieces.bleed = new Bleed(stains, world.blood, solid, (x, z) =>
   rooms.some(([a, b, c, d]) => x > a - 0.6 && x < b + 0.6 && z > c - 0.6 && z < d + 0.6),
@@ -263,7 +285,12 @@ for (const e of enemies) {
     m = new Matrix4();
   pieces.seen = p => f.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).containsPoint(p);
 }
-enemies[0].homeYaw = AXIS;
+if (foes === 'thralls') enemies[0].homeYaw = AXIS;
+hero.after = dt => world.feed.pose(dt);
+{
+  const minds = world.fight.guards;
+  for (const e of enemies) if (e.kind.id === 'guard') e.easy = () => minds.easy(e);
+}
 function resetAll() {
   hero.pos.copy(START);
   hero.yaw = AXIS + Math.PI;
@@ -348,6 +375,7 @@ const lab = new Lab({
     reset: resetAll,
     mode: m => {
       sound.hush();
+      caption.clear();
       const on = m === 'cut';
       world.fight.on = m === 'play' && fights;
       hero.group.visible = !on;
@@ -442,6 +470,10 @@ function advance() {
 const sound = new Mixer(),
   news: { name: string; until: number; at: Vector3; power: number; who?: Enemy }[] = [],
   place = new Place(sound, spot, PLACES[look ? lookId : 'room']);
+const caption = new Caption(document.getElementById('say')!);
+world.onSay = id => {
+  if (live) caption.show(id);
+};
 let live = false; // the game is played, and not wound to some moment
 world.onEvent = (n, at, power, who) => {
   if (!live || !sound.running) return;
@@ -521,6 +553,7 @@ addEventListener('blur', letGo);
 world.onTake = e => target.take(e, true);
 /** The skill on a key, aimed at the cursor. */
 function press(key: string, again = false) {
+  if (key === 'KeyE' && !again && lab.mode === 'play') return world.offer()?.go();
   const s = world.skills.find(s => s.key === key);
   if (!s || lab.mode !== 'play') return;
   aim();
@@ -567,6 +600,17 @@ for (const [id, name] of Object.entries(HEROES)) {
     location.search = q.toString();
   };
   document.getElementById('hero')!.append(b);
+}
+for (const [id, { name }] of Object.entries(FOES)) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.setAttribute('aria-pressed', String(id === foes));
+  b.onclick = () => {
+    const q = new URLSearchParams(location.search);
+    q.set('foes', id);
+    location.search = q.toString();
+  };
+  document.getElementById('foes')!.append(b);
 }
 for (const id of ['auto', 'low', 'medium', 'high']) {
   const b = document.createElement('button');
@@ -622,6 +666,28 @@ for (const [id, name] of [
   };
   box.append(b);
   if ((localStorage.getItem('thralls') ?? (params.has('test') ? 'still' : 'fight')) === id) set();
+}
+for (const [id, name] of [
+  ['off', 'Off'],
+  ['hungry', 'Hungry'],
+  ['fed', 'Fed'],
+]) {
+  // for as long as there is no den that decides it
+  const b = document.createElement('button'),
+    box = document.getElementById('hunger')!;
+  b.textContent = name;
+  const set = () => {
+    world.hunger.on = id !== 'off';
+    world.hunger.left = world.hunger.start = id === 'fed' ? HUNGER.lasts : 0;
+    box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  };
+  b.onclick = () => {
+    localStorage.setItem('hunger', id);
+    set();
+    b.blur();
+  };
+  box.append(b);
+  if ((params.get('hunger') ?? (params.has('test') ? null : localStorage.getItem('hunger')) ?? 'off') === id) set();
 }
 {
   // Volume, remembered. M turns it off and on
@@ -716,6 +782,7 @@ function frame(now: number) {
     target.look(over ? ray.ray : null, enemies);
   } else target.clear();
   marking = dt;
+  if (lab.playing) caption.step(dt * lab.speed);
   listen();
   draw();
   if (!params.has('test')) scaler.frame(dtReal);
@@ -748,6 +815,7 @@ function draw() {
   tick(world.time, focus);
   if (sun) sun.shadow.needsUpdate = true;
   world.sync();
+  casting.sync();
   pieces.sync(renderer);
   stains.sync(renderer);
   outline.sync(renderer, camera, marking, target.now?.group ?? null, [hero.group, hero.cloak.mesh]);
@@ -766,24 +834,29 @@ addEventListener('resize', () => {
 // The first cut would otherwise stall while its shaders are built and the browser still runs the slicer unoptimised: practise on one thrall and draw him once, unseen.
 seek(0);
 {
-  const e = enemies[1],
-    p = new Vector3(),
-    n = new Vector3();
-  for (let i = 0; i < 16; i++) {
+  const p = new Vector3(),
+    n = new Vector3(),
+    one = [
+      enemies[1] ?? enemies[0],
+      ...enemies.filter((e, i) => e.kind !== enemies[1]?.kind && enemies.findIndex(x => x.kind === e.kind) === i),
+    ];
+  for (const e of one) {
+    for (let i = 0; i < (e === one[0] ? 16 : 4); i++) {
+      pieces.restore(e);
+      e.rig.pos(['spine_02', 'neck_01', 'calf_l', 'lowerarm_r', 'spine_03'][i % 5], p);
+      n.set(Math.sin(i * 2.4) * 0.8, i % 3 ? 1 : 0.2, Math.cos(i * 1.7) * 0.6);
+      const c = plane(p, n);
+      pieces.cut(e, i % 2 ? c : within(c, p, new Vector3(1, 0.1, 0.3), 0.4, 0.3));
+      for (let k = 0; k < 6; k++) pieces.step(DT);
+    }
     pieces.restore(e);
-    e.rig.pos(['spine_02', 'neck_01', 'calf_l', 'lowerarm_r', 'spine_03'][i % 5], p);
-    n.set(Math.sin(i * 2.4) * 0.8, i % 3 ? 1 : 0.2, Math.cos(i * 1.7) * 0.6);
-    const c = plane(p, n);
-    pieces.cut(e, i % 2 ? c : within(c, p, new Vector3(1, 0.1, 0.3), 0.4, 0.3));
-    for (let k = 0; k < 6; k++) pieces.step(DT);
+    e.rig.pos('spine_02', p);
+    pieces.cut(e, plane(p, n.set(0.2, 1, 0.1)));
+    focus.copy(e.pos).setY(0);
   }
-  pieces.restore(e);
-  e.rig.pos('spine_02', p);
-  pieces.cut(e, plane(p, n.set(0.2, 1, 0.1)));
-  focus.copy(e.pos).setY(0);
   if (!blind) await renderer.compileAsync(scene, camera);
   draw();
-  pieces.restore(e);
+  for (const e of one) pieces.restore(e);
 }
 record();
 // The same for everything that is not on screen yet, or only during the skill: one unseen picture of the whole level with nothing left out.
@@ -831,6 +904,7 @@ Object.assign(window, {
   lab: {
     cutter,
     pieces,
+    casting,
     stains,
     target,
     outline,

@@ -1,0 +1,117 @@
+import { type Material, Object3D, Matrix4, Sprite, Vector3 } from 'three/webgpu';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import type { ClipBank } from '../anim/pose';
+import { sword, torch } from '../fx/arms';
+import { type CharTextures, GUARDS, type Garb, livingMaterials, thrallMaterials } from '../fx/characters';
+import { sharedUniforms } from '../fx/materials';
+import { Fire, flame } from '../looks/kit';
+import { Enemy } from './Enemy';
+import { Held, fixed, socket } from './held';
+import { GUARD, type Kind, THRALL } from './kinds';
+import { bindMaterials } from './World';
+
+/** Somebody who is there: what he is, where, and which way he looks. */
+export interface Role {
+  who: keyof typeof ROLES;
+  at: [x: number, z: number, yaw: number];
+  /** Those with the same number belong together */ band?: number;
+  torch?: boolean;
+}
+/** Everybody there can be: his kind, his model in public/assets, and what he wears. */
+export const ROLES = {
+  thrall: { kind: THRALL, file: 'thrall' },
+  guard: { kind: GUARD, file: 'guard', garb: GUARDS },
+} satisfies Record<string, { kind: Kind; file: string; garb?: Garb }>;
+const roleOf = (r: Role): { kind: Kind; file: string; garb?: Garb } => ROLES[r.who];
+export const filesOf = (cast: Role[]) => [...new Set(cast.map(r => roleOf(r).file))];
+export const lives = (cast: Role[]) => cast.some(r => roleOf(r).kind.mortal);
+
+/** Something that burns and is carried around: its flame, and its place among the lights of the level. */
+interface Lit {
+  held: Held;
+  who: Enemy;
+  flame: Sprite;
+  light?: { p: Vector3; i: number };
+  full: number;
+  y: number;
+  size: number;
+}
+const v = new Vector3();
+
+/** Puts people into their clothes and things into their hands. */
+export class Cast {
+  private looks = new Map<string, (n: string) => Material>();
+  readonly lit: Lit[] = [];
+  constructor(
+    private bank: ClipBank,
+    private tex: CharTextures,
+    private models: Record<string, Object3D>,
+    private scene: Object3D,
+  ) {
+    if (bank.clips.has('Sword_Regular_A_Rec')) {
+      bank.join('Cut_A', 'Sword_Regular_A', 'Sword_Regular_A_Rec');
+      bank.join('Cut_B', 'Sword_Regular_B', 'Sword_Regular_B_Rec');
+    }
+  }
+  /** One set of materials for all who wear the same. */
+  private look(r: Role) {
+    let l = this.looks.get(r.who);
+    if (!l) {
+      const { garb } = roleOf(r);
+      l = garb ? livingMaterials(sharedUniforms(), this.tex, garb) : thrallMaterials(sharedUniforms(), this.tex);
+      this.looks.set(r.who, l);
+    }
+    return l;
+  }
+  make(r: Role, nth: number) {
+    const { kind, file } = roleOf(r),
+      root = clone(this.models[file]),
+      e = new Enemy(this.bank, root, nth, kind);
+    e.home.set(r.at[0], 0, r.at[1]);
+    e.homeYaw = r.at[2];
+    e.look = this.look(r);
+    e.band = r.band ?? -1;
+    bindMaterials(root, e.look, e.u);
+    if (kind.id === 'guard') {
+      e.hands = { r: socket(e.rig, 'r'), l: socket(e.rig, 'l', new Vector3(0.05, 0.25, 1)) };
+      // the mouth of the scabbard, see man() in tools/build-characters.mjs
+      const up = new Vector3(-0.1, 1, 0.42).normalize(),
+        z = new Vector3(1, 0, 0).addScaledVector(up, -up.x).normalize(),
+        x = new Vector3().crossVectors(up, z);
+      e.belt = fixed(e.rig, 'pelvis', new Matrix4().makeBasis(x, up.clone().negate(), z.clone().negate()).setPosition(0.186, 1.1, 0.022));
+      e.held.sword = new Held(this.scene, sword(), e.belt, 0.85);
+      if (r.torch) this.burn(e, (e.held.torch = new Held(this.scene, torch(), e.hands.l, 0.5, 0.03)), 0.26, 13);
+    }
+    return e;
+  }
+  /** Sets something in somebody's hand on fire. size: of the flame, m. i: how bright */
+  burn(who: Enemy, held: Held, size: number, i: number) {
+    const f = flame(size, [1, 0.42, 0.1], this.lit.length * 2.3 + 1);
+    this.scene.add(f);
+    this.lit.push({
+      held,
+      who,
+      flame: f,
+      light: Fire.here?.light(0, 1, 0, 0xff9040, i, 7.5),
+      full: i,
+      y: held.thing.userData.burns,
+      size,
+    });
+  }
+  /** Before drawing: flames are where their torches are, and go out on the ground. */
+  sync() {
+    for (const l of this.lit) {
+      const o = l.held.thing,
+        there = o.visible && !l.who.gone;
+      const k = there ? Math.min(1, Math.max(0, 1 - (l.held.loose - 1) / 3)) : 0;
+      l.flame.visible = k > 0;
+      if (l.light) l.light.i = l.full * k;
+      if (!k) continue;
+      o.updateWorldMatrix(true, false);
+      v.set(0, l.y, 0).applyMatrix4(o.matrixWorld);
+      l.flame.scale.set(l.size * 0.8 * k, l.size * 1.35 * k, 1);
+      l.flame.position.copy(v).y += l.size * 0.5 * k;
+      l.light?.p.copy(v).setY(Math.max(0.5, v.y + 0.15));
+    }
+  }
+}
