@@ -450,6 +450,7 @@ These need decisions from the owner first.
 
 - **Sound** has a plan of its own: [sound-plan.md](sound-plan.md). Its first four steps are built, all but the last can start.
 - **Running and walking** too: [walking-plan.md](walking-plan.md). Its first four steps are built, the last one needs a decision.
+- **A story**: [story-plan.md](story-plan.md) compares what is free to use and proposes three of our own. Nothing is built, the owner picks first.
 
 ## For the owner: how to hand this out
 
