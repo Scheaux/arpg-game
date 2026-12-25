@@ -27,6 +27,7 @@ import {
   WebGPURenderer,
 } from 'three/webgpu';
 import {
+  Fn,
   builtinAOContext,
   exp,
   float,
@@ -43,7 +44,10 @@ import {
   smoothstep,
   time,
   uniform,
+  uv,
+  vec2,
   vec3,
+  vec4,
 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -422,18 +426,32 @@ const gl = lit.dot(vec3(0.2126, 0.7152, 0.0722)),
 const vig = smoothstep(1.05, 0.3, screenUV.sub(0.5).length().mul(1.25))
   .mul(G.vignette)
   .add(1 - G.vignette);
+/** What glows: the average around each place, and the brighter one point is the less it counts. Otherwise a glint on wet stone that is one pixel wide lights up half the screen in one frame and is gone in the next. */
+const step = uniform(new Vector2(1 / 400, 1 / 300)),
+  bright = Fn(() => {
+    const sum = vec3(0).toVar(),
+      all = float(0).toVar();
+    for (const x of [-1, 0, 1])
+      for (const y of [-1, 0, 1]) {
+        const c: any = min(max((col as any).sample(uv().add(step.mul(vec2(x, y)))).rgb, 0), 3), // the moon in a puddle is hundreds of times brighter than white and would fog the whole screen
+          w = float(1).div(
+            c
+              .dot(vec3(0.2126, 0.7152, 0.0722))
+              .mul(2)
+              .add(1),
+          );
+        sum.addAssign(c.mul(w));
+        all.addAssign(w);
+      }
+    return vec4(sum.div(all), 1);
+  }),
+  glow = bloom(bright() as any, G.bloom * 1.25, 0.55, 0.7);
+glow.smoothWidth.value = 0.5; // it fades in: nothing begins to glow from one frame to the next
 const pipe = new RenderPipeline(renderer);
 const outline = new Outline();
 pipe.outputNode = outline.over(
   graded
-    .add(
-      bloom(
-        min(col, 3) /* the moon in a puddle is hundreds of times brighter than white and would fog the whole screen */,
-        G.bloom,
-        0.55,
-        0.85,
-      ).rgb,
-    )
+    .add((glow as any).rgb)
     .mul(vig)
     .add(vec3(0.3, 0.01, 0.006).mul(pulse).mul(float(1).sub(vig))),
 );
@@ -913,7 +931,7 @@ function frame(now: number) {
   if (lab.playing) caption.step(dt * lab.speed);
   listen();
   draw();
-  if (!params.has('test')) scaler.frame(dtReal);
+  if (!params.has('test')) scaler!.frame(dtReal);
   if (lab.mode === 'play') bar.update();
   lab.update(fps, target.now ?? hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
 }
@@ -937,6 +955,13 @@ function spot(at: Vector3) {
     s = at.clone().project(camera);
   return { side: Math.max(-0.7, Math.min(0.7, (s.z > 1 ? -s.x : s.x) * 0.7)), near: Math.max(0, 1 - Math.max(0, far - 3) / 15) ** 2, dull };
 }
+let scaler: Scaler | undefined;
+/** The glow is as wide and as fine as ever, however many points the picture has got at the moment. */
+function halo(px: number) {
+  const k = (0.5 * (scaler?.top ?? px)) / px;
+  glow.setResolutionScale(k);
+  step.value.set(1 / (innerWidth * px * k), 1 / (innerHeight * px * k));
+}
 function draw() {
   aimCamera(0);
   pulse.value = world.shake + world.pain * 0.5 + 0.22 * Math.max(0, 1 - hero.hp / HURT.health / 0.35);
@@ -952,17 +977,21 @@ function draw() {
   pieces.sync(renderer);
   stains.sync(renderer);
   outline.sync(renderer, camera, marking, target.now?.group ?? null, [hero.group, hero.cloak.mesh]);
+  scaler?.before();
   if (!blind) pipe.render();
 }
-const scaler = new Scaler(
+scaler = new Scaler(
   px => {
     renderer.setPixelRatio(px);
+    halo(px);
   },
   params.has('test') ? 1.5 : devicePixelRatio,
 );
+halo(scaler.px);
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   renderer.setSize(innerWidth, innerHeight);
+  halo(scaler!.px);
 });
 // The first cut would otherwise stall while its shaders are built and the browser still runs the slicer unoptimised: practise on one thrall and draw him once, unseen.
 seek(0);

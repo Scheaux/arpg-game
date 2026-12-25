@@ -18,12 +18,16 @@ export const Q = TIERS[tierName];
 
 /** Lowers the render resolution when frames take too long and raises it again when there is room. */
 export class Scaler {
-  px: number; private sum = 0; private n = 0; private wait = 1.5; private calm = 0;
-  constructor(private apply: (px: number) => void, dpr: number) { this.px = Math.min(Q.px, Math.max(dpr, Q.px < 1 ? Q.px : 1)); apply(this.px); }
+  px: number; /** The most it goes up to */ readonly top: number; private sum = 0; private n = 0; private wait = 1.5; private calm = 0; private next = 0;
+  /** s since it last went up, from where, and how many calm seconds it takes to try that again: three times as many every time it was too much */ private up = 1e9; private from = 0; private patience = 4;
+  constructor(private apply: (px: number) => void, dpr: number) { this.top = Math.min(Q.px, Math.max(dpr, .75)); this.px = Math.min(Q.px, Math.max(dpr, Q.px < 1 ? Q.px : 1)); apply(this.px); }
   frame(ms: number) {
     if (ms > 400) return; // a hitch or a hidden tab says nothing about speed
-    if (this.wait > 0) { this.wait -= ms / 1000; return; } this.sum += ms; this.n++; if (this.sum < 900) return; const avg = this.sum / this.n; this.sum = this.n = 0; const top = Math.min(Q.px, Math.max(devicePixelRatio, .75));
-    if (avg > 19.5 && this.px > Q.min) { this.set(Math.max(Q.min, this.px * Math.max(.7, Math.sqrt(16 / avg)))); this.calm = 0; } else if (avg < 11 && this.px < top - .01 && ++this.calm > 3) { this.set(Math.min(top, this.px * 1.12)); this.calm = -6; }
+    this.up += ms / 1000; if (this.wait > 0) { this.wait -= ms / 1000; return; } this.sum += ms; this.n++; if (this.sum < 900) return; const avg = this.sum / this.n; this.sum = this.n = 0;
+    if (avg > 19.5 && this.px > Q.min) { if (this.up < 5) { this.patience = Math.min(180, this.patience * 3); this.up = 1e9; this.set(this.from); } else this.set(Math.max(Q.min, this.px * Math.max(.7, Math.sqrt(16 / avg)))); }
+    else if (avg >= 11) this.calm = 0; else if (this.px < this.top - .01 && ++this.calm >= this.patience) { this.from = this.px; this.set(Math.min(this.top, this.px * 1.12)); this.up = 0; }
   }
-  private set(px: number) { this.px = px; this.wait = .6; this.apply(px); }
+  private set(px: number) { this.px = this.next = px; this.wait = .6; this.calm = 0; }
+  /** Right before a picture is drawn, never after it: a canvas that changes its size is empty, and that would be on the screen for one frame. */
+  before() { if (!this.next) return; this.apply(this.next); this.next = 0; }
 }
