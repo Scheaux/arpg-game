@@ -61,6 +61,10 @@ export class Guards {
     const B = this.bands.get(e.band);
     return e.hp < e.maxHp * 0.4 || !B || B.mood !== 'earnest' || B.runs === e || (B.watch > 0 && e !== B.first);
   }
+  /** They work for the same people, and she has done nothing to them. */
+  peaceful(e: Enemy) {
+    return this.truce && this.mood(e.band) === 'calm';
+  }
   mood(band: number) {
     return this.bands.get(band)?.mood ?? 'calm';
   }

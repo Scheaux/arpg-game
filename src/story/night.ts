@@ -4,9 +4,10 @@ import { Wake } from './acts';
 import { drawing } from './props';
 import { type Chapter, add } from './stage';
 
-/** NIGHT. s she lies there at most; how close he comes to her, m */
+/** NIGHT. s she lies there at most; how close he comes to her, and how far she may go before he comes after her, m */
 const LIES = 3.2,
   GIVES = 1.35,
+  AWAY = 2.2,
   /** The way to his house */ HOME = [7.2, 5.4] as const;
 
 export const night: Chapter = {
@@ -26,24 +27,25 @@ export const night: Chapter = {
     s.put(drawing(0));
     let t = 0,
       wake: Wake,
-      stage: 'lies' | 'rises' | 'comes' | 'gives' | 'goes' = 'lies',
+      stage: 'lies' | 'rises' | 'comes' | 'talks' | 'gives' | 'goes' = 'lies',
       since = 0,
-      dropped = false;
+      dropped = false,
+      /** He has said all there is to say about it */ told = false;
     const view = { at: new Vector3(CART.x + 0.9, 0.95, CART.z + 0.35), off: new Vector3(1.6, 2.1, 5.6), fov: 32 };
     const to = (x: typeof stage) => {
       stage = x;
       since = 0;
     };
     w.offers.unshift(() => {
-      if (s.next || w.bare) return;
+      if (s.next || w.bare || (man.alive && !told)) return;
       const near = Math.hypot(h.pos.x - HOME[0], h.pos.z - HOME[1]) < 1.9;
-      return near ? { text: 'Go home', go: () => s.go('den') } : undefined;
+      return near ? { text: man.alive ? 'Go home with the hangman' : 'Go home', go: () => s.go('den') } : undefined;
     });
     return {
       reset() {
         t = since = 0;
         stage = 'lies';
-        dropped = false;
+        dropped = told = false;
         w.bare = true;
         w.shot = view;
         w.hunger.on = false;
@@ -72,6 +74,8 @@ export const night: Chapter = {
           if (!dropped && since > 1.35) {
             dropped = true;
             if (man.alive) man.held.lantern.drop(man.forward(new Vector3()).multiplyScalar(0.35).setY(0.2));
+            s.wait(0.5);
+            for (const id of ['dead', 'loose', 'tied', 'sun'] as const) s.tell(id, man);
           }
           if (h.act !== wake && since > 3.4) to('comes');
         }
@@ -85,9 +89,25 @@ export const night: Chapter = {
         if (stage === 'comes') {
           f.goal = d > GIVES ? (f.goal ?? new Vector3()).copy(h.pos) : undefined;
           if (d <= GIVES + 0.05) {
-            to('gives');
+            to('talks');
             f.goal = undefined;
+          }
+        }
+        if (stage === 'talks') {
+          // with his hands, as long as she stands in front of him. Otherwise he turns to her first
+          const off = Math.atan2(h.pos.x - man.pos.x, h.pos.z - man.pos.z) - man.yaw,
+            front = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < (f.seat ? 0.8 : 0.25),
+            over = d > AWAY || !s.talks;
+          if (over || (f.seat && !front)) {
+            f.seat = undefined;
+            man.perform();
+          } else if (front) f.seat ??= { clip: 'Idle_Talking_Loop', loop: true, blend: 0.3 };
+          if (d > AWAY) to('comes');
+          else if (over) {
+            to('gives');
             f.seat = { clip: 'Interact', from: 0.2, to: 1.9 };
+            s.tell('knives', man);
+            s.tell('home', man, () => (told = true));
           }
         }
         if (stage === 'gives') {
@@ -95,7 +115,6 @@ export const night: Chapter = {
             w.bare = false;
             w.onEvent('take', h.pos, 1);
           }
-          if (since - dt < 1 && since >= 1) s.say('tied', man);
           if (since > 1.7) {
             f.seat = undefined;
             to('goes');
@@ -103,7 +122,7 @@ export const night: Chapter = {
         }
         if (stage === 'goes') {
           const there = Math.hypot(man.pos.x - HOME[0], man.pos.z - HOME[1]) < 1;
-          f.goal = since > 1.2 && !there ? (f.goal ?? new Vector3(HOME[0] - 0.5, 0, HOME[1] - 0.6)) : undefined;
+          f.goal = told && !there ? (f.goal ?? new Vector3(HOME[0] - 0.5, 0, HOME[1] - 0.6)) : undefined;
         }
       },
     };

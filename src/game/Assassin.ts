@@ -186,8 +186,6 @@ export class Assassin extends Actor {
     this.drive.set(0, 0, 0);
     this.carry = 0;
     this.idleT = this.runW = 0;
-    this.legs.reset();
-    this.poise.reset(this.pos);
     this.lean.set(0, 0, 0);
     this.look = this.nod = 0;
     this.u.dissolve.value = 0;
@@ -197,6 +195,8 @@ export class Assassin extends Actor {
   /** She is there, and was never anywhere else. */
   settled() {
     this.inert.reset();
+    this.legs.reset();
+    this.poise.reset(this.pos);
     this.mode = '';
     this.step(1e-3);
     this.cloak.reset();

@@ -156,6 +156,9 @@ export class Keeper {
   /** Whoever fights him is worth it to the dead as well */ get fights() {
     return this.e.alive && this.mood !== 'digs' && this.mood !== 'looks' && this.mood !== 'knees';
   }
+  /** He minds his own business, or is beaten */ get peaceful() {
+    return this.mood === 'digs' || this.mood === 'looks' || this.mood === 'knees';
+  }
   step(w: World, dt: number) {
     const e = this.e;
     this.oil.step(w, dt);

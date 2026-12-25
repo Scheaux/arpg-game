@@ -9,7 +9,7 @@ const a = new Vector3(),
 const AROUND = 0.4,
   STICKY = 0.12;
 
-/** Who she is after. Whoever the cursor is on comes first, then whoever she is already fighting. The red outline always shows `now`. */
+/** Who she is after. Whoever the cursor is on comes first, then whoever she is already fighting. The outline always shows `now`: red, or yellow if he leaves her alone. */
 export class Target {
   hover: Enemy | null = null;
   lock: Enemy | null = null;

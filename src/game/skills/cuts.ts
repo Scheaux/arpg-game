@@ -325,16 +325,20 @@ export class Cuts implements Slot {
       g.body.visible = false;
     }
   }
-  private prey(w: World) {
-    return w.enemies.filter(e => e.alive && Math.hypot(e.pos.x - w.hero.pos.x, e.pos.z - w.hero.pos.z) <= C.reach);
+  /** Everybody within reach, but nobody who leaves her alone unless she means him */
+  private prey(w: World, who?: Enemy | null) {
+    return w.enemies.filter(
+      e => e.alive && Math.hypot(e.pos.x - w.hero.pos.x, e.pos.z - w.hero.pos.z) <= C.reach && (e === who || !w.fight.peaceful(e)),
+    );
   }
   can(w: World) {
     return !w.hero.casting && !w.hero.bound && this.prey(w).length > 0;
   }
-  use(w: World, _: Aim) {
-    if (!this.can(w)) return false;
+  use(w: World, { who }: Aim) {
+    const prey = this.prey(w, who);
+    if (w.hero.casting || w.hero.bound || !prey.length) return false;
     w.hero.lay();
-    this.flurry.start(w.hero, this.prey(w));
+    this.flurry.start(w.hero, prey);
     w.onEvent('cuts', w.hero.pos, 1);
     return true;
   }

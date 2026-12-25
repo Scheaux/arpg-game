@@ -5,19 +5,35 @@ import { Stand } from './acts';
 import { Rope, Trapdoor, drawing } from './props';
 import type { Chapter } from './stage';
 
-/** NOON. s from the first picture. A rope, she under it, everybody else, and then nothing. */
-export const NOON = { rope: 2.4, face: 5, wide: 6.6, reads: 4.7, lever: 10.4, drops: 10.75, dark: 10.9, over: 12.4 };
-const N = NOON,
-  soft = (x: number) => {
-    const k = Math.max(0, Math.min(1, x));
-    return k * k * (3 - 2 * k);
-  };
-/** [what the camera looks at, from how far, how wide] */
-const VIEW: [at: number[], off: number[], fov: number][] = [
-  [[0, 3.72, S.z], [0.5, -0.5, 3.4], 20],
-  [[0, 2.72, S.z], [0.75, -0.25, 4.2], 27],
-  [[0, 2.05, S.z], [1.6, 1.0, 10.8], 36],
-];
+/**
+ * NOON. Somebody reads out what she has done, somebody in the crowd says what everybody thinks, and the inquisitor sees to it that the knot is
+ * tight: that is what the hangman explains at night.
+ * s from the first picture: how long there is only a rope, and when she can be seen, and when the first word is said */
+const ROPE = 1.8,
+  FACE = 3.9,
+  SPEAKS = 3.3,
+  /** s after the last word, or after E, until the hangman moves */ NODS = 1.1,
+  SOON = 0.1,
+  /** and from then on: the lever, the trapdoor, dark, over */ LEVER = 0.55,
+  DROPS = 0.9,
+  DARK = 1.05,
+  OVER = 2.55;
+const soft = (x: number) => {
+  const k = Math.max(0, Math.min(1, x));
+  return k * k * (3 - 2 * k);
+};
+/** What the camera looks at, from how far, how wide */
+type View = [at: number[], off: number[], fov: number];
+const VIEW = {
+  rope: [[0, 3.72, S.z], [0.5, -0.5, 3.4], 20],
+  face: [[0, 2.86, S.z], [0.62, -0.2, 3.5], 21],
+  /** She, and the one who reads */ read: [[-0.1, 2.66, S.z], [0.95, -0.2, 4.5], 28],
+  /** What she sees, over her shoulder */ people: [[0.1, 1.9, 1.2], [-0.95, 1.9, -5], 34],
+  wide: [[0, 2.0, S.z], [1.7, 1.0, 10.8], 36],
+  close: [[0, 2.15, S.z], [1.3, 0.75, 9.2], 34],
+  /** The inquisitor has his eyes on the hangman, and she is between them */ knots: [[0.08, 2.62, S.z], [0.5, 0.05, 6.2], 30],
+  last: [[0.08, 2.66, S.z], [0.42, 0, 5.3], 30],
+} satisfies Record<string, View>;
 const CROWD: [who: Role['who'], x: number, z: number, yaw: number][] = [
   ['farmer', -1.9, 1.3, 2.9],
   ['widow', -0.75, 1.5, 3.1],
@@ -37,7 +53,7 @@ export const noon: Chapter = {
   mantle: false,
   cast: () => [
     { who: 'reader', at: [-1.3, -1.35, 0.35], up: S.up, has: 'paper' },
-    { who: 'hangman', at: [1.62, -1.62, -Math.PI / 2], up: S.up },
+    { who: 'hangman', at: [1.45, -1.33, -Math.PI / 2], up: S.up },
     { who: 'guard', at: [-2.1, 0.35, 0], band: 0 },
     { who: 'guard', at: [2.1, 0.35, 0], band: 1 },
     ...CROWD.map(([who, x, z, yaw]) => ({ who, at: [x, z, yaw] }) as Role),
@@ -54,22 +70,49 @@ export const noon: Chapter = {
     s.put(drawing(0));
     let t = 0,
       stand = new Stand(S.up),
-      read = false,
-      pulled = false;
+      /** When the hangman moves */ pulls = Infinity,
+      pulled = false,
+      /** He has turned from the crowd to the hangman */ turns = false,
+      from: View = VIEW.rope,
+      to: View = VIEW.rope,
+      since = 0,
+      over = 1;
     const shot = { at: new Vector3(), off: new Vector3(), fov: 30 };
+    /** b: where the camera goes, in how many seconds, and from where */
+    const move = (b: View, s: number, a: View = to) => {
+      from = a;
+      to = b;
+      since = t;
+      over = s;
+    };
     const cam = () => {
-      const k = t < N.wide ? soft((t - N.rope) / (N.face - N.rope)) : 1 + soft((t - N.wide) / 2.6),
-        i = Math.min(1, Math.floor(k)),
-        f = k - i,
-        [a, b] = [VIEW[i], VIEW[i + 1]];
-      shot.at.fromArray(a[0]).lerp(neck.fromArray(b[0]), f);
-      shot.off.fromArray(a[1]).lerp(neck.fromArray(b[1]), f);
-      shot.fov = a[2] + (b[2] - a[2]) * f;
+      const f = soft((t - since) / over);
+      shot.at.fromArray(from[0]).lerp(neck.fromArray(to[0]), f);
+      shot.off.fromArray(from[1]).lerp(neck.fromArray(to[1]), f);
+      shot.fov = from[2] + (to[2] - from[2]) * f;
       w.shot = shot;
     };
     w.offers.unshift(() =>
-      t > 1 && t < N.lever - 0.4 && !s.next ? { text: 'Get it over with', go: () => (t = N.lever - 0.4) } : undefined,
+      t > 1 && pulls === Infinity
+        ? {
+            text: 'Get it over with',
+            go: () => {
+              s.hush();
+              pulls = t + SOON;
+              if (t < FACE) move(VIEW.wide, 1, VIEW.wide);
+            },
+          }
+        : undefined,
     );
+    const man = s.who('hangman')!,
+      hold = new Vector3();
+    man.after = () => {
+      const k = soft((t - pulls) / (LEVER - 0.1));
+      if (!k) return;
+      man.pitch('spine_01', 7 * k);
+      man.fists = k > 0.6 ? 'r' : '';
+      man.rig.ik('upperarm_r', 'lowerarm_r', 'hand_r', trap.grip(hold), k);
+    };
     const own = h.after;
     h.after = dt => {
       own?.(dt);
@@ -95,7 +138,9 @@ export const noon: Chapter = {
     return {
       reset() {
         t = 0;
-        read = pulled = false;
+        pulls = Infinity;
+        pulled = turns = false;
+        move(VIEW.rope, 1, VIEW.rope);
         w.bare = true;
         w.fight.guards.truce = true;
         w.hunger.on = false;
@@ -116,32 +161,54 @@ export const noon: Chapter = {
           f.sees = new Vector3(0, S.up + 1.5, S.z);
           if (r.who === 'widow') f.seat = { clip: 'Idle_FoldArms_Loop', from: 0.3 * (i % 5), loop: true };
         });
+        s.wait(SPEAKS);
+        s.tell('tace', s.who('reader'));
+        s.tell('bread', s.who('reader'), () => move(VIEW.read, 3));
+        s.tell('kneel', s.who('reader'));
+        s.tell('only', s.who('widow'), () => {
+          move(VIEW.people, 1, VIEW.people);
+          const e = s.who('widow')!;
+          s.folk(e)!.seat = { clip: 'Idle_No_Loop', loop: true, blend: 0.25 };
+          e.perform();
+        });
+        s.tell('quiet', s.who('guard'));
+        s.tell('theft', s.who('reader'), () => move(VIEW.close, 5, VIEW.wide));
+        s.tell('knots', s.who('reader'), () => {
+          move(VIEW.last, 6, VIEW.knots);
+          turns = true;
+          reader.e.yaw = 1.2;
+          reader.sees = s.who('hangman')!.rig.pos('Head', new Vector3());
+        });
       },
       step(_, dt) {
         t += dt;
+        if (to === VIEW.rope && t > ROPE) move(VIEW.face, FACE - ROPE);
+        if (pulls === Infinity && !s.talks) {
+          pulls = t + NODS;
+        }
         cam();
-        if (!read && t > N.reads) {
-          read = true;
-          s.say('theft', s.who('reader'));
+        if (turns) {
+          const e = s.who('reader')!;
+          e.yaw += (1.75 - e.yaw) * (1 - Math.exp(-5 * dt));
         }
-        const man = s.who('hangman')!;
-        if (!pulled && t > N.lever - 0.55) {
+        const p = t - pulls,
+          at = (x: number) => p >= x && p - dt < x;
+        if (!pulled && p >= 0) {
           pulled = true;
-          s.folk(man)!.seat = undefined;
-          man.perform({ clip: 'Interact', from: 0.25, rate: 1, hold: true, to: 1.3, blend: 0.12 });
-          s.folk(man)!.seat = { clip: 'Interact', from: 1.3, to: 1.31, hold: true };
+          s.folk(man)!.seat = { clip: 'Idle_Loop', loop: true };
+          man.perform({ clip: 'Idle_Loop', loop: true, blend: 0.3 });
         }
-        if (t - dt < N.lever && t >= N.lever) w.onEvent('lever', man.pos, 1);
-        trap.set(soft((t - N.drops) / 0.16), soft((t - N.lever) / 0.3));
-        if (stand.falls < 0 && t > N.drops) {
+        if (at(LEVER)) w.onEvent('lever', man.pos, 1);
+        trap.set(soft((p - DROPS) / 0.16), soft((p - LEVER) / 0.3));
+        if (stand.falls < 0 && p > DROPS) {
           stand.falls = 0;
           w.onEvent('trap', h.pos, 1);
         }
-        if (t > N.dark) {
+        if (p > DARK) {
           s.black = true;
           s.dark = 1;
         }
-        if (t > N.over) s.go('night');
+        if (p > OVER) s.go('night');
       },
     };
   },

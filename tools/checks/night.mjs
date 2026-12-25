@@ -1,4 +1,4 @@
-// Night: she lies between the dead, gets up, the hangman lets go of his lantern and gives her knives back.
+// Night: she lies between the dead, gets up, the hangman lets go of his lantern, says how that can be, gives her knives back and takes her home.
 export const page = '&chapter=night&q=low';
 export const run = () => {
   const o = {},
@@ -15,11 +15,11 @@ export const run = () => {
       said.length = 0;
     },
     joints = ['Head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'pelvis'];
-  const play = f => {
+  const play = (n, f) => {
     start();
     const r = { up: h.pos.y, jump: 0, rises: -1, down: -1, armed: -1, near: 9, low: 9 };
     let was, went;
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < n; i++) {
       f?.(i);
       lab.step(1);
       const at = joints.map(j => h.rig.pos(j, new V()));
@@ -34,6 +34,7 @@ export const run = () => {
       if (r.armed < 0 && !W.bare) {
         r.armed = W.time;
         r.gap = man.pos.distanceTo(h.pos);
+        r.before = said.length;
       }
       if (r.down >= 0 && man.alive) r.near = Math.min(r.near, man.pos.distanceTo(h.pos));
     }
@@ -41,22 +42,33 @@ export const run = () => {
     r.free = !h.act;
     return r;
   };
-  o.still = play();
+  o.still = play(3000);
   o.said = said.slice();
   o.shown = [h.right.visible, h.left.visible];
   o.hungry = W.hunger.on;
-  o.again = play();
-  o.soon = play(i => h.wish.set(i > 100 && i < 200 ? 1 : 0, 0, 0));
-  h.pos.set(7, 0, 5.2);
-  h.vel.set(0, 0, 0);
-  lab.step(2);
-  const x = W.offer();
+  o.again = play(3000);
+  lab.step(700);
+  o.led = [man.pos.x, man.pos.z];
+  const home = () => {
+    h.pos.set(7, 0, 5.2);
+    h.vel.set(0, 0, 0);
+    lab.step(2);
+    return W.offer();
+  };
+  const x = home();
   o.offer = x?.text;
   x?.go();
   lab.step(120);
   o.next = s.next;
-  o.dead = play(i => i === 900 && man.hit({ dir: new V(0, 0, 1), damage: 999, knock: 1, bend: 1, clip: 'Hit_Chest' }));
+  // She walks off while he is talking
+  o.soon = play(1100, i => h.wish.set(i > 100 && i < 200 ? 1 : 0, 0, 0));
+  h.pos.set(3.5, 0, 4.5);
+  lab.step(700);
+  o.after = [man.pos.distanceTo(h.pos), W.bare];
+  o.early = home()?.text;
+  o.dead = play(1500, i => i === 900 && man.hit({ dir: new V(0, 0, 1), damage: 999, knock: 1, bend: 1, clip: 'Hit_Chest' }));
   o.gone = s.tale.dead.join();
+  o.alone = home()?.text;
   return o;
 };
 export const judge = (o, ok) => {
@@ -68,11 +80,23 @@ export const judge = (o, ok) => {
   ok('the hangman drops his lantern', r.lamp);
   ok('he comes up to her, and not into her', r.near > 0.85 && r.near < 1.6, `${r.near.toFixed(2)} m`);
   ok(
-    'he gives her the knives and says one line',
-    r.armed > r.down && o.said.join() === 'tied' && o.shown.every(x => x),
-    `${r.armed.toFixed(1)} s`,
+    'he says why she should be dead, why he helps, and what comes next',
+    o.said.join() === 'dead,loose,tied,sun,knives,home',
+    o.said.join(),
   );
+  ok(
+    'he gives her the knives when he says so',
+    r.armed > r.down && r.before === 5 && o.shown.every(x => x),
+    `${r.armed.toFixed(1)} s, after ${r.before} lines`,
+  );
+  ok('if she walks off he comes after her and goes on', o.after[0] < 1.7 && o.after[1], `${o.after[0].toFixed(2)} m`);
+  ok('nobody goes home before he has said it', o.early === undefined, o.early);
+  ok('then he leads the way', Math.hypot(o.led[0] - 7.2, o.led[1] - 5.4) < 1.6, o.led.map(x => x.toFixed(1)).join());
   ok('the same every time', JSON.stringify(o.again) === JSON.stringify(r));
-  ok('the way home leads to the den', o.offer === 'Go home' && o.next === 'den', `${o.offer} ${o.next}`);
-  ok('if she kills him she has them all the same, and he is gone from the den', o.dead.armed > 0 && o.gone === 'hangman', o.gone);
+  ok('the way home leads to the den', o.offer === 'Go home with the hangman' && o.next === 'den', `${o.offer} ${o.next}`);
+  ok(
+    'if she kills him she has them all the same, and he is gone from the den',
+    o.dead.armed > 0 && o.gone === 'hangman' && o.alone === 'Go home',
+    `${o.gone} ${o.alone}`,
+  );
 };

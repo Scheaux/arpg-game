@@ -12,6 +12,7 @@ const RUNS = 3.7,
 /** Somebody who does not fight: sits, stands around, walks where he is told, and runs when he has had enough. */
 export class Folk {
   readonly fights = false;
+  readonly peaceful = true;
   /** What he does where he belongs: sit, lean, talk */ seat?: Play;
   goal?: Vector3;
   pace = 1.3;

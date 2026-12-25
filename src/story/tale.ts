@@ -16,6 +16,7 @@ export interface Tale {
   knows: Friend[];
   /** How many of them she has emptied: that much stronger she is */ drained: number;
   /** Who got away from her. The drawing at the gate */ escaped: number;
+  /** She has been home since the gallows */ home: boolean;
   /** How often she has been out */ jobs: number;
   /** How she sets out: s she stays fed */ fed: number;
   /** She has just emptied somebody with a name: that lasts longer */ full: boolean;
@@ -29,6 +30,7 @@ const fresh = (): Tale => ({
     knows: ['hangman'],
     drained: 0,
     escaped: 0,
+    home: false,
     jobs: 0,
     fed: 0,
     full: false,

@@ -58,6 +58,9 @@ export class Inquisitor {
     this.stared = this.watches = false;
     this.mark.reset();
   }
+  /** Also once he is beaten */ get peaceful() {
+    return this.mood === 'waits' || this.mood === 'leaves' || this.mood === 'knees';
+  }
   private turn(m: Inquisitor['mood']) {
     this.mood = m;
     this.t = 0;

@@ -42,9 +42,17 @@ export const run = async () => {
     T.give(tale({ wonder: ['lookout'] })) - T.give(tale()),
     T.give(tale({ keeper: 'spared' })) - T.give(tale()),
   ];
+  // The first time: they say what she is here for, and only then is there anywhere to go
+  start({ jobs: 0, home: false, escaped: 0 });
+  o.black = [D.den.written({ ...first, jobs: 0, home: false }).join(), D.den.written(s.tale).length, s.tale.home];
+  o.wait = at(4.1, 0.8)?.text;
+  h.pos.set(3.4, 0, 0.9);
+  lab.step(2400);
+  o.first = said.slice();
+  o.where = at(4.1, 0.8)?.text;
   // Out with the cup
   start();
-  lab.step(400);
+  lab.step(1200);
   o.talk = said.slice();
   o.home = lab.enemies.map(e => e.alive);
   o.fell = lab.enemies.map(e => e.pos.distanceTo(e.home));
@@ -114,7 +122,14 @@ export const judge = (o, ok) => {
   ok('the truth changes what they give: the locksmith twice, the old woman nothing', o.worth[3] === 1 && o.worth[4] === -1);
   ok('whoever wonders gives nothing, and the gravekeeper gives too', o.worth[5] === -1 && o.worth[6] === 1);
   ok('they sit where they sit', o.home.every(x => x) && o.fell.every(d => d < 0.02), S(o.fell.map(d => +d.toFixed(3))));
-  ok('one line, and no more', o.talk.length === 1, o.talk.join());
+  ok('the first time it says on black whose house it is', o.black[0] === 'house' && o.black[1] === 0 && o.black[2], S(o.black));
+  ok(
+    'they tell her what the work is, who gets the blame and what the cup is for',
+    o.first.join() === 'lives,job,beast,cup',
+    o.first.join(),
+  );
+  ok('until then the door is just a door', o.wait === undefined && o.where === 'Go out to the graveyard', `${o.wait} ${o.where}`);
+  ok('after a job: what people say of the beast, and who paid', o.talk.join() === 'cart,pays', o.talk.join());
   ok(
     'she takes the cup and carries it out',
     o.steps[0] === 'Take the cup' && !o.steps[1] && o.steps[2] === 'Carry the cup out',

@@ -89,7 +89,7 @@ Everybody in this world knows what a thief is: somebody who hides, runs when see
 - **People do not take her for a danger.** The first guard who sees her does not call the others. He walks up with his weapon low, to take a thief by the collar. The others watch. When he falls, they fight in earnest.
 - **Every named enemy underestimates her in his own way,** and there is one moment in the fight at which he stops. That moment is what one remembers him by.
 - **When few are left, one may run.** The player can let him.
-- **Whoever got away swears that it was a beast,** because no thief fights like that. So the stronger she is, the better she is hidden. It can be seen: the drawing of the beast at the town gate gets bigger with everybody who escapes her, and looks less like her every time.
+- **Whoever got away swears that it was a beast,** because no thief fights like that. So the stronger she is, the better she is hidden. It can be seen: the drawing of the beast at the town gate gets bigger with everybody who escapes her, and looks less like her every time. It is a poster, "Beware the Beast", and also says how many have seen it.
 - Beasts and thralls do not think, and come at her at once. Fights with them stay as they are.
 
 It must never cost time: the guard is in reach within two seconds, and whoever strikes first loses nothing.
@@ -102,7 +102,7 @@ Five people live there. All but the hangman are dead on paper.
 
 | | Condemned for | In the den | When they know what she is |
 |---|---|---|---|
-| **The hangman** | Nothing. He is the one who ties the knots | Cuts them down and hides them | Has always known. **Hers he had tied properly** |
+| **The hangman** | Nothing. He is the one who ties the knots | Cuts them down and hides them | Has known since the night he cut her down. **Hers he had tied properly** |
 | **The old woman** | Forging the seals of all three churches | It is her guild. She decides who goes | Is dying, and asks to be turned |
 | **The clerk** | Taking from the Dawn's alms | Fetches the contracts. The only one who knows who pays | Goes to the Vigil to save the others. From where he stands he is right |
 | **The locksmith,** a woman | Opening a gate at night, to let people in | Opens doors | Offers her blood freely |
@@ -192,8 +192,8 @@ The round of the game: a slip in the den, out by day or by night, somebody with 
 
 ## The way through
 
-1. **Noon.** The first picture of the game is a rope. She stands under it in full sun, with a crowd before her and an inquisitor of the Vigil reading out: theft. The hangman pulls the lever. Dark.
-2. **Night.** She lies on a cart between dead people and gets up, as she does in every fight from then on. The hangman drops his lantern. Then he gives her back her knives. *"I tied that one properly."* The others in the den believe that he faked it, as he did theirs. The player knows better from the first minute, and only he does too.
+1. **Noon.** The first picture of the game is a rope. She stands under it in full sun, with a crowd before her and an inquisitor of the Vigil reading out what she has done: a loaf of bread, two candles from the altar, and she did not kneel when the bells rang. *"They hang her for bread?"* says a widow, and a guard tells her to be quiet. Then the inquisitor turns to the hangman: *"No loose knots today, hangman. I am watching you."* The lever. Dark.
+2. **Night.** She lies on a cart between dead people and gets up, as she does in every fight from then on. The hangman drops his lantern. He tells her that she was dead, that he ties loose knots for their people, that hers was a proper one because he was being watched, and that he is not going to ask. Then he gives her back her knives and takes her home. The others in the den believe that he faked it, as he did theirs. The player knows better from the first minute, and only he does too.
 3. **Contracts, in any order.** The first is the gravekeeper. What the player finds out first colours the rest.
 4. **The deal.** The inquisitor comes back alone. *"You hung very still. I have work for you."* If she destroys the other two churches, the Vigil strikes her off its list, and everybody in the den lives again on paper. It is an honest offer. It would also leave the Vigil alone in the world.
 5. **The slip with her on it.** It comes like any other, and names her. The word on it says which church. The handwriting is from the den.
@@ -219,7 +219,8 @@ No end is called the good one, and there are no points for good and evil.
 - It never stops a fight and never takes the keys away. Whoever only wants to fight misses nothing they need.
 - **She answers by what she does:** strike or turn away, let him run or not, carry the cup or pour it out.
 - Whatever a place or an enemy can show is not said.
-- The whole first part, up to the end of the first contract, needs about twenty lines. All text lies in one file.
+- The whole first part, up to the end of the first contract, needs about thirty lines. All text lies in one file.
+- **A line has to make sense to somebody who has not read this plan.** At first the hangman said only *"I tied that one properly"*, and nobody but its author knew what he meant.
 
 **What it sounds like**
 
@@ -232,7 +233,7 @@ No end is called the good one, and there are no points for good and evil.
 | A Chalice monk | *"Drink. Do not ask who from."* |
 | A Dawn sister | *"You need not kneel. We do that."* |
 | The gravekeeper | *"Nothing to steal here. Go home."* |
-| The hangman | *"I tied that one properly."* |
+| The hangman | *"Yours I tied properly. The inquisitor was watching me."* |
 | The clerk | *"Nobody asks who pays. That is what they pay for."* |
 | The locksmith | *"There is blood on your cuff. Other one."* |
 
@@ -310,9 +311,10 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 
 The way through: noon, night, den, graveyard, den, the inquisitor, den, and then the graveyard again in whatever state she has left it.
 
-- **Noon:** twelve seconds, in the sun, without a menu. It is dark 0.15 s after the trapdoor opens. E shortens it.
-- **Night:** she gets up as in every fight. If she kills the hangman she has her knives all the same, and nobody at the hearth.
-- **The den** has no meter, and says nothing about what anything costs:
+- **Noon:** not half a minute, in the sun, without a menu. First her face and who she is, then what she has done, then what she sees over her own shoulder: the people. Then the square, and at the end the three on the scaffold. The camera moves with the words and not with a clock, so a line can be changed without counting seconds. It is dark 0.15 s after the trapdoor opens. E shortens it at any time.
+- **The poster** (`poster.ts`, `tools/checks/poster.mjs`) is drawn when the place is built, like a woodcut: black shapes with light cut into them. Nine who got away make the beast as big as it gets.
+- **Night:** she gets up as in every fight. The hangman says his six lines while she stands before him, comes after her if she walks off, and leads the way when he has done. There is no going home before that. If she kills the hangman she has her knives all the same, and nobody at the hearth.
+- **The den** has no meter, and says nothing about what anything costs. The first time they tell her what there is to do, that it has to look like a beast, and what the cup is for; until then the door does nothing:
   - Three or more who give: she stays fed. One or two: 150 s. Whoever wonders gives nothing.
   - Coming home gives at most one of them something to think about: the clerk if she fed on the gravekeeper, the locksmith if she fed on somebody else, the lookout if three or more got away, the old woman from the second job on. Drinking the cup at the table is seen too.
   - Then the talk stops as she comes in, the chamber is barred, and one of them does not take his head off her. If she leaves it at that, he is gone the next time. The clerk goes to the Vigil.
@@ -321,6 +323,8 @@ The way through: noon, night, den, graveyard, den, the inquisitor, den, and then
   - The old woman dies in her sleep after four jobs unless she has been turned.
 - **The graveyard** by day has guards on the bridge and people in the chapel, by night beasts. She can go home once it is decided and nobody is after her within 8 m. Fed on the gravekeeper, she sets out fed for 300 s the next time.
 - **The deal:** taking the paper is a yes, a blow or walking away from him is a no. He fights with sword and pistol. The shot takes a second to aim, costs a third of her, and after the first one that hits he looks at his pistol. On his knees he is hers to decide over, as the gravekeeper was. After a no the guards fight in earnest from the start, after a yes they leave her alone unless she begins.
+
+**Whoever leaves her alone has a yellow line around him** when she points at him, everybody else a red one: her people, the crowd, guards under a truce, the inquisitor as long as he waits, the gravekeeper as long as he digs. It turns red the moment he turns on her. Blows and skills never look for one of the yellow ones by themselves, only if she points at him, though a blade still cuts whoever stands in its way. `Fight.peaceful()`, `tools/checks/neutral.mjs`.
 
 What is not built: what comes after the deal (the other two churches, the slip with her name), and the hunters.
 

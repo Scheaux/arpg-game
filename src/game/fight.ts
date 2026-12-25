@@ -53,6 +53,7 @@ export class Fight {
   /** Those with a name think for themselves. fights: the dead go for them too */ readonly minds: {
     e: Enemy;
     fights: boolean;
+    /** He does not touch her unless she begins */ readonly peaceful?: boolean;
     step(w: World, dt: number): void;
     reset(): void;
     sync?(): void;
@@ -86,6 +87,10 @@ export class Fight {
       e.hold = !e.alive && w.hero.pos.distanceTo(e.home) < F.back;
     });
     this.spread(w, dt);
+  }
+  /** He leaves her alone as long as she leaves him alone. */
+  peaceful(e: Enemy) {
+    return e.kind.id === 'guard' ? this.guards.peaceful(e) : !!this.minds.find(m => m.e === e)?.peaceful;
   }
   /** The living closest to one of the dead, if that is not her. */
   private other(w: World, e: Enemy) {

@@ -177,7 +177,7 @@ export class World {
     this.throwTrail.clear();
     this.parts?.reset();
     this.enemies.forEach(e => e.reset());
-    this.hero.poise.foe = this.nearest(this.hero.pos)?.pos ?? null;
+    this.beware();
     this.hero.reset();
     for (const s of this.skills) {
       s.pool.reset();
@@ -201,10 +201,14 @@ export class World {
     } else if ((w.left -= real) > 1e-6) return;
     this.want = undefined;
   }
-  /** The living thrall closest to a point. */
+  /** Whom she has to watch out for: that decides how she stands. */
+  beware() {
+    this.hero.poise.foe = this.nearest(this.hero.pos)?.pos ?? null;
+  }
+  /** The living enemy closest to a point. Not somebody who leaves her alone. */
   nearest(at: Vector3) {
     let e: Enemy | null = null;
-    for (const x of this.enemies) if (x.alive && (!e || x.pos.distanceTo(at) < e.pos.distanceTo(at))) e = x;
+    for (const x of this.enemies) if (x.alive && (!e || x.pos.distanceTo(at) < e.pos.distanceTo(at)) && !this.fight.peaceful(x)) e = x;
     return e;
   }
   cast(e: Enemy, S: Skill) {
@@ -287,7 +291,7 @@ export class World {
     let best = 1e9,
       e: Enemy | null = null;
     for (const x of this.enemies) {
-      if (!x.alive) continue;
+      if (!x.alive || this.fight.peaceful(x)) continue; // whoever leaves her alone has to be pointed at
       const d = x.pos.clone().sub(h.pos).setY(0),
         l = d.length();
       if (l > SEEK) continue;
@@ -346,7 +350,7 @@ export class World {
     this.stepChase(dt);
     if (h.hp < HURT.health && !h.down && (h.sound += dt) > HURT.rest) h.hp = Math.min(HURT.health, h.hp + HURT.heal * dt);
     this.pain *= Math.exp(-5 * real);
-    h.poise.foe = this.nearest(h.pos)?.pos ?? null;
+    this.beware();
     h.step(dt);
     if (dt > 0 && !still) this.walk();
     if (this.level && !h.casting && !h.act?.lifted) this.level.solve(h.pos);

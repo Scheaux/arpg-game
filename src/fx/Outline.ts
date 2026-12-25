@@ -22,15 +22,19 @@ const flat = (r: number, g: number) => {
   m.colorNode = vec3(r, g, 0);
   return m;
 };
+/** Whoever is after her, and whoever leaves her alone */
+export const RED = new Vector3(1.15, 0.028, 0.016),
+  YELLOW = new Vector3(1.1, 0.68, 0.035);
 const v = new Vector3(),
   size = new Vector2();
-/** A red line around one character, always equally thin on screen. His silhouette is drawn into a picture of its own; the line is wherever that is close by but not there. Costs nothing without a target. */
+/** A line around one character, red or yellow, always equally thin on screen. His silhouette is drawn into a picture of its own; the line is wherever that is close by but not there. Costs nothing without a target. */
 export class Outline {
   private mask = new RenderTarget(16, 16, { format: RGFormat });
   private scene = new Scene();
   private him = flat(1, 0);
   private front = flat(0, 1);
   private on = uniform(0);
+  /** What colour it has right now */ readonly tone = uniform(RED.clone());
   private px = uniform(new Vector2());
   private box = uniform(new Vector4());
   private of: Object3D | null = null;
@@ -75,14 +79,16 @@ export class Outline {
       );
       return e;
     })() as any;
-    return mix(picture, vec3(1.15, 0.028, 0.016), edge);
+    return mix(picture, this.tone as any, edge);
   }
-  /** who: the character to mark, or null. others: may stand in front of him and then hide the line. Call before the picture is drawn. */
-  sync(r: WebGPURenderer, camera: PerspectiveCamera, dt: number, who: Object3D | null, others: Object3D[]) {
+  /** who: the character to mark, or null. tone: the colour it is to have. others: may stand in front of him and then hide the line. Call before the picture is drawn. */
+  sync(r: WebGPURenderer, camera: PerspectiveCamera, dt: number, who: Object3D | null, others: Object3D[], tone = RED) {
+    const now = this.tone.value as Vector3;
     if (who && who !== this.of) {
       this.of = who;
       this.on.value = 0;
-    }
+      now.copy(tone);
+    } else if (who) now.lerp(tone, 1 - Math.exp(-14 * dt)); // he changes his mind
     this.on.value = Math.min(1, Math.max(0, (this.on.value as number) + (who ? dt / 0.07 : -dt / 0.1)));
     const him = this.of;
     if (!him || !this.on.value) {

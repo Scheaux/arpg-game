@@ -17,6 +17,8 @@ type Seat = keyof typeof SEATS;
 const seat = (f: Friend): Seat => (f === 'keeper' ? 'buried' : f),
   friend = (who: string) => (who === 'buried' ? 'keeper' : who) as Friend;
 
+/** She comes back from the gallows. A tale that was begun before there was `home` has her out already */
+const first = (t: Tale) => !t.home && !t.jobs;
 /** Where she goes when she leaves the house. */
 export const job = (t: Tale): ChapterId => (t.keeper && !t.deal ? 'deal' : 'grave');
 /** Time goes by: whoever wondered and was left to it has drawn his own conclusions. The old woman has not got long. */
@@ -45,6 +47,7 @@ export const den: Chapter = {
   look: t => (t.hour === 'day' ? 'denday' : 'den'),
   start: [3.75, ROOM.door[1] + 0.25, -Math.PI / 2],
   mantle: false,
+  written: t => (first(t) ? ['house'] : []),
   cast: t => home(t).map(f => ({ who: seat(f), at: [...SEATS[seat(f)]] }) as Role),
   play(s) {
     const w = s.world,
@@ -64,7 +67,8 @@ export const den: Chapter = {
       empty = false,
       quiet = false,
       said = false,
-      runs = false;
+      runs = false,
+      /** They have yet to tell her what there is to do */ news = false;
     const people = () => s.cast.map((r, i) => [friend(r.who), w.enemies[i]] as [Friend, Enemy]).filter(([, e]) => e.alive);
     const put = () => {
       const on = has ? hand : undefined;
@@ -78,6 +82,8 @@ export const den: Chapter = {
     /** Everybody who does not know better is out of the door */
     const fright = () => {
       runs = true;
+      news = false;
+      s.hush();
       for (const [f, e] of people()) if (!s.tale.knows.includes(f)) s.folk(e)?.flee();
     };
     const out = () => {
@@ -121,6 +127,10 @@ export const den: Chapter = {
     /** Who talks, who is silent and who does not take his eyes off her */
     const still = () => {
       quiet = s.tale.wonder.length > 0;
+      if (quiet) {
+        s.hush();
+        news = false;
+      }
       for (const [f, e] of people()) {
         const folk = s.folk(e)!,
           doubts = s.tale.wonder.includes(f);
@@ -159,7 +169,10 @@ export const den: Chapter = {
     };
     w.offers.unshift(() => {
       if (s.next || h.act || w.bare) return;
-      if (near(door, REACH.door)) return has ? { text: 'Carry the cup out', go: out } : { text: 'Go out', go: out };
+      if (near(door, REACH.door) && !news)
+        return has
+          ? { text: 'Carry the cup out', go: out }
+          : { text: job(s.tale) === 'grave' ? 'Go out to the graveyard' : 'Go out', go: out };
       if (has) return { text: 'Drink', go: drink };
       if (near(window, REACH.window) && !runs) {
         const day = s.tale.hour === 'day';
@@ -192,6 +205,8 @@ export const den: Chapter = {
       reset() {
         t = 0;
         has = said = runs = false;
+        news = first(s.tale);
+        s.tale.home = true;
         empty = give(s.tale) === 0;
         w.fight.guards.truce = true;
         const k = Math.min(1, give(s.tale) / 5);
@@ -217,12 +232,22 @@ export const den: Chapter = {
           one = (f: Friend, id: LineId) => {
             const p = here.find(p => p[0] === f);
             if (p) s.say(id, p[1]);
-            return !!p;
+          },
+          tell = (f: Friend, id: LineId, then?: () => void) => {
+            const p = here.find(p => p[0] === f);
+            if (p) s.tell(id, p[1], then);
           };
         if (s.tale.wonder.includes('locksmith')) one('locksmith', 'cuff');
         else if (quiet) return;
-        else if (s.tale.jobs && s.tale.escaped) one('lookout', 'cart');
-        else if (!s.tale.jobs) one('clerk', 'pays');
+        else if (s.tale.jobs) {
+          if (s.tale.escaped) tell('lookout', 'cart');
+          if (s.tale.jobs === 1) tell('clerk', 'pays');
+        } else if (news) {
+          tell('lookout', 'lives');
+          tell('oldwoman', 'job');
+          tell('clerk', 'beast', () => (news = false));
+          tell('locksmith', 'cup');
+        }
       },
     };
   },

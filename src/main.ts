@@ -70,7 +70,7 @@ import { type Enemy } from './game/Enemy';
 import { HUNGER } from './game/hunger';
 import { HURT } from './game/fall';
 import { Target } from './game/Target';
-import { Outline } from './fx/Outline';
+import { Outline, RED, YELLOW } from './fx/Outline';
 import { DT, World, bindMaterials } from './game/World';
 import { IMPALE } from './game/impale';
 import { CutMode } from './CutMode';
@@ -375,6 +375,7 @@ if (stage) {
     late() {
       stage.reset();
       play.reset();
+      world.beware();
       hero.settled();
     },
     step(w, dt) {
@@ -976,7 +977,15 @@ function draw() {
   casting.sync();
   pieces.sync(renderer);
   stains.sync(renderer);
-  outline.sync(renderer, camera, marking, target.now?.group ?? null, [hero.group, hero.cloak.mesh]);
+  const who = target.now;
+  outline.sync(
+    renderer,
+    camera,
+    marking,
+    who?.group ?? null,
+    [hero.group, hero.cloak.mesh],
+    who && world.fight.peaceful(who) ? YELLOW : RED,
+  );
   scaler?.before();
   if (!blind) pipe.render();
 }
