@@ -74,6 +74,10 @@ export class Settings {
     if (weak) {
       const slow = document.getElementById('slow')!;
       slow.hidden = false;
+      // npm start is no help to somebody who plays it on the web
+      if (!import.meta.env.DEV)
+        slow.textContent =
+          'This browser uses a slow graphics chip. If the computer has a faster one, the game looks and runs better on that.';
       slow.title = gpuName;
     }
   }
