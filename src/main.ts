@@ -3,73 +3,37 @@ import {
   Color,
   Frustum,
   Group,
-  Matrix4,
-  DirectionalLight,
-  FogExp2,
-  HemisphereLight,
   InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   Object3D,
   PCFShadowMap,
   PerspectiveCamera,
   Plane,
-  PlaneGeometry,
-  PMREMGenerator,
-  PointLight,
   Raycaster,
-  RenderPipeline,
   Scene,
   SkeletonHelper,
-  SpotLight,
   Vector2,
   Vector3,
   WebGPURenderer,
 } from 'three/webgpu';
-import {
-  Fn,
-  builtinAOContext,
-  exp,
-  float,
-  fog,
-  max,
-  min,
-  mix,
-  mrt,
-  normalView,
-  pass,
-  positionView,
-  positionWorld,
-  screenUV,
-  smoothstep,
-  time,
-  uniform,
-  uv,
-  vec2,
-  vec3,
-  vec4,
-} from 'three/tsl';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
-import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { Ahead, forget as free } from './Ahead';
 import { ClipBank } from './anim/pose';
 import { loadCharTextures, taceMaterials } from './fx/characters';
 import { Hair, solidOf } from './fx/Hair';
 import { Mantle, netOf } from './fx/Mantle';
+import { RED, YELLOW } from './fx/Outline';
+import { Picture } from './fx/Picture';
 import { HIP, Skirt, Worn } from './fx/Skirt';
-import { floorMaterial } from './fx/materials';
 import { Assassin, RUN } from './game/Assassin';
-import { Cast, type Role, filesOf, lives } from './game/cast';
+import { Cast, type Role, filesOf } from './game/cast';
 import { type Enemy } from './game/Enemy';
 import { HUNGER } from './game/hunger';
 import { HURT } from './game/fall';
 import { Target } from './game/Target';
-import { Outline, RED, YELLOW } from './fx/Outline';
 import { DT, World, bindMaterials } from './game/World';
 import { IMPALE } from './game/impale';
 import { CutMode } from './CutMode';
@@ -88,216 +52,199 @@ import { Pieces, plane, within } from './gore/Pieces';
 import { Physics, loadPhysics } from './gore/physics';
 import { Bleed } from './gore/Bleed';
 import { Stains } from './gore/Stains';
-import { cloud1, heroAt } from './looks/kit';
-import { LOOKS, envScene } from './looks/looks';
-import { DISC, nightSky } from './looks/sky';
-import { CHAPTERS, keep, kept, open } from './story/chapters';
-import { type ChapterId, Stage } from './story/stage';
+import type { Level } from './game/Level';
+import { LOOKS } from './looks/looks';
+import { ROOM, Scenery } from './looks/Scenery';
+import { CHAPTERS, type Goal, address, keep, kept } from './story/chapters';
+import { type Chapter, type ChapterId, Stage } from './story/stage';
 import { LINES, type Line } from './story/lines';
-import { forget, load, save } from './story/tale';
+import { type Tale, forget, load, save } from './story/tale';
 import { title } from './story/title';
-import { Q, Scaler, useWebGL } from './quality';
+import { Scaler, canvas, gl as context, useWebGL } from './quality';
 
 const params = new URLSearchParams(location.search),
   test = params.has('test'),
-  /** The plain address, or ?menu */ atMenu = params.has('menu') || !['test', 'chapter', 'look', 'foes', 'skill'].some(k => params.has(k)),
-  /** The story: ?chapter=noon. Without it, and without the menu, it is the test room */ chapterId = params.get(
-    'chapter',
-  ) as ChapterId | null,
-  chapter = atMenu ? title : chapterId ? CHAPTERS[chapterId] : undefined,
-  tale = load(),
-  settings = new Settings(document.getElementById('settings')!);
-if (params.has('hour')) tale.hour = params.get('hour') === 'day' ? 'day' : 'night';
-/** Out of the game: a window that stays open must not go on drawing it */
-const leave = () => {
-  halt();
-  exit(() => open());
-};
-let halt = () => {};
-const begin = () => {
-    forget();
-    keep('noon');
-    open('noon');
-  },
-  left = kept(),
-  entries: Entry[] = atMenu
-    ? [
-        ...(left ? [{ name: 'Continue', go: () => open(left) }] : []),
-        left ? { name: 'New story', go: begin, sure: 'Forget the old one and begin again?' } : { name: 'Start the story', go: begin },
-        { name: 'Test room', go: () => open({ look: 'room' }) },
-        { name: 'Settings', go: () => menu.toggle() },
-        { name: 'Exit', go: leave },
-      ]
-    : [
-        { name: 'Go on', go: () => menu.hide() },
-        { name: 'Settings', go: () => menu.toggle() },
-        { name: 'Main menu', go: () => open() },
-        { name: 'Exit', go: leave },
-      ],
-  menu = new Menu(atMenu ? 'Tace' : chapter ? 'The story' : 'Test room', entries, atMenu);
-const veil = document.getElementById('veil')!;
-if (chapter) {
+  blind = params.has('blind'); // everything runs but the picture is left out: how checks work on machines without a graphics card
+/** Where the page begins: the plain address and ?menu are the main menu, ?chapter=noon is the story, the rest is the test room */
+const begins: Goal =
+  params.has('menu') || !['test', 'chapter', 'look', 'foes', 'skill'].some(k => params.has(k))
+    ? undefined
+    : ((params.get('chapter') as ChapterId | null) ?? { look: params.get('look') ?? ROOM, foes: params.get('foes') ?? undefined });
+const settings = new Settings(document.getElementById('settings')!),
+  menu = new Menu(),
+  veil = document.getElementById('veil')!,
+  loading = document.createElement('span');
+loading.id = 'wait';
+loading.textContent = 'Loading';
+
+// The place she is in. travel() goes to another one, and nothing below asks for a new page
+let destination: Goal,
+  /** The story, or what is behind the main menu. Without it, it is the test room */ chapter: Chapter | undefined,
+  tale: Tale,
+  foes = 'thralls',
+  stage: Stage | undefined,
+  atMenu = false,
+  /** Where she begins, and the line from there to the first of them */ START = new Vector3(),
+  AXIS = 0,
+  faces: number | undefined,
+  rooms: Level['floor'] = [],
+  place: Place;
+
+/** What can be chosen, and what is written on black, before anything is there. */
+function announce(to: Goal, t: Tale) {
+  destination = to;
+  atMenu = to === undefined;
+  chapter = atMenu ? title : typeof to === 'string' ? CHAPTERS[to] : undefined;
+  tale = t;
+  foes = (typeof to === 'object' && to.foes) || 'thralls';
+  const left = kept(),
+    entries: Entry[] = atMenu
+      ? [
+          ...(left ? [{ name: 'Continue', go: () => go(left) }] : []),
+          left ? { name: 'New story', go: begin, sure: 'Forget the old one and begin again?' } : { name: 'Start the story', go: begin },
+          { name: 'Test room', go: () => go({ look: ROOM }) },
+          { name: 'Settings', go: () => menu.toggle() },
+          { name: 'Exit', go: () => leaveGame() },
+        ]
+      : [
+          { name: 'Go on', go: () => menu.hide() },
+          { name: 'Settings', go: () => menu.toggle() },
+          { name: 'Main menu', go: () => go(undefined) },
+          { name: 'Exit', go: () => leaveGame() },
+        ];
+  menu.fill(atMenu ? 'Tace' : chapter ? 'The story' : 'Test room', entries, atMenu);
+  veil.style.opacity = chapter ? '1' : '0';
+  veil.replaceChildren();
+  if (chapter) document.body.dataset.story = atMenu ? 'title' : (to as string);
+  else delete document.body.dataset.story;
   // it is black until everything is there, and sometimes there is something to read
-  document.body.dataset.story = atMenu ? 'title' : chapterId!;
-  veil.style.opacity = '1';
-  for (const id of chapter.written?.(tale) ?? []) {
+  for (const id of chapter?.written?.(t) ?? []) {
     const p = document.createElement('p');
     p.textContent = (LINES[id] as Line).text;
     veil.append(p);
   }
+  if (atMenu) menu.show();
 }
-if (atMenu) menu.show();
-const loading = document.createElement('span');
-loading.id = 'wait';
-loading.textContent = 'Loading';
-if (!atMenu && !test) document.body.append(loading);
-const lookId = chapter?.look(tale) ?? params.get('look') ?? 'room',
-  look = LOOKS[lookId]; // 'room' is the plain test room and has none
-const blind = params.has('blind'); // everything runs but the picture is left out: how checks work on machines without a graphics card
-const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: useWebGL });
+/** Where to, if somebody was faster than the game */ let asked: { to: Goal } | undefined,
+  /** She is somewhere. undefined: there is no game yet */ here: boolean | undefined,
+  /** Whatever is written on black has been read */ enough = () => {};
+const go = (to: Goal) => {
+    if (here) return void travel(to);
+    // the menu is there before the game is, and also while something is to be read
+    asked = { to };
+    menu.hide(true);
+    menu.shut = true;
+    veil.style.opacity = '1';
+    if (here === undefined) document.body.append(loading);
+    enough();
+  },
+  begin = () => {
+    forget();
+    keep('noon');
+    go('noon');
+  };
+/** Out of the game: a window that stays open must not go on drawing it */
+const leaveGame = () => {
+  halt();
+  exit(() => location.replace(address(undefined)));
+};
+let halt = () => {};
+{
+  const t = load();
+  if (params.has('hour')) t.hour = params.get('hour') === 'day' ? 'day' : 'night';
+  announce(begins, t);
+  if (!atMenu && !test) document.body.append(loading);
+}
+
+const renderer = new WebGPURenderer({
+  canvas,
+  context: context ?? undefined,
+  antialias: false,
+  powerPreference: 'high-performance',
+  forceWebGL: useWebGL,
+} as any);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
 renderer.toneMapping = ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
 document.body.prepend(renderer.domElement);
 await renderer.init();
 
 const scene = new Scene();
 scene.background = new Color(0x07080b);
-scene.fog = new FogExp2(0x07080b, 0.038);
-scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.24;
-const camera = new PerspectiveCamera(30, innerWidth / innerHeight, 0.5, 80);
-let sun: DirectionalLight | undefined,
-  tick = (_t: number, _f: Vector3) => {};
-/** What goes darker with world.dim, and by how much of itself at most */
-const lamps: [light: { intensity: number }, most: number][] = [];
-let dim = 0,
-  full: number[] = [];
-if (look) {
-  const k = look.key,
-    [sky, gnd, hi] = look.hemi,
-    root = new Group();
-  scene.background = new Color(look.bg);
-  scene.fog = null;
-  scene.environment.dispose();
-  scene.environment = new PMREMGenerator(renderer).fromScene(envScene(look), 0.03).texture;
-  scene.environmentIntensity = look.env.i;
-  const d = positionView.length(),
-    low = smoothstep(look.lowTop, 0, max(positionWorld.y, 0))
-      .mul(cloud1(positionWorld.xz.mul(0.3).add(time.mul(0.05))).add(0.1))
-      .mul(look.low); // thin everywhere, thicker near the ground. Counted from 9 m, so the fight itself stays clear
-  const sunL = new DirectionalLight(k.color, k.i),
-    rl = new DirectionalLight(look.rim.color, look.rim.i),
-    hemi = new HemisphereLight(sky, gnd, hi);
-  if (look.moonlit) scene.backgroundNode = nightSky();
-  const air = vec3(...new Color(look.bg).toArray());
-  scene.fogNode = fog(air as any, float(1).sub(exp(max(d.sub(9), 0).mul(low.add(look.fog)).negate())));
-  sun = sunL;
-  sun.castShadow = true;
-  const c = sun.shadow.camera;
-  c.left = c.bottom = -12;
-  c.right = c.top = 12;
-  c.near = 1;
-  c.far = 46;
-  sun.shadow.mapSize.set(Q.shadow, Q.shadow);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.025;
-  sun.shadow.radius = k.soft;
-  sun.shadow.autoUpdate = false; // redrawn once per frame in draw(), not again for the reflection
-  rl.position.set(...look.rim.from);
-  scene.add(sun, sun.target, rl, hemi, root);
-  renderer.toneMappingExposure = look.grade.exposure;
-  const build = await look.build(root),
-    aura = new PointLight(look.aura.color, look.aura.i * 1.7, 11, 1.35);
-  scene.add(aura);
-  lamps.push([sunL, 0.8], [rl, 0.7], [hemi, 0.6], [aura, 0.55]);
-  tick = (t, f) => {
-    build(t, f);
-    const at = cutter.active ? cutter.spot : hero.pos;
-    (heroAt.value as Vector3).copy(at);
-    aura.position.set(at.x + 0.5, 2.9, at.z + 1.5);
-  };
-} else {
-  const floor = new Mesh(new PlaneGeometry(80, 80).rotateX(-Math.PI / 2), floorMaterial());
-  floor.receiveShadow = true;
-  scene.add(floor);
-}
-if (!look) scene.add(new HemisphereLight(0x6f86ad, 0x1a120c, 0.34));
-const key = new SpotLight(0xffc595, 340, 26, 0.62, 0.75, 1.7);
-key.position.set(-5.5, 8.5, 5);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-key.shadow.bias = -0.0004;
-key.shadow.normalBias = 0.02;
-key.shadow.camera.near = 2;
-key.shadow.radius = 4;
-if (!look) scene.add(key, key.target);
-const rim = new DirectionalLight(0x8fb0ff, 3.1);
-rim.position.set(6, 6, -8);
-if (!look) scene.add(rim);
+const camera = new PerspectiveCamera(30, innerWidth / innerHeight, 0.5, 80),
+  scenery = new Scenery(renderer, scene);
 
-/** Who is there: ?foes=guards. The thralls if nothing is said */
-const FOES: Record<string, { name: string; cast: Role[]; /** Where she begins */ start?: [x: number, z: number] }> = {
-    thralls: {
-      name: 'Thralls',
-      cast: ([[0, 0, 0], [3.4, -2.2, 0.5], [-3.6, -1.8, -0.4], ...(look?.level?.spawns ?? [])] as [number, number, number][]).map(at => ({
+/** Who can be in the test room: ?foes=guards. The thralls if nothing is said */
+type Company = {
+  name: string;
+  cast(level?: Level): Role[];
+  /** Where she begins */ start?(level?: Level): [x: number, z: number] | undefined;
+};
+const FOES: Record<string, Company> = {
+  thralls: {
+    name: 'Thralls',
+    cast: level =>
+      ([[0, 0, 0], [3.4, -2.2, 0.5], [-3.6, -1.8, -0.4], ...(level?.spawns ?? [])] as [number, number, number][]).map(at => ({
         who: 'thrall',
         at,
       })),
-    },
-    guards: {
-      name: 'Guards',
-      cast: [
-        { who: 'guard', at: [0.6, 0.2, 0.5], band: 0 },
-        { who: 'guard', at: [2.3, -1.3, -0.9], band: 0, torch: true },
-        { who: 'guard', at: [-0.4, -2.2, 0.5], band: 0 },
-        ...((look?.level?.spawns ?? []).map((at, i) => ({ who: 'guard', at, band: i < 2 ? 1 : 2, torch: i % 2 === 1 })) as Role[]),
-      ],
-    },
-    beasts: {
-      name: 'Beasts',
-      cast: ([[1.5, -1.5, 0], [-3.2, -4, 0.4], ...(look?.level?.spawns.slice(0, 4) ?? [])] as [number, number, number][]).map(at => ({
+  },
+  guards: {
+    name: 'Guards',
+    cast: level => [
+      { who: 'guard', at: [0.6, 0.2, 0.5], band: 0 },
+      { who: 'guard', at: [2.3, -1.3, -0.9], band: 0, torch: true },
+      { who: 'guard', at: [-0.4, -2.2, 0.5], band: 0 },
+      ...((level?.spawns ?? []).map((at, i) => ({ who: 'guard', at, band: i < 2 ? 1 : 2, torch: i % 2 === 1 })) as Role[]),
+    ],
+  },
+  beasts: {
+    name: 'Beasts',
+    cast: level =>
+      ([[1.5, -1.5, 0], [-3.2, -4, 0.4], ...(level?.spawns.slice(0, 4) ?? [])] as [number, number, number][]).map(at => ({
         who: 'beast',
         at,
       })),
-    },
-    keeper: {
-      name: 'Gravekeeper',
-      ...(look?.level?.spawns.length
-        ? {
-            start: [31.5, 0.4],
-            cast: [
-              { who: 'keeper', at: [42.3, 2.2, Math.PI / 2] },
-              ...look.level.spawns.slice(0, 4).map(at => ({ who: 'thrall', at }) as Role),
-            ],
-          }
-        : {
-            cast: [
-              { who: 'keeper', at: [0, 0, 0] },
-              { who: 'thrall', at: [7, -6, 0.5] },
-              { who: 'thrall', at: [-7, -6, -0.4] },
-            ],
-          }),
-    },
   },
-  foes = params.get('foes') ?? 'thralls',
-  begins = chapter?.start,
-  { cast, start } = chapter ? { cast: chapter.cast(tale), start: begins!.slice(0, 2) } : (FOES[foes] ?? FOES.thralls);
-// an empty house: the rest of the game always has somebody to look at, however far away
-if (!cast.length) cast.push({ who: 'hanged', at: [0, -40, 0] });
+  keeper: {
+    name: 'Gravekeeper',
+    start: level => (level?.spawns.length ? [31.5, 0.4] : undefined),
+    cast: level =>
+      level?.spawns.length
+        ? [{ who: 'keeper', at: [42.3, 2.2, Math.PI / 2] }, ...level.spawns.slice(0, 4).map(at => ({ who: 'thrall', at }) as Role)]
+        : [
+            { who: 'keeper', at: [0, 0, 0] },
+            { who: 'thrall', at: [7, -6, 0.5] },
+            { who: 'thrall', at: [-7, -6, -0.4] },
+          ],
+  },
+};
+/** Whom she meets there. An empty house: the rest of the game always has somebody to look at, however far away */
+function castOf(level?: Level): Role[] {
+  const all = chapter ? chapter.cast(tale) : (FOES[foes] ?? FOES.thralls).cast(level);
+  return all.length ? all : [{ who: 'hanged', at: [0, -40, 0] }];
+}
 const L = new GLTFLoader(),
-  files = filesOf([...cast, { who: 'thrall', at: [0, 0, 0] }]),
-  [[clipsG, heroG, props, ...folk], tex] = await Promise.all([
-    Promise.all(
-      ['enemy_and_clips', 'tace', 'props', ...files, ...(lives(cast) ? ['people_clips'] : [])].map(n => L.loadAsync(`assets/${n}.glb`)),
-    ),
-    loadCharTextures(),
-    loadPhysics(),
-  ]),
-  models = Object.fromEntries(files.map((f, i) => [f, folk[i].scene]));
-const bank = new ClipBank(clipsG.scene, [...clipsG.animations, ...(folk[files.length]?.animations ?? [])]);
+  files = new Map<string, Promise<GLTF>>(),
+  file = (n: string) => {
+    let f = files.get(n);
+    if (!f) files.set(n, (f = L.loadAsync(`assets/${n}.glb`)));
+    return f;
+  },
+  models: Record<string, Object3D> = {},
+  /** Fetches whoever is meant */ people = (all: Pick<Role, 'who'>[]) =>
+    Promise.all(filesOf(all).map(async f => (models[f] = (await file(f)).scene)));
+const [tex, clipsG, peopleG, heroG, props] = await Promise.all([
+  loadCharTextures(),
+  file('enemy_and_clips'),
+  file('people_clips'),
+  file('tace'),
+  file('props'),
+  people([{ who: 'thrall' }]),
+  loadPhysics(),
+]);
+const bank = new ClipBank(clipsG.scene, [...clipsG.animations, ...peopleG.animations]);
 
 const steel = props.scene.getObjectByName('Dagger')!;
 steel.traverse(o => {
@@ -316,25 +263,12 @@ const ghostSrc = clone(heroG.scene),
     return new Worn([hair, new Skirt(rig, HIP, hers('Rag')), mantle]);
   });
 bindMaterials(heroG.scene, hers);
-const casting = new Cast(bank, tex, models, scene),
-  enemies = cast.map((r, i) => casting.make(r, i));
-const world = new World(scene, hero, enemies, steel.clone(), ghostSrc, look?.level),
-  START = start ? new Vector3(start[0], 0, start[1]) : new Vector3(-4.3, 0, 2.7),
-  AXIS = start ? Math.atan2(START.x - enemies[0].home.x, START.z - enemies[0].home.z) : Math.atan2(START.x, START.z);
-casting.wake(world);
-const solid = new Physics(scene, DT),
+const casting = new Cast(bank, tex, models),
+  world = new World(scene, hero, steel.clone(), ghostSrc),
+  { enemies } = world;
+const solid = new Physics(DT),
   pieces = new Pieces(scene, models.thrall, enemies, solid),
-  rooms = look?.level?.floor ?? [[-10, 10, -10, 10]],
-  stains = new Stains(
-    [0, 1, 2, 3].map(k => (k % 2 ? Math.max : Math.min)(...rooms.map(f => f[k])) + (k % 2 ? 1.2 : -1.2)) as [
-      number,
-      number,
-      number,
-      number,
-    ],
-  );
-for (const e of enemies)
-  if (e.kind.id !== 'thrall' && !pieces.knows(e.kind.id)) pieces.add(e.kind.id, models[filesOf([cast[enemies.indexOf(e)]])[0]]);
+  stains = new Stains();
 scene.add(stains.walls);
 pieces.bleed = new Bleed(stains, world.blood, solid, (x, z) =>
   rooms.some(([a, b, c, d]) => x > a - 0.6 && x < b + 0.6 && z > c - 0.6 && z < d + 0.6),
@@ -343,126 +277,18 @@ world.parts = pieces;
 pieces.bleed.pieces = pieces;
 pieces.onDrop = (n, at, power) => world.onEvent(n, at, power);
 pieces.onSplit = s => world.skills.forEach(k => k.split?.(s));
-for (const e of enemies) {
-  e.onReset = () => pieces.restore(e, true);
-  e.onDie = h => pieces.collapse(e, h);
-}
 {
   const f = new Frustum(),
     m = new Matrix4();
   pieces.seen = p => f.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).containsPoint(p);
 }
-if (!chapter && foes === 'thralls') enemies[0].homeYaw = AXIS;
-hero.after = dt => world.feed.pose(dt);
-{
-  const minds = world.fight.guards;
-  for (const e of enemies) if (e.kind.id === 'guard') e.easy = () => minds.easy(e);
-}
 function resetAll() {
   hero.pos.copy(START);
-  hero.yaw = begins?.[2] ?? AXIS + Math.PI;
+  hero.yaw = faces ?? AXIS + Math.PI;
   world.reset();
 }
-const stage =
-  chapter &&
-  new Stage(
-    world,
-    cast,
-    tale,
-    o => scene.add(o),
-    on => dress(on),
-  );
-if (stage) {
-  const play = chapter!.play(stage);
-  stage.onLeave = (to, t) => {
-    if (!live || test) return;
-    save(t);
-    keep(to);
-    open(to);
-  };
-  world.scenes.push({
-    reset() {},
-    late() {
-      stage.reset();
-      play.reset();
-      world.beware();
-      hero.settled();
-    },
-    step(w, dt) {
-      stage.step(dt);
-      play.step(w, dt);
-      stage.look();
-    },
-  });
-}
 let live = false; // the game is played, and not wound to some moment
-resetAll();
-
-// Post: ambient occlusion only darkens indirect light, then bloom, a cold/warm grade and a vignette.
-const pre = pass(scene, camera);
-pre.transparent = false;
-pre.setMRT(mrt({ output: normalView }));
-const depth = pre.getTextureNode('depth'),
-  nrm = pre.getTextureNode(),
-  aoP = ao(depth, nrm, camera);
-aoP.resolutionScale = 0.5;
-aoP.radius.value = 0.45; // the depth pre-pass only runs if occlusion or light shafts use it
-const main = pass(scene, camera, { samples: Q.msaa });
-const aoClean = (denoise(aoP.getTextureNode(), { depth, normal: nrm, camera }) as any).getTextureNode();
-if (Q.ao) main.contextNode = builtinAOContext(aoClean.sample(screenUV).r);
-const col = main.getTextureNode(),
-  pulse = uniform(0);
-const G = look?.grade ?? { sat: 0.9, shadow: [0.9, 0.97, 1.12], high: [1.06, 1, 0.93], bloom: 0.5, vignette: 0.8, contrast: 1 };
-let lit: any = col.rgb;
-if (look?.rays && sun && Q.rays) {
-  const R = godrays(depth as any, camera, sun as any);
-  R.raymarchSteps.value = 32;
-  R.density.value = 7 * look.rays;
-  R.maxDensity.value = 0.8;
-  R.distanceAttenuation.value = 1.2;
-  lit = lit.add(
-    (bilateralBlur(R.getTextureNode() as any) as any).r
-      .mul(look.moonlit ? DISC.mul(0.38) : (vec3(...new Color(look.key.color).toArray()) as any))
-      .mul(0.16 * look.rays),
-  );
-}
-if (G.contrast !== 1) lit = lit.div(0.18).max(1e-5).pow(G.contrast).mul(0.18);
-const gl = lit.dot(vec3(0.2126, 0.7152, 0.0722)),
-  graded = mix(vec3(gl), lit, G.sat).mul(
-    mix(vec3(...(G.shadow as [number, number, number])), vec3(...(G.high as [number, number, number])), smoothstep(0, 0.5, gl)),
-  );
-const vig = smoothstep(1.05, 0.3, screenUV.sub(0.5).length().mul(1.25))
-  .mul(G.vignette)
-  .add(1 - G.vignette);
-/** What glows: the average around each place, and the brighter one point is the less it counts. Otherwise a glint on wet stone that is one pixel wide lights up half the screen in one frame and is gone in the next. */
-const step = uniform(new Vector2(1 / 400, 1 / 300)),
-  bright = Fn(() => {
-    const sum = vec3(0).toVar(),
-      all = float(0).toVar();
-    for (const x of [-1, 0, 1])
-      for (const y of [-1, 0, 1]) {
-        const c: any = min(max((col as any).sample(uv().add(step.mul(vec2(x, y)))).rgb, 0), 3), // the moon in a puddle is hundreds of times brighter than white and would fog the whole screen
-          w = float(1).div(
-            c
-              .dot(vec3(0.2126, 0.7152, 0.0722))
-              .mul(2)
-              .add(1),
-          );
-        sum.addAssign(c.mul(w));
-        all.addAssign(w);
-      }
-    return vec4(sum.div(all), 1);
-  }),
-  glow = bloom(bright() as any, G.bloom * 1.25, 0.55, 0.7);
-glow.smoothWidth.value = 0.5; // it fades in: nothing begins to glow from one frame to the next
-const pipe = new RenderPipeline(renderer);
-const outline = new Outline();
-pipe.outputNode = outline.over(
-  graded
-    .add((glow as any).rgb)
-    .mul(vig)
-    .add(vec3(0.3, 0.01, 0.006).mul(pulse).mul(float(1).sub(vig))),
-);
+const picture = new Picture(renderer, scene, camera, scenery);
 
 // Camera
 const impale = world.skills.find(s => s instanceof Impale)!;
@@ -532,7 +358,9 @@ function goal() {
           .setY(0)
       : want.lerpVectors(hero.pos, f.pos, 0.5).setY(0);
 }
-for (const k of ['close', 'side', 'back']) cams[k].off.applyAxisAngle(new Vector3(0, 1, 0), AXIS); // these three are framed relative to the attack line
+/** Three of them are framed relative to the attack line */
+const straight = ['close', 'side', 'back'].map(k => [cams[k].off, cams[k].off.clone()] as const),
+  line = () => straight.forEach(([off, from]) => off.copy(from).applyAxisAngle(new Vector3(0, 1, 0), AXIS));
 function snap() {
   focus.copy(goal());
   far = 1;
@@ -587,16 +415,7 @@ function aimCamera(dt: number) {
   camera.lookAt(aimed);
   camera.updateProjectionMatrix();
   if (cutter.active) cutter.aim();
-  key.position.set(focus.x - 5.5, 8.5, focus.z + 5);
-  key.target.position.set(focus.x, 0.5, focus.z);
-  if (sun) {
-    sun.target.position.set(Math.round(focus.x), 0, Math.round(focus.z));
-    sun.position
-      .set(...look.key.from)
-      .normalize()
-      .multiplyScalar(22)
-      .add(sun.target.position);
-  }
+  scenery.aim(focus);
 }
 /** Replays the skill from zero to t, so scrubbing backwards is exact. */
 function seek(t: number) {
@@ -615,8 +434,7 @@ function advance() {
 }
 // What can be heard. The game only says what happens; nothing of this reaches back into it
 const sound = new Mixer(),
-  news: { name: string; until: number; at: Vector3; power: number; who?: Enemy }[] = [],
-  place = new Place(sound, spot, PLACES[look ? lookId : 'room']);
+  news: { name: string; until: number; at: Vector3; power: number; who?: Enemy }[] = [];
 const caption = new Caption(document.getElementById('say')!),
   talk = new Talk(() => stage?.more());
 world.onSay = id => {
@@ -740,30 +558,32 @@ function input() {
       e.turn(Math.atan2(hero.pos.x - e.pos.x, hero.pos.z - e.pos.z), 1.6, DT);
 }
 
-for (const [id, name] of [
-  ...Object.entries(LOOKS)
-    .filter(([, l]) => !l.story)
-    .map(([k, l]) => [k, l.name]),
-  ['room', 'Test room'],
-]) {
-  const b = document.createElement('button');
-  b.textContent = name;
-  b.setAttribute('aria-pressed', String(id === (look ? lookId : 'room')));
-  b.onclick = () => go('look', id);
-  document.getElementById('look')!.append(b);
-}
-/** The same address with something else in it */
-function go(key: string, value: string) {
-  const q = new URLSearchParams(location.search);
-  q.set(key, value);
-  location.replace(location.pathname + '?' + q);
-}
-for (const [id, { name }] of Object.entries(FOES)) {
-  const b = document.createElement('button');
-  b.textContent = name;
-  b.setAttribute('aria-pressed', String(id === foes));
-  b.onclick = () => go('foes', id);
-  document.getElementById('foes')!.append(b);
+/** Which place, and who is in it */
+const spots = [...Object.entries(LOOKS).flatMap(([k, l]) => (l.story ? [] : [[k, l.name]])), [ROOM, 'Test room']],
+  picks: [button: HTMLButtonElement, on: () => boolean][] = [];
+for (const [box, all, is, to] of [
+  ['look', spots, () => scenery.id, (look: string) => ({ look, foes })],
+  ['foes', Object.entries(FOES).map(([id, f]) => [id, f.name]), () => foes, (foes: string) => ({ look: scenery.id, foes })],
+] as const)
+  for (const [id, name] of all) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.onclick = () => {
+      b.blur();
+      go(to(id));
+    };
+    document.getElementById(box)!.append(b);
+    picks.push([b, () => is() === id]);
+  }
+/** What was chosen in the test room. The story has its own ideas */ let brave = false,
+  bloodlust = 'off';
+/** Whether they fight, and whether she is hungry, here and now */
+function rules() {
+  fights = !!chapter || brave;
+  world.fight.on = lab.mode === 'play' && fights;
+  if (chapter) return;
+  world.hunger.on = bloodlust !== 'off';
+  world.hunger.left = world.hunger.start = bloodlust === 'fed' ? HUNGER.lasts : 0;
 }
 for (const [id, name] of [
   ['fight', 'Fight back'],
@@ -774,8 +594,8 @@ for (const [id, name] of [
   b.textContent = name;
   b.dataset.v = id;
   const set = () => {
-    fights = id === 'fight';
-    world.fight.on = lab.mode === 'play' && fights;
+    brave = id === 'fight';
+    rules();
     box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   };
   b.onclick = () => {
@@ -795,8 +615,8 @@ for (const [id, name] of [
     box = document.getElementById('hunger')!;
   b.textContent = name;
   const set = () => {
-    world.hunger.on = id !== 'off';
-    world.hunger.left = world.hunger.start = id === 'fed' ? HUNGER.lasts : 0;
+    bloodlust = id;
+    rules();
     box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   };
   b.onclick = () => {
@@ -807,18 +627,20 @@ for (const [id, name] of [
   box.append(b);
   if ((params.get('hunger') ?? (test ? null : localStorage.getItem('hunger')) ?? 'off') === id) set();
 }
-if (chapter) fights = true;
 settings.onChange = () => {
   world.gore = settings.gore;
   sound.volume = settings.volume;
   if (stage) stage.waits = settings.waits && !test;
 };
 settings.onChange();
+/** Graphics can only change with a new page. The story goes on where it is, and is drawn like that from the next place on */
+let redraw = false;
 settings.onQuality = () => {
-  if (chapter) return; // the story goes on where it is, and is drawn like that from the next place on
   const q = new URLSearchParams(location.search);
   q.delete('q');
-  location.replace(location.pathname + (q.size ? '?' + q : ''));
+  history.replaceState(null, '', location.pathname + (q.size ? '?' + q : ''));
+  redraw = true;
+  if (!chapter) location.reload();
 };
 document.getElementById('esc')!.onclick = () => menu.show();
 document.getElementById('skip')!.onclick = () => stage?.skip?.();
@@ -838,12 +660,13 @@ menu.onOpen = on => {
     if (document.hidden) sound.hush();
   });
 }
-const skel = [hero, ...enemies].map(a => {
-  const s = new SkeletonHelper(a.group as Object3D);
-  s.visible = false;
-  scene.add(s);
-  return s;
-});
+/** Their bones, once somebody wants to see them */ let skel: SkeletonHelper[] = [];
+function bones(on: boolean) {
+  if (on && !skel.length) {
+    skel = [hero, ...enemies].map(a => new SkeletonHelper(a.group as Object3D));
+    scene.add(...skel);
+  } else if (!on) for (const s of skel.splice(0)) (s.removeFromParent(), s.dispose());
+}
 const bar = new SkillBar(document.getElementById('skills')!, world);
 let last = performance.now(),
   acc = 0,
@@ -859,11 +682,12 @@ function dress(on: boolean) {
 }
 const skip = document.getElementById('skip')!;
 function frame(now: number) {
-  const dtReal = now - last,
+  if (!here) return ahead.turn(); // she is on her way, and it is black
+  const dtReal = Math.max(0, now - last), // a frame that had to wait still says when it was meant to be
     dt = Math.min(0.05, dtReal / 1000);
   last = now;
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
-  skel.forEach(s => (s.visible = lab.skeleton));
+  if (!!skel.length !== lab.skeleton) bones(lab.skeleton);
   hero.cloak.mesh.visible = !cutter.active;
   if (mantle.mesh.visible !== lab.mantle) dress(lab.mantle);
   /** Behind the main menu it goes on, behind the other one it does not */
@@ -895,13 +719,16 @@ function frame(now: number) {
     target.look(over && !menu.open && !stage?.open ? ray.ray : null, enemies);
   } else target.clear();
   marking = dt;
+  ahead.turn();
   if (playing) caption.step(dt * lab.speed);
   listen(playing);
   draw();
   if (!test) scaler!.frame(dtReal);
   if (lab.mode === 'play') bar.update();
   lab.update(fps, target.now ?? hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
+  if (leaving) void travel(...leaving);
 }
+/** The story goes on somewhere else, as soon as this frame is done */ let leaving: [to: ChapterId, t: Tale] | undefined;
 let marking = 0;
 /** Hands what happened in this frame to the sound. Left and right are where it is on the screen, loudness is how far it is from her. */
 function listen(playing: boolean) {
@@ -918,33 +745,23 @@ function listen(playing: boolean) {
 /** How something at that place reaches her. */
 function spot(at: Vector3) {
   const far = at.distanceTo(hero.pos),
-    dull = far > 3 && !!look?.level && !look.level.clear(hero.pos, at.clone().lerp(hero.pos, 0.6 / far)), // not the wall he stands against
+    { level } = scenery,
+    dull = far > 3 && !!level && !level.clear(hero.pos, at.clone().lerp(hero.pos, 0.6 / far)), // not the wall he stands against
     s = at.clone().project(camera);
   return { side: Math.max(-0.7, Math.min(0.7, (s.z > 1 ? -s.x : s.x) * 0.7)), near: Math.max(0, 1 - Math.max(0, far - 3) / 15) ** 2, dull };
 }
 let scaler: Scaler | undefined;
-/** The glow is as wide and as fine as ever, however many points the picture has got at the moment. */
-function halo(px: number) {
-  const k = (0.5 * (scaler?.top ?? px)) / px;
-  glow.setResolutionScale(k);
-  step.value.set(1 / (innerWidth * px * k), 1 / (innerHeight * px * k));
-}
+const halo = (px: number) => picture.halo(px, scaler?.top ?? px);
 function draw() {
   aimCamera(0);
-  pulse.value = world.shake + world.pain * 0.5 + 0.22 * Math.max(0, 1 - hero.hp / HURT.health / 0.35);
-  tick(world.time, focus);
-  if (world.dim !== dim) {
-    if (!dim) full = lamps.map(([l]) => l.intensity);
-    dim = world.dim < 0.004 ? 0 : world.dim;
-    lamps.forEach(([l, most], i) => (l.intensity = full[i] * (1 - most * dim)));
-  }
-  if (sun) sun.shadow.needsUpdate = true;
+  picture.pulse.value = world.shake + world.pain * 0.5 + 0.22 * Math.max(0, 1 - hero.hp / HURT.health / 0.35);
+  scenery.tick(world.time, focus, cutter.active ? cutter.spot : hero.pos, world.dim);
   world.sync();
   casting.sync();
   pieces.sync(renderer);
   stains.sync(renderer);
   const who = target.now;
-  outline.sync(
+  picture.outline.sync(
     renderer,
     camera,
     marking,
@@ -953,7 +770,238 @@ function draw() {
     who && world.fight.peaceful(who) ? YELLOW : RED,
   );
   scaler?.before();
-  if (!blind) pipe.render();
+  if (!blind) picture.render();
+}
+/** Everything that is there, one time, though nobody sees it: what is not on the screen yet, or only during a skill. */
+function rehearse() {
+  world.sync();
+  casting.sync();
+  pieces.sync(renderer);
+  stains.sync(renderer);
+  picture.outline.sync(renderer, camera, 1, hero.group, []); // for what is held in a hand: not everybody has something
+  picture.outline.sync(renderer, camera, 1, enemies[0].group, [hero.group, hero.cloak.mesh]);
+  scenery.tick(world.time, focus, hero.pos, 0);
+  const hidden: Object3D[] = [],
+    culled: Object3D[] = [],
+    empty: InstancedMesh[] = [],
+    look = (o: Object3D) => {
+      if ((o as any).isLight || (o as any).isLine) return;
+      const many = o as InstancedMesh;
+      if (many.isInstancedMesh && !many.count) empty.push(many);
+      if (!o.visible) {
+        o.visible = true;
+        hidden.push(o);
+      }
+      if (o.frustumCulled) {
+        o.frustumCulled = false;
+        culled.push(o);
+      }
+      for (const c of o.children) look(c);
+    };
+  // the other places are there as well, and they are not in this picture
+  for (const o of scene.children) if (o.visible || !o.userData.apart) look(o);
+  for (const o of empty) o.count = 1;
+  if (!blind) picture.render();
+  for (const o of empty) o.count = 0;
+  for (const o of hidden) o.visible = false;
+  for (const o of culled) o.frustumCulled = true;
+  picture.outline.clear();
+}
+
+/** She comes to a place: its stones and its light, then its people, then what happens there. */
+async function arrive() {
+  const to = chapter?.look(tale) ?? (destination as { look: string }).look;
+  await scenery.enter(to in LOOKS ? to : ROOM);
+  if (story && chapter && here !== undefined) await ahead.hurry(needs(destination));
+  const { level } = scenery,
+    cast = castOf(level);
+  await people(cast);
+  picture.enter(scenery.look);
+  rooms = level?.floor ?? [[-10, 10, -10, 10]];
+  world.here = new Group();
+  world.here.name = 'here';
+  scene.add(world.here);
+  casting.enter(world.here);
+  world.enter(
+    cast.map((r, i) => casting.make(r, i)),
+    level,
+  );
+  casting.wake(world);
+  const start = chapter ? chapter.start : (FOES[foes] ?? FOES.thralls).start?.(level),
+    first = enemies[0];
+  if (start) START.set(start[0], 0, start[1]);
+  else START.set(-4.3, 0, 2.7);
+  AXIS = start ? Math.atan2(START.x - first.home.x, START.z - first.home.z) : Math.atan2(START.x, START.z);
+  faces = chapter?.start[2];
+  line();
+  solid.enter([scenery.root, world.here]);
+  const edge = (k: number) => (k % 2 ? Math.max : Math.min)(...rooms.map(f => f[k])) + (k % 2 ? 1.2 : -1.2);
+  stains.enter([edge(0), edge(1), edge(2), edge(3)]);
+  cast.forEach((r, i) => {
+    const e = enemies[i];
+    pieces.add(e.kind.id, models[filesOf([r])[0]]);
+    e.onReset = () => pieces.restore(e, true);
+    e.onDie = h => pieces.collapse(e, h);
+    if (e.kind.id === 'guard') e.easy = () => world.fight.guards.easy(e);
+  });
+  if (!chapter && foes === 'thralls') first.homeYaw = AXIS;
+  place = new Place(sound, spot, PLACES[scenery.id]);
+  stage = chapter && new Stage(world, cast, tale, o => world.here.add(o), dress);
+  if (stage) perform(chapter!, stage);
+  settings.onChange();
+  for (const [b, on] of picks) b.setAttribute('aria-pressed', String(on()));
+  rules();
+  resetAll();
+  snap();
+}
+/** What happens in a chapter goes along with the world. */
+function perform(c: Chapter, s: Stage) {
+  const play = c.play(s);
+  s.onLeave = (to, t) => {
+    if (!live || test) return;
+    save(t);
+    keep(to);
+    leaving = [to, t];
+  };
+  world.scenes.push({
+    reset() {},
+    late() {
+      s.reset();
+      play.reset();
+      world.beware();
+      hero.settled();
+    },
+    step(w, dt) {
+      s.step(dt);
+      play.step(w, dt);
+      s.look();
+    },
+  });
+}
+/** Everybody there has taken his place: from here on it is the player's. */
+function open() {
+  if (chapter) lab.mantle = chapter.mantle;
+  else record();
+  seek(0);
+  dress(lab.mantle);
+  if (chapter || !(test || params.has('skill'))) lab.setMode('play', true);
+  menu.shut = false;
+}
+/** Nothing of where she was is left. */
+function leave() {
+  cutter.leave();
+  hero.group.visible = true;
+  lab.fresh();
+  bones(false);
+  const was = world.here;
+  world.leave();
+  pieces.enter();
+  was.removeFromParent();
+  free(was, m => !borrowed.has(m.geometry));
+  sound.hush();
+  caption.clear();
+  talk.show(undefined);
+  target.clear();
+  picture.outline.clear();
+  document.getElementById('skip')!.hidden = true;
+  keys.clear();
+  held = ran = false;
+  click = null;
+  stage = leaving = undefined;
+}
+/** Shapes that come out of a file belong to everybody who looks like that */
+const borrowed = { has: (g: unknown) => Object.values(models).some(m => shapes(m).has(g)) },
+  known = new WeakMap<Object3D, Set<unknown>>(),
+  shapes = (m: Object3D) => {
+    let s = known.get(m);
+    if (!s) {
+      known.set(m, (s = new Set()));
+      m.traverse(o => s!.add((o as Mesh).geometry));
+    }
+    return s;
+  };
+
+/** What has to be there before she can go: the place, everybody she may meet, and what they hold. */
+function needs(to: Goal) {
+  const c = to === undefined ? title : typeof to === 'string' ? CHAPTERS[to] : undefined;
+  if (c) return [...c.places.map(p => 'place:' + p), 'things', ...c.people.map(w => 'who:' + w)];
+  return [];
+}
+const blink = () => new Promise<void>(r => (document.hidden ? setTimeout(r) : requestAnimationFrame(() => setTimeout(r))));
+/** She goes somewhere else. It is dark for as long as it takes, and that is not long: everything has been got ready while she was here. */
+async function travel(to: Goal, t = load()) {
+  if (!here) return;
+  if (redraw) return location.replace(address(to));
+  const from = scenery.id,
+    began = performance.now(),
+    /** The test room has lamps of its own: another set of shaders, and none of the others may be under way */
+    lamps = (typeof to === 'object' && !(to.look in LOOKS)) !== !scenery.look;
+  here = false;
+  Object.assign(window, { ready: false });
+  history.replaceState(null, '', address(to));
+  menu.hide(true);
+  sound.hush();
+  announce(to, t);
+  menu.shut = true;
+  veil.style.opacity = '1';
+  await blink();
+  const late = setTimeout(() => atMenu || document.body.append(loading), lamps ? 0 : 400);
+  leave();
+  if (lamps) await ahead.rest();
+  await arrive();
+  if (lamps && !blind) await picture.prepare(renderer);
+  seek(0.3);
+  rehearse();
+  ahead.keep(lamps);
+  open();
+  draw();
+  clearTimeout(late);
+  loading.remove();
+  trips.push({ from, to: scenery.id, ms: performance.now() - began });
+  await proceed(began);
+}
+/** It goes on from here, once she has read what is written there. In the meantime the next places are got ready. */
+async function proceed(began: number) {
+  Object.assign(window, { ready: true });
+  prepare();
+  await read(began);
+  last = performance.now();
+  acc = 0;
+  if (!chapter) veil.style.opacity = '0';
+  here = true;
+  const next = asked;
+  asked = undefined;
+  if (next) await travel(next.to);
+}
+/** For the checks: how long it was dark each time */ const trips: { from: string; to: string; ms: number }[] = [];
+/** What is written there wants to be read before it goes on. */
+async function read(began: number) {
+  if (test || !veil.firstChild) return;
+  await (settings.waits
+    ? more()
+    : new Promise<void>(r => {
+        enough = r;
+        setTimeout(r, Math.max(0, 5000 - (performance.now() - began)));
+      }));
+}
+/** Off: this page only wants to see one place, or nothing at all */ const story = !test && !blind;
+const ahead = new Ahead({
+  renderer,
+  scene,
+  picture,
+  scenery,
+  casting,
+  pieces,
+  calm: () => atMenu,
+  fetch: async who => void (await people([{ who }])),
+});
+/** Everything the story may still need, the next chapter first. */
+function prepare() {
+  if (!story || !chapter) return;
+  const all = Object.keys(CHAPTERS) as ChapterId[],
+    i = all.indexOf(typeof destination === 'string' ? destination : (kept() ?? 'noon'));
+  ahead.on = true;
+  ahead.want([...all.slice(i), ...all.slice(0, i)].flatMap(id => [...needs(id), 'shine', ...CHAPTERS[id].people.map(w => 'cut:' + w)]));
 }
 scaler = new Scaler(
   px => {
@@ -968,7 +1016,32 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   halo(scaler!.px);
 });
-// The first cut would otherwise stall while its shaders are built and the browser still runs the slicer unoptimised: practise on one thrall and draw him once, unseen.
+
+/** Somebody who has chosen already begins there, and what is behind the menu is not got ready first. */
+function chosen() {
+  if (!asked) return false;
+  const { to } = asked;
+  asked = undefined;
+  history.replaceState(null, '', address(to));
+  announce(to, load());
+  return true;
+}
+chosen();
+// The first place. From the main menu on everything else is fetched and built beside it, so that only small things are left to do later
+const later =
+  story && chapter
+    ? Promise.all([
+        ...Object.values(CHAPTERS).flatMap(c => c.places.map(p => scenery.build(p))),
+        people(Object.values(CHAPTERS).flatMap(c => c.people.map(who => ({ who })))),
+      ])
+    : undefined;
+await arrive();
+while (chosen()) {
+  leave();
+  await arrive();
+}
+if (!blind) await scenery.light(camera);
+// The first cut would otherwise stall while its shaders are built and the browser still runs the slicer unoptimised: practise on one of each kind and draw him once, unseen.
 seek(0);
 {
   const p = new Vector3(),
@@ -991,53 +1064,22 @@ seek(0);
     pieces.cut(e, plane(p, n.set(0.2, 1, 0.1)));
     focus.copy(e.pos).setY(0);
   }
-  if (!blind) await renderer.compileAsync(scene, camera);
+  if (!blind) await picture.prepare(renderer);
   draw();
   for (const e of one) pieces.restore(e);
 }
-if (!chapter) record();
-// The same for everything that is not on screen yet, or only during the skill: one unseen picture of the whole level with nothing left out.
 const nextFrame = () => Promise.race([new Promise(requestAnimationFrame), new Promise(r => setTimeout(r, 120))]); // three draws the scene once per browser frame at most; a hidden tab has none
 await nextFrame();
 seek(0.3);
-stains.splash(enemies[0].pos.clone().setY(1), new Vector3(0, 0, 1), 0.3, 1);
-world.sync();
-stains.sync(renderer);
-outline.sync(renderer, camera, 1, enemies[0].group, [hero.group, hero.cloak.mesh]);
-tick(world.time, focus);
-{
-  const hidden: Object3D[] = [],
-    culled: Object3D[] = [],
-    empty: InstancedMesh[] = [];
-  scene.traverse(o => {
-    if ((o as any).isLight || (o as any).isLine) return;
-    const many = o as InstancedMesh;
-    if (many.isInstancedMesh && !many.count) empty.push(many);
-    if (!o.visible) {
-      o.visible = true;
-      hidden.push(o);
-    }
-    if (o.frustumCulled) {
-      o.frustumCulled = false;
-      culled.push(o);
-    }
-  });
-  if (sun) sun.shadow.needsUpdate = true;
-  for (const o of empty) o.count = 1;
-  if (!blind) pipe.render();
-  for (const o of empty) o.count = 0;
-  for (const o of hidden) o.visible = false;
-  for (const o of culled) o.frustumCulled = true;
-}
+stains.splash(hero.pos.clone().setY(1), new Vector3(0, 0, 1), 0.3, 1);
+stains.spot([hero.pos.x, hero.pos.z, 0.1, 0.1, 0, 1, 1]);
+rehearse();
 await (renderer.backend as any).device?.queue.onSubmittedWorkDone();
+await later;
 await nextFrame();
-outline.clear();
-seek(0);
-if (chapter) {
-  lab.mantle = chapter.mantle;
-  dress(chapter.mantle);
-}
-if (chapter || !(test || params.has('skill'))) lab.setMode('play');
+ahead.keep(true);
+if (chapter) ahead.done(['place:' + scenery.id]);
+open();
 loading.remove();
 /** Puts Continue under what is written on black, and waits for it. */
 function more() {
@@ -1055,8 +1097,13 @@ function more() {
     };
     addEventListener('keydown', on);
     addEventListener('pointerdown', on);
+    enough = () => {
+      menu.hide(true);
+      on(new Event('enough'));
+    };
   });
 }
+here = false;
 Object.assign(window, {
   lab: {
     cutter,
@@ -1064,7 +1111,7 @@ Object.assign(window, {
     casting,
     stains,
     target,
-    outline,
+    outline: picture.outline,
     plane,
     within,
     cams,
@@ -1078,22 +1125,29 @@ Object.assign(window, {
     enemies,
     ui: lab,
     sound,
-    place,
     menu,
     settings,
-    level: look?.level,
-    stage,
+    scenery,
+    ahead,
+    trips,
+    get place() {
+      return place;
+    },
+    get level() {
+      return scenery.level;
+    },
+    get stage() {
+      return stage;
+    },
     camera,
     renderer,
+    /** Goes to a chapter, to { look, foes }, or without anything to the main menu */ go: travel,
     step: (n: number) => {
       for (let i = 0; i < n; i++) advance();
     },
   },
-  ready: true,
 });
 if (!test) {
-  // what is written there wants to be read before it goes on
-  if (veil.firstChild) await (settings.waits ? more() : new Promise(r => setTimeout(r, Math.max(0, 5000 - performance.now()))));
   renderer.setAnimationLoop(frame);
   halt = () => {
     renderer.setAnimationLoop(null);
@@ -1102,3 +1156,4 @@ if (!test) {
   };
   void sound.load();
 }
+await proceed(0);

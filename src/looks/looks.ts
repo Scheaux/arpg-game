@@ -1,11 +1,9 @@
 import { BackSide, BufferAttribute, Color, Group, Mesh, MeshBasicMaterial, Scene, SphereGeometry, Vector3 } from 'three/webgpu';
 import { Level } from '../game/Level';
-import { vec3 } from 'three/tsl';
 import { LEVEL, buildCastle } from './castle';
-import { HOUSE, buildDen, buildDenDay } from './den';
+import { HOUSE, buildDen } from './den';
 import { SQUARE, SQUARE_NIGHT, buildSquare, buildSquareNight } from './gallows';
-import type { RGB } from './kit';
-import { HAZE } from './sky';
+import type { Built, RGB } from './kit';
 
 /** A look is a place: its stones, its light, its fog and its colours. Everything worth tuning is in these tables. */
 export interface Grade { exposure: number; sat: number; shadow: RGB; high: RGB; bloom: number; vignette: number; /** >1 deepens the darks */ contrast: number }
@@ -13,25 +11,26 @@ export interface Look {
   name: string; line: string; bg: number; /** fog per metre, and extra fog lying low */ fog: number; low: number; lowTop: number;
   env: { sky: number; mid: number; ground: number; i: number }; hemi: [number, number, number];
   /** main light: direction it comes from, colour, strength */ key: { from: RGB; color: number; i: number; soft: number }; rim: { from: RGB; color: number; i: number };
-  /** visible light shafts, 0 = none */ rays: number; /** soft light that follows the hero so she always reads against the dark */ aura: { color: number; i: number }; grade: Grade; /** the sky above it is the night sky */ moonlit?: boolean; /** Only the story goes there */ story?: boolean; level?: Level; build(root: Group): Promise<(t: number, focus: Vector3) => void>;
+  /** visible light shafts, 0 = none */ rays: number; /** soft light that follows the hero so she always reads against the dark */ aura: { color: number; i: number }; grade: Grade; /** the sky above it is the night sky */ moonlit?: boolean; /** Only the story goes there */ story?: boolean; level?: Level;
+  /** Mist, if there is any */ haze?: RGB; /** Its own stones. The same place at another hour shares them */ build(root: Group): Promise<Built>; day?: boolean;
 }
 /** The moonlight of every night: violet, as dark as it may be without losing her */
 const NIGHT = {
-  bg: 0x0d0c13, fog: .02, low: .03, lowTop: 1.2, moonlit: true, env: { sky: 0x706b94, mid: 0x3e3b54, ground: 0x07060a, i: .6 }, hemi: [0x706b94, 0x0c0b10, .42] as [number, number, number], rim: { from: [.8, .45, -.4] as RGB, color: 0xc8beee, i: 1.7 },
+  haze: [.0436, .0399, .08] as RGB, bg: 0x0d0c13, fog: .02, low: .03, lowTop: 1.2, moonlit: true, env: { sky: 0x706b94, mid: 0x3e3b54, ground: 0x07060a, i: .6 }, hemi: [0x706b94, 0x0c0b10, .42] as [number, number, number], rim: { from: [.8, .45, -.4] as RGB, color: 0xc8beee, i: 1.7 },
   grade: { exposure: 1.2, sat: .66, shadow: [.967, .933, 1.147] as RGB, high: [1.013, .98, 1.04] as RGB, bloom: .55, vignette: .85, contrast: 1.1 },
 }, MOON = 0xc8beee;
 
 export const LOOKS: Record<string, Look> = {
   castle: {
     ...NIGHT, name: 'Church', line: 'Ruined chapel, bridge over the mist, graves under a violet moon', level: LEVEL,
-    key: { from: [-.34, .64, -.68], color: MOON, i: 5, soft: 2.2 }, rays: .45, aura: { color: 0xf3ecf2, i: 8.5 }, build: root => buildCastle(root, HAZE),
+    key: { from: [-.34, .64, -.68], color: MOON, i: 5, soft: 2.2 }, rays: .45, aura: { color: 0xf3ecf2, i: 8.5 }, build: buildCastle,
   },
   // the same place in the sun
   castleday: {
     name: 'Castle by day', line: 'The chapel, the bridge and the graves at noon', bg: 0x93a3ae, fog: .014, low: .012, lowTop: 1.2, level: LEVEL, story: true,
     env: { sky: 0xb4c8dc, mid: 0x8d8778, ground: 0x3a342a, i: .8 }, hemi: [0xbcd2ea, 0x5b4e3c, 1.15],
     key: { from: [-.3, .85, .42], color: 0xffe6bd, i: 10, soft: 1.4 }, rim: { from: [.8, .45, -.4], color: 0xcfe0f2, i: .9 }, rays: 0, aura: { color: 0xfff2dc, i: 1.2 },
-    grade: { exposure: .95, sat: .82, shadow: [.95, 1, 1.07], high: [1.04, 1.01, .95], bloom: .25, vignette: .45, contrast: 1.08 }, build: root => buildCastle(root, vec3(.2, .21, .21)),
+    grade: { exposure: .95, sat: .82, shadow: [.95, 1, 1.07], high: [1.04, 1.01, .95], bloom: .25, vignette: .45, contrast: 1.08 }, build: buildCastle, haze: [.2, .21, .21], day: true,
   },
   gallows: {
     name: 'Gallows at noon', line: 'A square, a scaffold, and everybody has come', bg: 0x9db0bd, fog: .012, low: .008, lowTop: 1.2, level: SQUARE, story: true,
@@ -41,7 +40,7 @@ export const LOOKS: Record<string, Look> = {
   },
   gallowsnight: {
     ...NIGHT, name: 'Gallows at night', line: 'A cart under the scaffold', level: SQUARE_NIGHT, story: true,
-    key: { from: [-.4, .7, .3], color: MOON, i: 5, soft: 2.2 }, rays: 0, aura: { color: 0xf3ecf2, i: 8 }, build: root => buildSquareNight(root, HAZE),
+    key: { from: [-.4, .7, .3], color: MOON, i: 5, soft: 2.2 }, rays: 0, aura: { color: 0xf3ecf2, i: 8 }, build: buildSquareNight,
   },
   den: {
     name: 'The hangman\'s house', line: 'A table, a fire, and a door nobody knocks at', bg: 0x040305, fog: .01, low: .01, lowTop: 1, level: HOUSE, story: true,
@@ -53,7 +52,7 @@ export const LOOKS: Record<string, Look> = {
     name: 'The hangman\'s house by day', line: 'The same table', bg: 0x0a0907, fog: .01, low: .01, lowTop: 1, level: HOUSE, story: true,
     env: { sky: 0x9aa6b2, mid: 0x5a4a38, ground: 0x1c140d, i: .75 }, hemi: [0xaebccc, 0x4a3826, 1],
     key: { from: [-.35, .8, -.4], color: 0xfff0d6, i: 3.2, soft: 3 }, rim: { from: [.3, .5, -.8], color: 0xcfe0f2, i: .9 }, rays: 0, aura: { color: 0xffe9cc, i: 3 },
-    grade: { exposure: 1.1, sat: .82, shadow: [.95, .99, 1.08], high: [1.05, 1, .94], bloom: .35, vignette: .7, contrast: 1.08 }, build: buildDenDay,
+    grade: { exposure: 1.1, sat: .82, shadow: [.95, .99, 1.08], high: [1.05, 1, .94], bloom: .35, vignette: .7, contrast: 1.08 }, build: buildDen, day: true,
   },
 };
 

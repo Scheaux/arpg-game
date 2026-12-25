@@ -1,7 +1,8 @@
 import { ConeGeometry, Group, Mesh, Vector3 } from 'three/webgpu';
-import { Fire, Ground, Masonry, Props, RGB, banner, deadTree, grass, groundMesh, mist, model, motes, noise, rng, solid, surf } from './kit';
+import { Built, Fire, Ground, Masonry, Props, RGB, banner, deadTree, grass, groundMesh, mist, model, motes, noise, rng, solid, surf } from './kit';
 import { abs, smoothstep } from 'three/tsl';
 import { Level } from '../game/Level';
+import { haze } from './sky';
 
 /**
  * The opening: a ruined chapel in a cliff castle, a gate, a bridge over a drop full of mist, and a graveyard on the far side.
@@ -19,7 +20,7 @@ const PITS = [[7.6, -2.5], [26, -3.2]] as const;
 export const FIRES = [...PITS.map(([x, z]) => [x, .4, z, -19] as const), [-3.3, 1, -4.4, -33] as const];
 const cliffEdge = (x: number, z: number, x0: number, x1: number, z0: number, z1: number) => { const j = noise(x * .45, 3, z * .45) * .9 + noise(x * 1.3, 5, z * 1.3) * .3, out = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)), e = out > 0 ? out + j * .6 : 0; return e < .35 ? 0 : -Math.min(14, (e - .35) * 3.4 + .25); };
 
-export async function buildCastle(root: Group, haze: any) {
+export async function buildCastle(root: Group): Promise<Built> {
   const [flag, blocks, dirt, mud, leaves, rock, bark, statue, candles, rocks, trunk, sticks, lantern, stump, pit] = await Promise.all([surf('monastery_stone_floor'), surf('medieval_blocks_03'), surf('forest_ground_04'), surf('brown_mud_03'), surf('brown_mud_leaves_01'), surf('lichen_rock'), surf('bark_willow'), model('gothic_statue'), model('brass_candleholders'), model('rock_moss_set_02'), model('dead_tree_trunk_02'), model('dry_branches_medium_01'), model('wooden_lantern_01'), model('tree_stump_01'), model('stone_fire_pit')]);
   const r = rng(307), P = new Props(root), F = new Fire(root), cliff: Ground['cliff'] = { s: rock, scale: .28, tint: [.5, .52, .56], sat: .3 }, moss = { tint: [.03, .04, .022] as RGB, amount: .36 }, stone = solid({ s: blocks, scale: .42, tint: [.62, .62, .66], sat: .3 }, moss, true), carved = solid({ s: rock, scale: .5, tint: [.74, .77, .82], sat: .25 }, { ...moss, amount: .42 }), pale = solid({ s: blocks, scale: .3, tint: [.8, .79, .8], sat: .22 }, { ...moss, amount: .3 }, true);
 
@@ -67,5 +68,5 @@ export async function buildCastle(root: Group, haze: any) {
   root.add(grass(r, 2100, q => { const x = q.in(24, 52), z = q.in(-13, 11), path = Math.abs(z - Math.sin(x * .32) * 1.1); return path < 1.3 || noise(x * .5, 1, z * .5) < (path < 3 ? .2 : -.15) || yard(x, z) < 0 ? null : [x, yard(x, z) - .02, z]; }, [.014, .014, .014], [.15, .145, .13], .36, .06));
   root.add(grass(r, 420, q => { const x = q.in(-12, 9.4), z = q.in(-9, 9.6); return (Math.abs(x) < 8.2 && z > -5 && z < 7) || noise(x * .8, 1, z * .8) < -.1 ? null : [x, -.02, z]; }, [.014, .015, .013], [.13, .135, .11], .3, .06));
   root.add(mist(haze, .2, [.12, .34, .6], .05, [34, 0, 46, 46], .42), mist(haze, .1, [.15, .5], .04, [-2, 2, 26, 26]), mist(haze.mul(.75), .85, [-2.6, -4.2, -6], .09, [16, 0, 150, 110], .12));
-  const dust = motes(240, [.85, .75, 1], { glow: .26, rise: -.015, drift: .16 }); root.add(dust.mesh); return (t: number, f: Vector3) => { F.update(t, f); dust.follow(f); };
+  const dust = motes(240, [.85, .75, 1], { glow: .26, rise: -.015, drift: .16 }); root.add(dust.mesh); return { fire: F, tick(t: number, f: Vector3) { F.update(t, f); dust.follow(f); } };
 }

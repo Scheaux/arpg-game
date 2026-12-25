@@ -1,6 +1,7 @@
 import { BufferGeometry, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Shape, TorusGeometry, CylinderGeometry, Vector3 } from 'three/webgpu';
 import { Level } from '../game/Level';
-import { Fire, Masonry, Props, RGB, Rng, banner, groundMesh, mist, model, motes, noise, rng, solid, surf } from './kit';
+import { haze } from './sky';
+import { Built, Fire, Masonry, Props, RGB, Rng, banner, groundMesh, mist, model, motes, noise, rng, solid, surf } from './kit';
 
 /** Where they hang people: a square between crooked houses. The scaffold stands on its far side, and whoever is on it looks at the camera. */
 export const SCAFFOLD = { up: 1.4, z: -1.9, beam: 4.3, x: [-2.4, 2.4], back: -3.5, front: -.55 };
@@ -21,7 +22,7 @@ export function house(o: { wall: Masonry; wood: Masonry; roof: Masonry; glow?: M
   for (const X of [-w / 3, w / 3]) { const y = h * .74, [a2, b2] = at(X, f + .035), on = lit && r() < .55, m = new Mesh(new PlaneGeometry(.5, .62), new MeshBasicMaterial({ color: on ? 0xc9772c : 0x050608 })); m.position.set(a2, y, b2); m.rotation.y = ry; o.glow?.push(m); put(o.wood, .62, .07, .1, X, y + .35, f + .03); put(o.wood, .62, .07, .1, X, y - .35, f + .03); put(o.wood, .05, .62, .07, X, y, f + .045); }
   put(o.wood, .95, 1.9, .1, 0, 1.0, f + .02); return o;
 }
-async function build(root: Group, day: boolean, haze: any) {
+async function build(root: Group, day: boolean): Promise<Built> {
   const [cob, mud, bark, rock, blocks, rocks, pit, sticks] = await Promise.all([surf('mossy_cobblestone'), surf('brown_mud_03'), surf('bark_willow'), surf('gravelly_sand'), surf('medieval_blocks_03'), model('rock_moss_set_02'), model('stone_fire_pit'), model('dry_branches_medium_01')]), r = rng(91), P = new Props(root), F = new Fire(root), S = SCAFFOLD, t = (c: RGB, k = day ? 1 : .8) => c.map(x => x * k) as RGB;
   root.add(groundMesh({ area: [-22, 22, -18, 16], base: { s: cob, scale: .34, tint: t([.62, .58, .52]), sat: .45 }, over: { s: mud, scale: .42, tint: t([.46, .4, .34]), sat: .6 }, cover: .5, patch: .3, water: day ? .24 : .38, waterTint: day ? [.05, .055, .06] : [.012, .012, .016], flow: .06, height: (x, z) => { const k = Math.max(0, Math.max(Math.abs(x) - 8.4, z - 7.4, -z - 5)); return Math.min(.5, k * .12) * (noise(x * .4, 0, z * .4) * .5 + .5); } }));
   const wood = new Masonry(r), plain = new Masonry(r), wall = new Masonry(r), frame = new Masonry(r), roof = new Masonry(r), glow: Mesh[] = [], all = { wall, wood: frame, roof, glow };
@@ -41,11 +42,11 @@ async function build(root: Group, day: boolean, haze: any) {
   P.dress(rocks, t([.5, .48, .45]), .4); for (let i = 0; i < 9; i++) P.put(rocks, 'rock_moss_set_02_rock' + String(7 + i % 7).padStart(2, '0'), r.s(8.3), i % 2 ? 7.2 : -5 + r.s(.4), { s: r.in(.15, .32), ry: r() * 6, y: -.04 }); P.dress(sticks, t([.5, .42, .36]), .6); for (let i = 0; i < 4; i++) P.put(sticks, 'dry_branches_medium_01_' + 'abca'[i], r.s(6), r.in(3, 6), { ry: r() * 6, y: -.02, s: .7 });
   for (const [x, z] of [[-2.6, -.35], [2.7, -.35]]) { const b = banner(.8, 1.9, [.1, .008, .01], x * 3); b.position.set(x, 3.1, z - .55); root.add(b); }
   if (!day) { P.dress(pit, [.4, .38, .38], .4); P.put(pit, null, 3.4, .7, { s: .5 }); for (let i = 0; i < 3; i++) F.flame(3.4 + r.s(.1), .1, .7 + r.s(.1), r.in(.45, .7)); F.light(3.4, .9, .9, 0xff8c42, 20, 8); root.add(mist(haze, .16, [.14, .4], .05, [0, 0, 40, 34], .4)); }
-  const dust = motes(day ? 200 : 140, day ? [1, .92, .7] : [.8, .75, 1], { glow: day ? .22 : .2, rise: .01, drift: .2 }); root.add(dust.mesh); return (time: number, f: Vector3) => { F.update(time, f); dust.follow(f); };
+  const dust = motes(day ? 200 : 140, day ? [1, .92, .7] : [.8, .75, 1], { glow: day ? .22 : .2, rise: .01, drift: .2 }); root.add(dust.mesh); return { fire: F, tick(time: number, f: Vector3) { F.update(time, f); dust.follow(f); } };
 }
 /** Two wheels and a bed of boards. It stands along x, its shafts to +x. */
 function cart(root: Group, m: ReturnType<typeof solid>) {
   const r = rng(12), W = new Masonry(r), C = CART, y = C.up - .045; for (let i = 0; i < 4; i++) W.box(C.long, .05, C.wide / 4 - .015, C.x, y, C.z - C.wide / 2 + C.wide / 8 + i * C.wide / 4, r.s(.004)); for (const k of [-1, 1]) { W.box(C.long, .2, .05, C.x, y + .1, C.z + k * C.wide / 2).box(1.5, .07, .07, C.x + C.long / 2 + .6, y - .12, C.z + k * .42, 0, 0, -.17); } W.box(.05, .26, C.wide, C.x - C.long / 2, y + .11, C.z).box(.12, .12, C.wide + .5, C.x - .1, .5, C.z);
   for (const k of [-1, 1]) { const z = C.z + k * (C.wide / 2 + .16); W.add(new TorusGeometry(.48, .045, 6, 26), C.x - .1, .5, z).add(new CylinderGeometry(.09, .09, .16, 10).rotateX(Math.PI / 2), C.x - .1, .5, z); for (let i = 0; i < 8; i++) W.add(new CylinderGeometry(.018, .022, .42, 5).translate(0, .25, 0), C.x - .1, .5, z, 0, 0, i / 8 * Math.PI * 2); } root.add(W.build(m));
 }
-export const buildSquare = (root: Group) => build(root, true, null), buildSquareNight = (root: Group, haze: any) => build(root, false, haze);
+export const buildSquare = (root: Group) => build(root, true), buildSquareNight = (root: Group) => build(root, false);

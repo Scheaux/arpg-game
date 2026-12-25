@@ -1,3 +1,4 @@
+import { meanwhile } from './fx/meanwhile';
 /** Picks how much to render. Weak graphics chips start low; everyone gets live resolution scaling on top (see Scaler). */
 export interface Tier { px: number; min: number; msaa: number; ao: boolean; rays: boolean; mirror: boolean; shadow: number; grass: number; mist: number; lights: number; /** loose body parts, and seconds until they fade */ parts: number; fade: number; /** bodies going limp at once */ bodies: number; /** blood: points per metre of floor, and splashes on walls */ stain: number; splashes: number }
 const TIERS: Record<string, Tier> = {
@@ -8,7 +9,10 @@ const TIERS: Record<string, Tier> = {
 const params = new URLSearchParams(location.search), gpu = (navigator as any).gpu, adapter = params.has('webgl') ? null : await gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
 const soft = !!adapter && (adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter || /google|swiftshader/i.test(`${adapter.info?.vendor} ${adapter.info?.architecture}`)); // software WebGPU is far slower than hardware WebGL
 export const useWebGL = !adapter || soft;
-function glName() { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'), n = g ? String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)) : 'none'; g?.getExtension('WEBGL_lose_context')?.loseContext(); return n; }
+/** What the game is drawn on. It is opened here because only then the graphics card tells its name, and opening another one just to ask costs most of a second. */
+export const canvas = document.createElement('canvas'), gl = useWebGL ? canvas.getContext('webgl2', { antialias: false, alpha: true, depth: true, stencil: false }) : null;
+if (gl) meanwhile(gl);
+function glName() { const g = gl ?? document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'), n = g ? String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)) : 'none'; if (g !== gl) g?.getExtension('WEBGL_lose_context')?.loseContext(); return n; }
 export const gpuName = glName().replace(/^ANGLE \(|\)$/g, '');
 /** Built-in or software graphics. */
 export const weak = /intel|renoir|cezanne|lucienne|barcelo|vega \d|radeon graphics|\buhd\b|iris|llvmpipe|swiftshader|mali|adreno|powervr|hd 3200/i.test(gpuName) /* Firefox hides real names: this is what it calls built-in AMD chips */ || /^(gcn-5|gen-)/i.test(adapter?.info?.architecture ?? '');

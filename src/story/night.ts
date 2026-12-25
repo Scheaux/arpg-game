@@ -15,6 +15,8 @@ export const night: Chapter = {
   look: () => 'gallowsnight',
   start: [CART.x - 0.15, CART.z, -Math.PI / 2],
   mantle: false,
+  people: ['hangman', 'hanged', 'hanged2'],
+  places: ['gallowsnight'],
   cast: () => [
     { who: 'hangman', at: [-1.2, 2.7, 2.5], has: 'lantern' },
     { who: 'hanged', at: [CART.x - 0.1, CART.z - 0.42, -Math.PI / 2 + 0.1], up: CART.up },

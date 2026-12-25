@@ -11,6 +11,8 @@ export const title: Chapter = {
   start: AT,
   mantle: true,
   cast: () => [],
+  people: ['hanged'],
+  places: ['castle'],
   play(s) {
     const shot = { at: new Vector3(AT[0] - 1.35, 1.4, AT[1]), off: new Vector3(), fov: 36 };
     let t = 0;

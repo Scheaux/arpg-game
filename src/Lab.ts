@@ -106,8 +106,22 @@ export class Lab {
       .querySelectorAll('button')
       .forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === v)));
   }
-  setMode(m: Mode) {
-    if (m === this.mode) return;
+  /** As it is when the page is opened: what somebody has set to look at one place says nothing about the next */
+  fresh() {
+    this.view = 'game';
+    this.speed = 1;
+    this.playing = this.vfx = this.mantle = this.loop = true;
+    this.skeleton = false;
+    this.mode = 'lab';
+    this.mark('view', this.view);
+    this.mark('speed', '1');
+    this.mark('mode', this.mode);
+    document.body.dataset.mode = this.mode;
+    for (const k of ['mantle', 'vfx', 'skeleton', 'loop'] as const) $<HTMLInputElement>(k).checked = this[k];
+  }
+  /** again: even if it is on already */
+  setMode(m: Mode, again = false) {
+    if (m === this.mode && !again) return;
     this.mode = m;
     this.mark('mode', m);
     document.body.dataset.mode = m;

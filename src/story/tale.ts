@@ -41,13 +41,15 @@ const fresh = (): Tale => ({
   q = new URLSearchParams(location.search),
   /** With ?test nothing is read from or left in the browser. ?tale={...} sets it */ test = q.has('test');
 
+let given = q.get('tale');
 export function load(): Tale {
-  const given = q.get('tale'),
-    kept = test ? null : localStorage.getItem(KEY);
+  const kept = test ? null : localStorage.getItem(KEY);
   try {
     return { ...fresh(), ...JSON.parse(given ?? kept ?? '{}') };
   } catch {
     return fresh();
+  } finally {
+    given = null; // it is how the page begins, and from there on the tale goes its own way
   }
 }
 export function save(t: Tale) {

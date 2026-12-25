@@ -125,25 +125,25 @@ export function shapeOf(b: Carcass, bones: Float32Array, limb: ArrayLike<number>
 
 /** The solid world: the level never moves, body parts fall. Rebuilt from the same bytes on every reset, so the same cuts land the same way. */
 export class Physics {
-  private world: World;
-  private fresh: Uint8Array;
+  private world!: World;
+  private fresh!: Uint8Array;
   private used = false;
   /** Fixed shapes in the level */ solids = 0;
-  constructor(
-    level: Object3D,
-    readonly dt: number,
-  ) {
+  constructor(readonly dt: number) {}
+  /** Another level: everything in userData.solids below these. */
+  enter(level: Object3D[]) {
     const w = new R.World({ x: 0, y: -9.81, z: 0 });
-    w.timestep = dt;
+    w.timestep = this.dt;
+    this.solids = 0;
     w.integrationParameters.maxCcdSubsteps = 2;
     let ground = false;
-    level.updateMatrixWorld(true);
+    for (const l of level) l.updateMatrixWorld(true);
     const put = (d: RAPIER.ColliderDesc | null) => {
       if (!d) return;
       w.createCollider(d.setFriction(0.85).setRestitution(0.02).setCollisionGroups(touch(LEVEL, PART)));
       this.solids++;
     };
-    level.traverse(o => {
+    const read = (o: Object3D) => {
       for (const s of (o.userData.solids ?? []) as Solid[]) {
         if ('box' in s)
           put(
@@ -171,11 +171,14 @@ export class Physics {
           field(s.ground).forEach(put);
         }
       }
-    });
+    };
+    for (const l of level) l.traverse(read);
     if (!ground) put(R.ColliderDesc.cuboid(40, 1, 40).setTranslation(0, -1, 0)); // the plain test room
     w.step();
     /* so that rays find things */ this.fresh = w.takeSnapshot();
     w.free();
+    this.world?.free();
+    this.used = false;
     this.world = R.World.restoreSnapshot(this.fresh);
   }
   reset() {

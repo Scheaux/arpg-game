@@ -6,7 +6,7 @@ import { BodyU, ghostMaterial } from '../fx/materials';
 import { Assassin, RUN } from './Assassin';
 import { Enemy } from './Enemy';
 import { Fall, HURT } from './fall';
-import { Feed } from './feed';
+import { FEED as BITE, Feed } from './feed';
 import { Hunger } from './hunger';
 import { FIGHT, Fight } from './fight';
 import type { Level } from './Level';
@@ -80,13 +80,12 @@ export class World {
   /** How many have got away from her */ escaped = 0;
   readonly hunger = new Hunger();
   readonly feed: Feed = new Feed(this);
-  /** What E would do right now, the first one that says something. The place she is in adds to it */ readonly offers: (() =>
-    Offer | undefined)[] = [
-    () => {
-      const who = this.hunger.on && this.feed.prey();
-      return who ? { text: 'Feed', go: () => this.feed.start(who) } : undefined;
-    },
-  ];
+  private bite = (): Offer | undefined => {
+    const who = this.hunger.on && this.feed.prey();
+    return who ? { text: 'Feed', go: () => this.feed.start(who) } : undefined;
+  };
+  /** What E would do right now, the first one that says something. The place she is in adds to it */
+  readonly offers: (() => Offer | undefined)[] = [];
   offer() {
     if (this.hero.down || this.hero.casting) return;
     for (const f of this.offers) {
@@ -116,13 +115,15 @@ export class World {
   private landed = false;
   private was = new Vector3();
   private blowAt = -1;
+  /** Who else is there. The same list all the time, for all who look into it */ readonly enemies: Enemy[] = [];
+  level?: Level;
+  /** Everything that is only there for as long as she is in this place: its people, what they carry, what the story puts there */
+  here = new Group();
   constructor(
     public scene: Scene,
     public hero: Assassin,
-    public enemies: Enemy[],
     dagger: Object3D,
     private ghostSrc: Object3D,
-    readonly level?: Level,
   ) {
     const fx = new Group();
     fx.name = 'fx';
@@ -132,13 +133,46 @@ export class World {
     this.ghost = g.body;
     this.ghostFade = g.fade;
     fx.add(this.smoke.mesh, this.blood.mesh, this.spark.mesh, this.slash.mesh, this.throwTrail.mesh, this.flash);
-    scene.add(hero.group, hero.cloak.mesh, ...enemies.map(e => e.group), this.knife, this.ghost, fx);
+    scene.add(hero.group, hero.cloak.mesh, this.knife, this.ghost, fx);
     for (const s of this.skills) s.init?.(this);
+    hero.group.traverse(o => this.hers.add(o));
+    this.leave();
+  }
+  /** She comes to a place. After leave(), and with here already in the scene */
+  enter(enemies: Enemy[], level?: Level) {
+    this.level = level;
+    this.enemies.push(...enemies);
+    this.here.add(...enemies.map(e => e.group));
     for (const e of enemies) {
       e.onVoice = n => this.onEvent(n, e.pos, 1, e);
       this.soles.set(e, (n, at) => this.onEvent(n, at, 1, e));
     }
   }
+  /** Nothing of the place she was in is left, and she is as she always begins. here is gone as well, whoever calls this puts a new one there */
+  leave() {
+    const { hero: h, hunger, fight, feed } = this;
+    this.scenes.length = fight.minds.length = 0;
+    if (this.enemies.length) this.reset();
+    this.enemies.length = 0;
+    this.offers.splice(0, this.offers.length, this.bite);
+    this.soles.clear();
+    this.level = undefined;
+    this.onFate = () => {};
+    this.shot = undefined;
+    this.view = null;
+    this.dim = 0;
+    this.bare = this.still = false;
+    hunger.on = false;
+    hunger.left = hunger.start = hunger.gain = 0;
+    fight.guards.truce = fight.guards.warned = false;
+    feed.reach = BITE.reach;
+    h.after = dt => feed.pose(dt);
+    h.hasLeft = true;
+    const more: Object3D[] = [];
+    h.group.traverse(o => this.hers.has(o) || more.push(o));
+    for (const o of more) o.removeFromParent();
+  }
+  /** What she consists of and always has with her */ private hers = new Set<Object3D>();
   private clatter = (at: Vector3, power: number) => this.onEvent('clatter', at, power);
   private soles = new Map<Enemy, (what: string, at: Vector3) => void>();
   /** Whose feet can be heard: whoever walks, and is not in the middle of something else. */

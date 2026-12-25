@@ -51,6 +51,8 @@ export const noon: Chapter = {
   look: () => 'gallows',
   start: [0, S.z, 0],
   mantle: false,
+  people: ['reader', 'hangman', 'guard', 'farmer', 'widow', 'pilgrim'],
+  places: ['gallows'],
   cast: () => [
     { who: 'reader', at: [-1.3, -1.35, 0.35], up: S.up, has: 'paper' },
     { who: 'hangman', at: [1.45, -1.33, -Math.PI / 2], up: S.up },

@@ -207,7 +207,7 @@ The most important step. A blow is **three layers**: the blade through the air, 
 - The positions of the fires come from `FIRES` in `castle.ts`, the same list that draws them.
 - The crackling is strewn over the fire when the file is built, so one fire is one voice.
 - The heartbeat, the idle groans and the cloth of step 3 live here too: they come from a state and not from an event.
-- Changing the look loads the page again, which ends every sound.
+- Going to another place ends every sound (`sound.hush()` in `leave()` in `main.ts`), and it gets a `Place` of its own.
 - **After changing `src/`, restart the dev server before running the checks.** It otherwise serves an edited file under two addresses, and a check that imports it gets a second copy with counters of its own.
 
 **Listen for:** is it better with than without? Switch it off after five minutes and see whether you miss it.

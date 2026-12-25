@@ -19,6 +19,7 @@ import {
   vec3,
 } from 'three/tsl';
 import { bloody } from '../gore/Stains';
+import { num, rgb } from './numbers';
 
 export interface BodyUniforms {
   dissolve: { value: number };
@@ -55,12 +56,12 @@ export function sharedUniforms(): BodyU {
 export function bodyMaterial(u: U, o: { color: number; rough: number; metal?: number; grain?: number; cloth?: boolean }) {
   const m = new MeshStandardNodeMaterial({ roughness: o.rough, metalness: o.metal ?? 0, ...(o.cloth ? { side: DoubleSide } : {}) });
   const p = positionGeometry,
-    grain = mx_fractal_noise_float(p.mul(o.grain ?? 16), 3)
+    grain = mx_fractal_noise_float(p.mul(num(o.grain ?? 16)), 3)
       .mul(0.5)
       .add(0.5);
   const c = uniform(new Color(o.color));
   m.colorNode = c.mul(mix(float(0.55), float(1.25), grain));
-  m.roughnessNode = clamp(float(o.rough).add(grain.sub(0.5).mul(0.35)), 0.08, 1);
+  m.roughnessNode = clamp(num(o.rough).add(grain.sub(0.5).mul(0.35)), 0.08, 1);
   return effects(m, u);
 }
 
@@ -120,7 +121,7 @@ export function ribbonMaterial(color: [number, number, number]) {
     streak = mx_noise_float(vec2(t.x.mul(17), t.y.mul(1.4)))
       .mul(0.5)
       .add(0.6);
-  m.colorNode = vec3(...color)
+  m.colorNode = rgb(color)
     .mul(a.mul(a))
     .mul(smoothstep(0, 0.95, t.x).pow(4).mul(1.2).add(0.02))
     .mul(streak);

@@ -304,7 +304,7 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 
 ### The first evening
 
-`?chapter=noon`, or *Start the story* in the main menu. Each place is one file in `src/story/`: `noon.ts`, `night.ts`, `den.ts`, `grave.ts`, `deal.ts`, listed in `chapters.ts`. What a place can do to the game is in `stage.ts`, and what is remembered from one to the next in `tale.ts`. It is kept in the browser. `?tale={"keeper":"fed","jobs":2}` sets any of it for a test, `&hour=day` the hour. Each has its file in `tools/checks/`, and `story.mjs` plays from noon to the graveyard with real keys.
+`?chapter=noon`, or *Start the story* in the main menu. Each place is one file in `src/story/`: `noon.ts`, `night.ts`, `den.ts`, `grave.ts`, `deal.ts`, listed in `chapters.ts`. Every chapter lists the `people` and `places` it may ever need, so that they are ready before she comes ([how](game-plan.md#places)). What a place can do to the game is in `stage.ts`, and what is remembered from one to the next in `tale.ts`. It is kept in the browser. `?tale={"keeper":"fed","jobs":2}` sets any of it for a test, `&hour=day` the hour. Each has its file in `tools/checks/`, and `story.mjs` plays from noon to the graveyard with real keys.
 
 The way through: noon, night, den, graveyard, den, the inquisitor, den, and then the graveyard again in whatever state she has left it.
 

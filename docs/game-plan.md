@@ -56,7 +56,10 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 
 | Place | What |
 |---|---|
-| `src/main.ts` | Setup, picture pipeline, cameras, input, the frame loop, the warm-up while loading |
+| `src/main.ts` | Setup, cameras, input, the frame loop, going from place to place, the warm-up while loading |
+| `src/Ahead.ts` | Makes the next places ready while she is still in this one |
+| `src/looks/Scenery.ts` | Every place there is, and the one set of lamps, fog and sky they share |
+| `src/fx/Picture.ts` | Everything that happens to the picture after it is drawn |
 | `index.html`, `src/style.css` | Everything on the page that is not the picture |
 | `src/Lab.ts` | The workbench of the test room with its three modes: Timeline, Free play, Cut |
 | `src/Menu.ts`, `src/settings.ts` | The main menu, the one behind Esc, and what can be set |
@@ -105,6 +108,21 @@ No clip moves the character: `pos` does that. More clips are in `assets-src/quat
 **Materials** are written in TSL (three.js node materials) only: no raw WGSL or GLSL, no compute shaders. three.js draws a scene at most once per browser frame, so wait for `requestAnimationFrame` between two pictures. Texture rows read back from WebGL come bottom first.
 
 **Code style:** small, plain, few comments, and those say why. No new dependencies without a good reason. No em dashes in comments or docs.
+
+### Places
+
+There is one loading screen, at the start. After that `travel()` in `main.ts` goes from place to place in the same page: dark, `leave()`, `arrive()`, light. It takes about 0.3 s, because everything has been made ready before (`src/Ahead.ts`): files are fetched and stones built during the first loading, and then textures, shaders and one unseen drawing of everything follow a little at a time between the pictures of the game. What a chapter needs comes first (`needs()` in `main.ts`: its places, its people, the things they hold), then what the same people look like once they are cut, and in wet ground, and then the next chapter. Whoever is faster than that waits in the dark, only for what the chapter needs, and sees *Loading* after 0.4 s. In Firefox it takes about a minute and a half until everything is there.
+
+Nearly all of a loading screen was shaders, so the number of different shaders is what counts:
+
+- **A place brings no lamp of its own.** Another set of lamps means that every shader is built anew. All places share those in `Scenery`, and only change their numbers. Fires are spots in the list of a `Fire`; the nearest ones get one of the few real lamps. Only the plain test room is lit differently, which is why the way there takes a moment longer.
+- **A number or a colour that differs between two surfaces is a uniform** (`num()` and `rgb()` in `src/fx/numbers.ts`), never written into the shader. Two stones that differ in roughness are then one shader and not two.
+- **What a place puts into the world goes into `world.here`.** It is thrown away when she leaves, with its shapes. Materials are thrown away only with `userData.own = true`, everything else is kept for the next time.
+- **What a place changes about the world is put back** in `World.leave()`. If a chapter can change something new, it is reset there too.
+- **Firefox on Linux builds one shader after the other** and stops the page for each. `src/fx/meanwhile.ts` gets around the stopping. It is still the slowest of the browsers, so measure there.
+- A new chapter lists its `people` and `places`. Something new that people hold goes into `THINGS` in `cast.ts`.
+
+`tools/checks/travel.mjs` compares a place she has travelled to with the same place as the first one of the page, down to the last joint, and looks for anything that is left behind. `ready.mjs` needs a graphics card: it goes through the whole story, uses every skill and cuts one of everybody in two, and fails if a single shader is built after the preparation.
 
 ---
 

@@ -47,6 +47,8 @@ export const den: Chapter = {
   look: t => (t.hour === 'day' ? 'denday' : 'den'),
   start: [3.75, ROOM.door[1] + 0.25, -Math.PI / 2],
   mantle: false,
+  people: ['hangman', 'oldwoman', 'clerk', 'locksmith', 'lookout', 'buried'],
+  places: ['den', 'denday'],
   written: t => (first(t) ? ['house'] : []),
   cast: t => home(t).map(f => ({ who: seat(f), at: [...SEATS[seat(f)]] }) as Role),
   play(s) {

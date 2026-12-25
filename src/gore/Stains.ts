@@ -93,6 +93,7 @@ export function bloody(c: any, r: any, grain: any): { c: any; r: any; wet: any; 
 
 /** x, z, half length, half width, direction, how much, shape. */
 export type Spot = [x: number, z: number, long: number, wide: number, turn: number, much: number, seed: number];
+type Box = [x0: number, x1: number, z0: number, z1: number];
 export class Stains {
   /** The picture itself, for the checks. */ readonly mask = mask;
   private scene = new Scene();
@@ -106,13 +107,8 @@ export class Stains {
   /** Splashes on walls. The oldest makes way. */ walls: InstancedMesh;
   private W: InstancedBufferAttribute;
   private next = 0;
-  constructor(private box: [x0: number, x1: number, z0: number, z1: number]) {
-    const [x0, x1, z0, z1] = box,
-      w = x1 - x0,
-      d = z1 - z0,
-      px = Math.min(4096 / Math.max(w, d), Q.stain);
-    mask.setSize(Math.round(w * px), Math.round(d * px));
-    area.value.set(x0, z0, 1 / w, 1 / d);
+  private box: Box = [0, 1, 0, 1];
+  constructor() {
     const q = new PlaneGeometry(2, 2),
       g = this.g;
     g.index = q.index;
@@ -180,6 +176,16 @@ export class Stains {
     this.walls.frustumCulled = false;
     this.walls.receiveShadow = true;
     this.walls.renderOrder = 1;
+  }
+  /** Another floor, and a clean one. */
+  enter(box: Box) {
+    const [x0, x1, z0, z1] = (this.box = box),
+      w = x1 - x0,
+      d = z1 - z0,
+      px = Math.min(4096 / Math.max(w, d), Q.stain);
+    mask.setSize(Math.round(w * px), Math.round(d * px));
+    area.value.set(x0, z0, 1 / w, 1 / d);
+    this.clear();
   }
   inside(x: number, z: number) {
     const [a, b, c, d] = this.box;

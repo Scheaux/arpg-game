@@ -1,4 +1,4 @@
-import { DoubleSide, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three/webgpu';
+import { DoubleSide, MeshStandardNodeMaterial, Texture } from 'three/webgpu';
 import {
   abs,
   attribute,
@@ -23,6 +23,8 @@ import {
 import { FLESH } from '../gore/slice';
 import { fleshMaterial } from '../gore/flesh';
 import { BodyU, bodyMaterial, effects } from './materials';
+import { image } from './image';
+import { num, rgb } from './numbers';
 
 /** Layered character materials. The painted textures only provide brushwork and masks; colour, wear, dirt and blood come from here. */
 export type TexSet = { color: Texture; nrw: Texture; orm: Texture };
@@ -35,15 +37,7 @@ export type CharTextures = Record<'peasant' | 'skin_f' | 'skin_m', TexSet> & {
 };
 
 export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextures> {
-  const L = new TextureLoader(),
-    get = async (f: string, srgb = false) => {
-      const t = await L.loadAsync(base + f);
-      t.flipY = false;
-      t.wrapS = t.wrapT = RepeatWrapping;
-      t.anisotropy = 8;
-      t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
-      return t;
-    };
+  const get = (f: string, srgb = false) => image(base + f, srgb);
   const set = async (n: string): Promise<TexSet> => {
     const [color, nrw, orm] = await Promise.all([get(n + '_color.webp', true), get(n + '_nrw.jpg'), get(n + '_orm.webp')]);
     return { color, nrw, orm };
@@ -271,9 +265,9 @@ export function wrapMaterial(
   o: { a: [number, number, number]; b: [number, number, number]; blood?: boolean; tile: number },
 ) {
   const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
-    d = texture(T.cloth, uv().mul(o.tile)),
+    d = texture(T.cloth, uv().mul(num(o.tile))),
     n = fbm(20, 4);
-  let col: any = mix(vec3(...o.a), vec3(...o.b), n).mul(d.b.mul(0.75).add(0.55)),
+  let col: any = mix(rgb(o.a), rgb(o.b), n).mul(d.b.mul(0.75).add(0.55)),
     wet: any = float(0);
   if (o.blood) {
     wet = smoothstep(
@@ -298,7 +292,7 @@ export function strapMaterial(u: BodyU, T: CharTextures, light = 1) {
   m.colorNode = mix(vec3(0.011, 0.0078, 0.0065), vec3(0.036, 0.023, 0.016), n)
     .mul(d.b.mul(0.5).add(0.65))
     .add(vec3(0.034, 0.024, 0.017).mul(scratch))
-    .mul(light);
+    .mul(num(light));
   m.roughnessNode = mix(float(0.42), float(0.68), n);
   return effects(m, u);
 }
@@ -322,7 +316,7 @@ export function woolMaterial(u: BodyU, T: CharTextures, p: any, t: any, dark = 1
     fine = f(38, 2);
   let col: any = mix(vec3(0.021, 0.023, 0.03), vec3(0.06, 0.063, 0.074), big.mul(0.55).add(fine.mul(0.45)))
     .mul(d.b.mul(0.8).add(0.55))
-    .mul(dark);
+    .mul(num(dark));
   // Worn pale where it rubs, soot from the hearth, mud along the hem.
   col = col.add(vec3(0.03, 0.03, 0.031).mul(smoothstep(0.6, 0.78, fine.mul(0.5).add(big.mul(0.5)))));
   const hem = smoothstep(0.52, 0.29, p.y.add(big.sub(0.5).mul(0.22)));
@@ -597,13 +591,14 @@ export const GARBS = {
 /** Cloth somebody has worn for years. */
 function wornCloth(u: BodyU, T: CharTextures, c: Col, o: { eye?: boolean; hem?: number; tile?: number } = {}) {
   const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
-    d = texture(T.cloth, vec2(P.x.add(P.z), P.y).mul(o.tile ?? 7)),
+    d = texture(T.cloth, vec2(P.x.add(P.z), P.y).mul(num(o.tile ?? 7))),
+    hem = num(o.hem ?? 0.7),
     big = fbm(5, 4),
     fine = fbm(31, 3);
-  let col: any = vec3(...c)
+  let col: any = rgb(c)
     .mul(big.mul(0.7).add(0.55))
     .mul(d.b.mul(0.7).add(0.6));
-  col = mix(col, vec3(c.reduce((a, b) => a + b) / 3).mul(1.5), smoothstep(0.55, 0.8, fine).mul(0.25)); // where it has faded
+  col = mix(col, vec3(num(c.reduce((a, b) => a + b) / 2)), smoothstep(0.55, 0.8, fine).mul(0.25)); // where it has faded
   if (o.eye) {
     const x = abs(P.x),
       y = abs(P.y.sub(1.285)),
@@ -615,7 +610,7 @@ function wornCloth(u: BodyU, T: CharTextures, c: Col, o: { eye?: boolean; hem?: 
       .mul(smoothstep(0.25, 0.5, big.mul(0.6).add(fine.mul(0.5))));
     col = mix(col, vec3(0.42, 0.38, 0.28), mark.mul(0.85));
   }
-  col = mix(col, vec3(0.034, 0.027, 0.02), smoothstep((o.hem ?? 0.7) + 0.2, o.hem ?? 0.7, P.y.add(big.sub(0.5).mul(0.25))).mul(0.6));
+  col = mix(col, vec3(0.034, 0.027, 0.02), smoothstep(hem.add(0.2), hem, P.y.add(big.sub(0.5).mul(0.25))).mul(0.6));
   m.colorNode = col;
   m.roughnessNode = float(0.93);
   m.normalNode = bump(vec2(0.5), d.rg, float(0.8));
@@ -636,7 +631,7 @@ function folkOutfit(u: BodyU, T: CharTextures, shirt: Col, legs: Col) {
       .add(band(P.y, 1.0, 1.06, 0.004))
       .min(1),
     trousers = band(P.y, 0.46, 1.0, 0.012);
-  let col: any = mix(vec3(...shirt), vec3(...legs), trousers)
+  let col: any = mix(rgb(shirt), rgb(legs), trousers)
     .mul(dc.b.mul(0.7).add(0.6))
     .mul(big.mul(0.6).add(0.7));
   col = mix(col, vec3(0.045, 0.029, 0.018).mul(dl.b.mul(0.8).add(0.5)), boots);
@@ -661,21 +656,21 @@ function folkSkin(u: BodyU, T: CharTextures, { skin: worn = 0.5, hide, gown, coa
     red = smoothstep(0.03, 0.0, vec2(abs(P.x).sub(0.036), P.y.sub(1.665)).length()).add(
       smoothstep(0.02, 0, vec2(P.x, P.y.sub(1.665)).length()),
     );
-  let col: any = c.mul(mix(vec3(0.72, 0.66, 0.62), vec3(0.6, 0.47, 0.4), worn)).mul(big.mul(0.4).add(0.8));
+  let col: any = c.mul(mix(vec3(0.72, 0.66, 0.62), vec3(0.6, 0.47, 0.4), num(worn))).mul(big.mul(0.4).add(0.8));
   col = mix(col, vec3(0.32, 0.12, 0.09), red.mul(0.28));
   col = mix(col, vec3(0.06, 0.048, 0.042), beard.mul(fine.mul(0.5).add(0.2)));
   if (hide) {
     // grey and scarred, dark around the muzzle
     const muzzle = smoothstep(0.06, 0.13, P.z).mul(smoothstep(1.55, 1.6, P.y));
-    col = mix(vec3(...hide), vec3(0.16, 0.06, 0.055), smoothstep(0.58, 0.68, big).mul(0.5))
+    col = mix(rgb(hide), vec3(0.16, 0.06, 0.055), smoothstep(0.58, 0.68, big).mul(0.5))
       .mul(c.dot(vec3(0.3, 0.6, 0.1)).mul(1.2).add(0.45))
       .mul(fine.mul(0.8).add(0.5));
     col = mix(col, vec3(0.012, 0.01, 0.01), muzzle.mul(0.85));
   }
   else {
     // what is under cloth has its colour, and where an arm is bent so far that it comes through nobody sees more than a fold
-    const under = smoothstep(1.43, 1.41, P.y).mul(gown ? smoothstep(0.62, 0.6, abs(P.x)) : smoothstep(0.36, 0.34, abs(P.x)));
-    col = mix(col, vec3(...((gown && coat) || shirt)).mul(big.mul(0.5).add(0.55)), under);
+    const under = smoothstep(1.43, 1.41, P.y).mul(smoothstep(0.02, 0, abs(P.x).sub(num(gown ? 0.6 : 0.34))));
+    col = mix(col, rgb((gown && coat) || shirt).mul(big.mul(0.5).add(0.55)), under);
   }
   m.colorNode = col;
   m.roughnessNode = float(0.6);
@@ -714,9 +709,8 @@ export function livingMaterials(u: BodyU, T: CharTextures, g: Garb): (n: string)
   if (g.hide) M.Outfit = wrapMaterial(u, T, { a: g.legs, b: g.legs.map(x => x * 2.2) as Col, tile: 14 });
   if (g.hide) M.Eyes.emissiveNode = M.Eyes.emissiveNode.add(vec3(1.1, 0.75, 0.2).mul(smoothstep(0.02, 0.12, texture(T.eye, uv()).rgb.g)));
   M.Beard.side = DoubleSide;
-  const [r, gr, b] = g.beard ?? [0.05, 0.035, 0.025],
-    hair = fbm(vec3(150, 22, 90), 2);
-  M.Beard.colorNode = vec3(r, gr, b).mul(hair.mul(1.5).add(0.3));
+  const hair = fbm(vec3(150, 22, 90), 2);
+  M.Beard.colorNode = rgb(g.beard ?? [0.05, 0.035, 0.025]).mul(hair.mul(1.5).add(0.3));
   return n => {
     if (!M[n]) throw new Error('No material for ' + n);
     return M[n];

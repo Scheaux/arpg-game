@@ -14,15 +14,18 @@ export const kept = () => {
   return c && c in CHAPTERS ? (c as ChapterId) : undefined;
 };
 export const keep = (c: ChapterId) => localStorage.setItem(KEY, c);
-/**
- * Goes to a chapter, or to the main menu, and takes along how it is drawn. In the place of the page before it: "back" does not lead into the
- * middle of the story, and a window in which only one page was ever opened may be closed by the game itself.
- */
-export function open(c?: ChapterId | { look: string }) {
+
+/** Where she can go: a chapter, the test room with some place and some company in it, or, if it is nothing, the main menu */
+export type Goal = ChapterId | { look: string; foes?: string } | undefined;
+/** Its address, so that a page that is loaded again begins there. How it is drawn goes along */
+export function address(to: Goal) {
   const was = new URLSearchParams(location.search),
     q = new URLSearchParams();
-  if (typeof c === 'string') q.set('chapter', c);
-  else if (c) q.set('look', c.look);
-  for (const k of ['q', 'blind']) if (was.has(k)) q.set(k, was.get(k)!);
-  location.replace(location.pathname + (q.size ? '?' + q : ''));
+  if (typeof to === 'string') q.set('chapter', to);
+  else if (to) {
+    q.set('look', to.look);
+    if (to.foes) q.set('foes', to.foes);
+  }
+  for (const k of ['q', 'blind', 'test', 'webgl']) if (was.has(k)) q.set(k, was.get(k)!);
+  return location.pathname + (q.size ? '?' + q : '');
 }

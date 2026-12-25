@@ -47,6 +47,8 @@ const lay = (g: BoxGeometry | CylinderGeometry | TorusGeometry | PlaneGeometry |
   return x;
 };
 
+/** One of everything here, for getting its shaders ready. What is written on is the same as rope with other words on it */
+export const PROPS = () => [new Rope(v).root, new Trapdoor(0, 0).root, full()];
 /** From the beam to a neck. */
 export class Rope {
   readonly root = new Object3D();
@@ -107,7 +109,9 @@ const printed = (e: HTMLCanvasElement) => {
   const t = new CanvasTexture(e);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
-  return new MeshStandardMaterial({ map: t, roughness: 0.95 });
+  const m = new MeshStandardMaterial({ map: t, roughness: 0.95 });
+  m.userData.own = true; // written on for this one place, and gone with it
+  return m;
 };
 /** The poster beside the gallows. n: how many have got away from her */
 export function drawing(n: number) {

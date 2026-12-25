@@ -13,6 +13,8 @@ export const deal: Chapter = {
   look: () => 'gallowsnight',
   start: [6.3, 4.9, -2.2],
   mantle: true,
+  people: ['inquisitor'],
+  places: ['gallowsnight'],
   cast: () => [{ who: 'inquisitor', at: [-0.6, 1.3, 1.1], has: 'paper' }],
   play(s) {
     const w = s.world,

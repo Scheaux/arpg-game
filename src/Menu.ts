@@ -11,20 +11,21 @@ export class Menu {
   private box = document.getElementById('menu')!;
   private nav = this.box.querySelector('nav')!;
   private settings = document.getElementById('settings')!;
-  private more: HTMLButtonElement;
-  /** stays: it cannot be closed, there is nothing behind it */
-  constructor(
-    title: string,
-    entries: Entry[],
-    private stays: boolean,
-  ) {
-    this.box.querySelector('h1')!.textContent = title;
-    this.box.classList.toggle('pause', !stays);
-    const at = entries.findIndex(e => e.name === 'Settings');
-    this.more = entries.map(e => this.entry(e))[at];
-    this.more.setAttribute('aria-expanded', 'false');
+  private more!: HTMLButtonElement;
+  private stays = false;
+  /** Nothing is open and nothing opens: she is on her way */ shut = false;
+  constructor() {
     // Before anybody else hears of it: while the menu is there, no key reaches the game
     addEventListener('keydown', e => this.key(e), true);
+  }
+  /** What there is to choose. stays: it cannot be closed, there is nothing behind it */
+  fill(title: string, entries: Entry[], stays: boolean) {
+    this.stays = stays;
+    this.box.querySelector('h1')!.textContent = title;
+    this.box.classList.toggle('pause', !stays);
+    this.nav.replaceChildren();
+    this.more = entries.map(e => this.entry(e))[entries.findIndex(e => e.name === 'Settings')];
+    this.more.setAttribute('aria-expanded', 'false');
   }
   private entry({ name, go, sure }: Entry) {
     const b = document.createElement('button');
@@ -50,15 +51,16 @@ export class Menu {
     this.more.setAttribute('aria-expanded', String(on));
   }
   show() {
-    if (this.open) return;
+    if (this.open || this.shut) return;
     this.open = true;
     this.box.hidden = false;
     this.toggle(false);
     (this.nav.firstElementChild as HTMLElement).focus();
     this.onOpen(true);
   }
-  hide() {
-    if (!this.open || this.stays) return;
+  /** away: even if there is nothing behind it, because something is about to be */
+  hide(away = false) {
+    if (!this.open || (this.stays && !away)) return;
     this.open = false;
     this.box.hidden = true;
     (document.activeElement as HTMLElement | null)?.blur();

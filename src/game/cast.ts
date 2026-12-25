@@ -3,7 +3,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { ClipBank } from '../anim/pose';
 import { cleaver, lantern, paper, pistol, spade, sword, torch } from '../fx/arms';
 import { type CharTextures, GARBS, GUARDS, type Garb, livingMaterials, thrallMaterials } from '../fx/characters';
-import { sharedUniforms } from '../fx/materials';
+import { bodyUniforms, sharedUniforms } from '../fx/materials';
 import { Fire, flame } from '../looks/kit';
 import { Enemy } from './Enemy';
 import { Folk } from './folk';
@@ -42,8 +42,8 @@ export const ROLES = {
   pilgrim: { kind: FOLK.pilgrim, file: 'pilgrim', garb: GARBS.pilgrim },
   widow: { kind: FOLK.widow, file: 'widow', garb: GARBS.widow },
 } satisfies Record<string, { kind: Kind; file: string; garb?: Garb }>;
-const roleOf = (r: Role): { kind: Kind; file: string; garb?: Garb } => ROLES[r.who];
-export const filesOf = (cast: Role[]) => [...new Set(cast.map(r => roleOf(r).file))];
+const roleOf = (r: Pick<Role, 'who'>): { kind: Kind; file: string; garb?: Garb } => ROLES[r.who];
+export const filesOf = (cast: Pick<Role, 'who'>[]) => [...new Set(cast.map(r => roleOf(r).file))];
 export const lives = (cast: Role[]) => cast.some(r => roleOf(r).kind.mortal);
 
 /** Something that burns and is carried around: its flame, and its place among the lights of the level. */
@@ -59,15 +59,17 @@ interface Lit {
 }
 const v = new Vector3();
 
+/** Everything anybody can hold, for getting its shaders ready */
+export const THINGS = [sword, torch, pistol, spade, lantern, paper, cleaver];
 /** Puts people into their clothes and things into their hands. */
 export class Cast {
-  private looks = new Map<string, (n: string) => Material>();
-  readonly lit: Lit[] = [];
+  private looks = new Map<Garb | undefined, (n: string) => Material>();
+  lit: Lit[] = [];
+  /** Where they are put, and what they drop: world.here */ private scene: Object3D = new Object3D();
   constructor(
     private bank: ClipBank,
     private tex: CharTextures,
-    private models: Record<string, Object3D>,
-    private scene: Object3D,
+    /** By the name of the file. More may come later */ readonly models: Record<string, Object3D>,
   ) {
     if (bank.clips.has('Sword_Regular_A_Rec')) {
       bank.join('Cut_A', 'Sword_Regular_A', 'Sword_Regular_A_Rec');
@@ -77,13 +79,25 @@ export class Cast {
       bank.join('Leap', 'NinjaJump_Start', 'NinjaJump_Land');
     }
   }
-  /** One set of materials for all who wear the same. */
-  private look(r: Role) {
-    let l = this.looks.get(r.who);
+  /** Somewhere else, with other people. */
+  enter(here: Object3D) {
+    this.scene = here;
+    this.lit = [];
+    this.keeper = undefined;
+  }
+  /** Somebody in his clothes who is nobody: to get his shaders ready before he is needed. */
+  sample(who: Role['who']) {
+    const root = clone(this.models[ROLES[who].file]);
+    bindMaterials(root, this.look({ who }), bodyUniforms());
+    return root;
+  }
+  /** One set of materials for all who wear the same, for as long as the game runs. */
+  look(r: Pick<Role, 'who'>) {
+    const { garb } = roleOf(r);
+    let l = this.looks.get(garb);
     if (!l) {
-      const { garb } = roleOf(r);
       l = garb ? livingMaterials(sharedUniforms(), this.tex, garb) : thrallMaterials(sharedUniforms(), this.tex);
-      this.looks.set(r.who, l);
+      this.looks.set(garb, l);
     }
     return l;
   }

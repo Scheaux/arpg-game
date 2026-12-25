@@ -15,6 +15,8 @@ export interface Chapter {
   start: [x: number, z: number, yaw: number];
   /** Tace wears her feathers */ mantle: boolean;
   cast(t: Tale): Role[];
+  /** Everybody who may be there, so that they are ready before she is */ people: Role['who'][];
+  /** and every place it may be at: names of looks */ places: string[];
   /** On black, while the place is being built */ written?(t: Tale): LineId[];
   play(s: Stage): { step(w: World, dt: number): void; reset(): void };
 }

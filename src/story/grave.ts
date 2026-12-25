@@ -30,6 +30,8 @@ export const grave: Chapter = {
   look: t => (t.hour === 'day' ? 'castleday' : 'castle'),
   start: [-5.6, 1.6, Math.PI / 2],
   mantle: true,
+  people: ['beast', 'thrall', 'keeper', 'pilgrim', 'widow', 'farmer', 'guard'],
+  places: ['castle', 'castleday'],
   cast: t => {
     const way: Role[] =
         t.hour === 'day'

@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   DetachedBindMode,
   Group,
+  type Material,
   Matrix4,
   Object3D,
   Quaternion,
@@ -171,10 +172,46 @@ export class Pieces {
   }
   /** Somebody of another kind, still with the material names from his file. */
   add(kind: string, model: Object3D) {
-    this.others.set(kind, this.ready(skinned(model)));
+    if (!this.knows(kind)) this.others.set(kind, this.ready(skinned(model)));
+  }
+  /** The same, worked out beside the game. */
+  async learn(kind: string, model: Object3D) {
+    if (this.knows(kind)) return;
+    const n = this.asked++,
+      { worker } = this,
+      whole = await new Promise<Carcass>(done => {
+        const on = ({ data }: MessageEvent<{ n: number; whole: Carcass }>) => {
+          if (data.n !== n) return;
+          worker.removeEventListener('message', on);
+          done(data.whole);
+        };
+        worker.addEventListener('message', on);
+        worker.postMessage({ n, parts: this.read(skinned(model)), legs: this.legs });
+      });
+    if (!this.knows(kind)) this.others.set(kind, this.count(whole));
+  }
+  private asked = 0;
+  private helper?: Worker;
+  private get worker() {
+    return (this.helper ??= new Worker(new URL('./ready.worker.ts', import.meta.url), { type: 'module' }));
   }
   knows(kind: string) {
-    return this.others.has(kind);
+    return kind === 'thrall' || this.others.has(kind);
+  }
+  /** What is seen of somebody once he has been cut, still in one piece. To get his shaders ready before anybody is cut. */
+  sample(kind: string, look: (n: string) => Material, skeleton: Skeleton) {
+    const whole = this.others.get(kind)?.whole ?? this.whole,
+      g = this.dress({ look }, whole, skeleton, bodyUniforms(), true),
+      wound = new SkinnedMesh((g.children[0] as SkinnedMesh).geometry, look(MEAT));
+    wound.bindMode = DetachedBindMode;
+    wound.bind(skeleton, new Matrix4());
+    wound.userData.body = bodyUniforms();
+    wound.castShadow = wound.receiveShadow = true;
+    return g.add(wound);
+  }
+  /** Other people, in another place. After a reset */
+  enter() {
+    this.limbs.clear();
   }
   /** What of is made of while nothing of him is missing. */
   wholeOf(of: Enemy | Loose) {
@@ -183,9 +220,14 @@ export class Pieces {
   private fullOf(e: Enemy) {
     return this.others.get(e.kind.id)?.full ?? this.full;
   }
+  private get legs() {
+    return this.names.flatMap((n, i) => (/^(thigh|calf|foot|ball)/.test(n) ? [i] : []));
+  }
   private ready(meshes: SkinnedMesh[]): Prepared {
-    const names = this.names;
-    const parts = meshes.map((m): Part => {
+    return this.count(prepare(this.read(meshes), ['Skin', 'Maw'], new Set(this.legs)));
+  }
+  private read(meshes: SkinnedMesh[]) {
+    return meshes.map((m): Part => {
       const g = m.geometry,
         get = (n: string) => {
           const A = g.getAttribute(n),
@@ -204,10 +246,11 @@ export class Pieces {
         index: g.index!.array,
       };
     });
-    const whole = prepare(parts, ['Skin', 'Maw'], new Set(names.flatMap((n, i) => (/^(thigh|calf|foot|ball)/.test(n) ? [i] : []))));
+  }
+  private count(whole: Carcass): Prepared {
     const full = shapeOf(
       whole,
-      Float32Array.from({ length: names.length * 16 }, (_, i) => +((i % 16) % 5 === 0)),
+      Float32Array.from({ length: this.names.length * 16 }, (_, i) => +((i % 16) % 5 === 0)),
       this.limb,
     ).size;
     return { whole, full };
@@ -920,7 +963,7 @@ export class Pieces {
     });
   }
   /** One mesh per material, all reading the same vertices. */
-  private dress(e: Enemy, b: Carcass, skeleton: Skeleton, u: BodyU, still = false) {
+  private dress(e: Pick<Enemy, 'look'>, b: Carcass, skeleton: Skeleton, u: BodyU, still = false) {
     const g = new Group(),
       at = {
         position: new BufferAttribute(b.pos, 3),

@@ -74,11 +74,12 @@ function dig(t: number) {
   return a.map((x, j) => x + (b[j] - x) * k);
 }
 
+const earth = new MeshStandardMaterial({ name: 'Earth', color: 0x17100a, roughness: 1 }),
+  deep = new MeshBasicMaterial({ name: 'Hole', color: 0x020203 });
 /** The grave he is digging: a dark hole and what came out of it. */
 export function openGrave(x: number, z: number) {
   const g = new Object3D(),
-    earth = new MeshStandardMaterial({ name: 'Earth', color: 0x17100a, roughness: 1 }),
-    hole = new Mesh(new PlaneGeometry(1.0, 2.1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ name: 'Hole', color: 0x020203 }));
+    hole = new Mesh(new PlaneGeometry(1.0, 2.1).rotateX(-Math.PI / 2), deep);
   hole.position.set(0, 0.022, 0);
   g.add(hole);
   const heap = (X: number, Z: number, w: number, h: number, l: number, k: number) => {
@@ -121,8 +122,8 @@ export class Keeper {
     private world: World,
     readonly e: Enemy,
   ) {
-    this.oil = new Oil(world.scene);
-    world.scene.add(this.work);
+    this.oil = new Oil(world.here);
+    world.here.add(this.work);
     this.work.matrixAutoUpdate = false;
     e.after = dt => this.pose(dt);
     this.mark = new Mark(world, e);

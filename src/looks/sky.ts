@@ -1,10 +1,10 @@
-import { float, hash, max, mix, normalWorldGeometry, smoothstep, vec2, vec3 } from 'three/tsl';
+import { Vector3 } from 'three/webgpu';
+import { float, hash, max, mix, normalWorldGeometry, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { cloud1 } from './kit';
 
-/** What the moon colours, besides the lamps of a look: the mist, the sky, and the moon itself */
-export const HAZE = vec3(.0436, .0399, .08);
-const AIR = vec3(.004, .0036, .0067), SKY = vec3(.0323, .0296, .0593);
-export const DISC = vec3(1.503, 1.332, 2.224);
+/** The colour of the mist, which changes with the place. The moon colours it, and the sky, and itself */
+export const haze: any = uniform(new Vector3());
+const AIR = vec3(.004, .0036, .0067), SKY = vec3(.0323, .0296, .0593), DISC = vec3(1.503, 1.332, 2.224);
 
 /** Night sky for the low cameras: haze at the horizon, thin cloud, a big moon and a few stars. The game camera never sees it, the one behind the main menu does. */
 export function nightSky() {
