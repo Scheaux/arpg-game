@@ -1,6 +1,7 @@
 /**
- * Everything anybody says or writes, and nothing anywhere else. At most two lines at a time, at most twelve words each. It never stops a
- * fight and never takes the keys away. She does not speak. tools/checks/lines.mjs holds it to that.
+ * Everything anybody says or writes, and nothing anywhere else. At most twelve words each. What is said to her waits until the player goes on
+ * (Stage.tell); what is called out in passing or in a fight never stops anything (Stage.say). She does not speak. tools/checks/lines.mjs
+ * holds it to that.
  * Whoever plays knows nothing of docs/story-plan.md: a line that only makes sense to somebody who has read it is the wrong line.
  */
 export interface Line {

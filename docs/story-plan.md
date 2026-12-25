@@ -1,6 +1,6 @@
 # Story plan
 
-Status: agreed in outline with the owner on 24 December 2026. She was a maid in a manor before; now she is a thief. She is the one the game starts with; the maid is still there under *Heroine*. What else is built stands under *Steps*. Working title: *Tace*, after the heroine.
+Status: agreed in outline with the owner on 24 December 2026. She was a maid in a manor before; now she is a thief. She is the only one who is played. What else is built stands under *Steps*. Working title: *Tace*, after the heroine.
 
 **In one sentence:** in a world where three churches live off the fear of vampires, a guild of thieves who are dead on paper fakes the vampires' kills for them, and nobody in it knows that the best of them is not faking.
 
@@ -215,8 +215,9 @@ No end is called the good one, and there are no points for good and evil.
 
 **Rules for text**
 
-- At most **two lines at a time, at most twelve words each**. No talking heads, no lists of answers, no diary.
-- It never stops a fight and never takes the keys away. Whoever only wants to fight misses nothing they need.
+- **At most twelve words a line.** No lists of answers, no diary.
+- **What is said to her waits for the player.** Name, line, *Continue*, and the camera comes closer to whoever speaks. At first lines came and went by themselves, never took the keys away, and were missed. Who does not want to wait switches it off under *Dialogue* in the settings.
+- What is called out in a fight or in passing never stops anything: two lines at a time, and they go by themselves. Whoever only wants to fight misses nothing they need.
 - **She answers by what she does:** strike or turn away, let him run or not, carry the cup or pour it out.
 - Whatever a place or an enemy can show is not said.
 - The whole first part, up to the end of the first contract, needs about thirty lines. All text lies in one file.
@@ -258,17 +259,13 @@ Drawn on her own body in Blender on 24 December 2026, four outfits; the pictures
 - She turns faster than hair can follow. Left to itself it wound around her throat like a scarf. So it takes up part of what she does at once, may swing only so far from how it is combed, and does not fold up.
 - **The leather** is cut from her own body (`leathers()` in the build tool): a stiff jerkin that lies flat over the chest and closes with six small straps, a short coat tail, plates on the shoulders, dark cloth on the upper arms, gloves to over the elbow, trousers, boots to over the knee. Two belts, five knives on the strap across her chest, three behind her right hip, a sheath on her right thigh. There is no bare skin below the collar. The knives on her are for show: throwing one does not take one away.
 - **What hangs from her hips** (belt, coat tail, cloth) goes along with a thigh only half as far as her skin does. Taken straight from the body, the belt followed the thigh and the cloth came out from under it.
-- **The hip cloth** is a cut of the maid's skirt: `Skirt` takes a `Cut` (`MAID`, `HIP`), which says where it hangs, how long it is, what her legs are like under it and how it folds. Dark red, torn. It falls freely when she lies down. Several cloths on one heroine go into `Worn`.
+- **The hip cloth** (`HIP` in `src/fx/Skirt.ts`) is a table that says where it hangs, how long it is, what her legs are like under it and how it folds. Dark red, torn. It falls freely when she lies down. All that hangs on her goes into `Worn`.
 - **The mantle** (`plumage()` in the build tool, `feather.webp` from `tools/build-textures.mjs`) is some 390 feathers. What lies on her shoulders and upper arms and what stands around her neck is stiff and part of the model. Only her back swings, from the shoulder blades to below the hips: a net of 9 by 10 points with 90 feathers laid along it. A chain with two clasps holds it in front.
 - Her hair lies on the points of the net as it does on her back, and falls through a gap at the back of the collar. Feathers stand up when she moves fast, but only below her waist: further up they covered her hair.
 - **Without it she is just a thief:** *Mantle* in the panel, `dress()` in `src/main.ts`. Then nothing of it is drawn or computed. The story does: no mantle at noon, at night on the cart and in the den.
 - Without a graphics card, hair and hip cloth take about 0.7 ms a step and 0.5 to 0.9 ms a picture together, a third of it the cloth at most. The mantle adds about 0.1 ms to each.
 
-**The maid** (`maid()` in `tools/build-characters.mjs`, `src/fx/Skirt.ts`, `src/fx/knife.ts`, `maidMaterials` in `src/fx/characters.ts`) was the one who was played before. She and the hooded assassin are under *Heroine* in the panel, or `?hero=maid` and `?hero=assassin`. What was learned with the skirt:
-
-- It is cloth of 36 by 13 points, drawn three times finer, and costs as much per step as the cloak did.
-- Around each leg, from hip to toes, are spots that know which way is out. Every point of the skirt stays outside of those it lies next to. That alone was not enough in deep lunges, so her legs are slimmer under the skirt, and are drawn up to 9 cm further from the eye than they are.
-- What is left: with a leg thrown far back, a spot of about 1 % of the leg can show for a moment. `tools/checks/skirt.mjs` holds it to that.
+**The maid**, who was played before her, and the hooded assassin before that, are gone from the game since 25 December 2026. They are in the history of this repository: `git show a67d23f:tools/build-characters.mjs`.
 
 ## Steps
 
@@ -279,7 +276,7 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 | 1 | The maid: dress, skirt, apron, cap, kitchen knives | **done**. Replaced by step 2 |
 | 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | **done** |
 | 3 | **The guard,** the first living enemy: a sword and a torch. He underestimates her, the others watch, and the last one may run | **done**. See *What is built of the others* |
-| 4 | **Hunger** and feeding on him. A switch in the panel until there is a den | **done** |
+| 4 | **Hunger** and feeding on him. A switch in the test room | **done** |
 | 5 | **The gravekeeper,** the fight: what is written above, up to his knees | **done** |
 | 6 | **The choice** over him, the slip before, and the graveyard afterwards | **done**. See *The first evening* |
 | 7 | **Noon and night:** the gallows in full sun, the cart, the hangman. A daylight look, and the first text | **done** |
@@ -307,11 +304,11 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 
 ### The first evening
 
-`?chapter=noon`, or *Story: From the beginning* in the panel. Each place is one file in `src/story/`: `noon.ts`, `night.ts`, `den.ts`, `grave.ts`, `deal.ts`, listed in `chapters.ts`. What a place can do to the game is in `stage.ts`, and what is remembered from one to the next in `tale.ts`. It is kept in the browser. `?tale={"keeper":"fed","jobs":2}` sets any of it for a test, `&hour=day` the hour. Each has its file in `tools/checks/`, and `story.mjs` plays from noon to the graveyard with real keys.
+`?chapter=noon`, or *Start the story* in the main menu. Each place is one file in `src/story/`: `noon.ts`, `night.ts`, `den.ts`, `grave.ts`, `deal.ts`, listed in `chapters.ts`. What a place can do to the game is in `stage.ts`, and what is remembered from one to the next in `tale.ts`. It is kept in the browser. `?tale={"keeper":"fed","jobs":2}` sets any of it for a test, `&hour=day` the hour. Each has its file in `tools/checks/`, and `story.mjs` plays from noon to the graveyard with real keys.
 
 The way through: noon, night, den, graveyard, den, the inquisitor, den, and then the graveyard again in whatever state she has left it.
 
-- **Noon:** not half a minute, in the sun, without a menu. First her face and who she is, then what she has done, then what she sees over her own shoulder: the people. Then the square, and at the end the three on the scaffold. The camera moves with the words and not with a clock, so a line can be changed without counting seconds. It is dark 0.15 s after the trapdoor opens. E shortens it at any time.
+- **Noon:** not half a minute if nobody waits, in the sun. First her face and who she is, then what she has done, then what she sees over her own shoulder: the people. Then the square, and at the end the three on the scaffold. The camera moves with the words and not with a clock, so a line can be changed without counting seconds. It is dark 0.15 s after the trapdoor opens. X skips it at any time.
 - **The poster** (`poster.ts`, `tools/checks/poster.mjs`) is drawn when the place is built, like a woodcut: black shapes with light cut into them. Nine who got away make the beast as big as it gets.
 - **Night:** she gets up as in every fight. The hangman says his six lines while she stands before him, comes after her if she walks off, and leads the way when he has done. There is no going home before that. If she kills the hangman she has her knives all the same, and nobody at the hearth.
 - **The den** has no meter, and says nothing about what anything costs. The first time they tell her what there is to do, that it has to look like a beast, and what the cup is for; until then the door does nothing:
@@ -340,7 +337,7 @@ Defaults that hold until somebody says otherwise.
 2. **What if the player refuses the deal?** Default: the Vigil hunts her from then on, by day as well.
 3. **Who writes the slip with her name?** Default: the clerk, to save the others. If the player has drained somebody he cared for, he has a better reason. If he is dead by then, somebody whose death she faked writes it.
 4. **How many contracts?** Default: two for each church, and the one with her on it. Seven named enemies are a lot of work, and one is enough to see whether it holds.
-5. **Who starts?** Decided on 25 December 2026: Tace. The maid stays under *Heroine*.
+5. **Who starts?** Decided on 25 December 2026: Tace. The maid is gone.
 6. **Her hip cloth:** built dark red, so that she does not vanish in the dark. Or black, as drawn.
 7. **What time is it?** Default: none in particular, about 1700. Candles, bells, the first pistols.
 

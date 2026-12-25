@@ -11,8 +11,8 @@ import { dedup, prune, quantize, simplify, textureCompress, weld } from '@gltf-t
 import { MeshoptSimplifier } from 'meshoptimizer';
 
 const SRC = 'assets-src/polyhaven/', OUT = 'public/assets/env/', N = 1024;
-const TEX = ['monastery_stone_floor', 'medieval_blocks_03', 'brown_mud_03', 'brown_mud_leaves_01', 'forest_ground_04', 'lichen_rock', 'mossy_cobblestone', 'mossy_rock', 'large_sandstone_blocks_01', 'gravelly_sand', 'aerial_beach_01', 'bark_willow'];
-const MODELS = { gothic_statue: 16000, brass_candleholders: 14000, rock_moss_set_01: 14000, rock_moss_set_02: 14000, namaqualand_boulder_02: 12000, dead_tree_trunk_02: 9000, root_cluster_01: 14000, dry_branches_medium_01: 6000, fern_02: 6300, wooden_lantern_01: 6000, tree_stump_01: 7000, dead_quiver_trunk: 5000, stone_fire_pit: 3900 };
+const TEX = ['monastery_stone_floor', 'medieval_blocks_03', 'brown_mud_03', 'brown_mud_leaves_01', 'forest_ground_04', 'lichen_rock', 'mossy_cobblestone', 'gravelly_sand', 'bark_willow'];
+const MODELS = { gothic_statue: 16000, brass_candleholders: 14000, rock_moss_set_02: 14000, dead_tree_trunk_02: 9000, dry_branches_medium_01: 6000, wooden_lantern_01: 6000, tree_stump_01: 7000, stone_fire_pit: 3900 };
 fs.mkdirSync(SRC, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
 const get = async u => { const r = await fetch(u, { headers: { 'User-Agent': 'asset-fetch/1.0' } }); if (!r.ok) throw new Error(r.status + ' ' + u); return Buffer.from(await r.arrayBuffer()); };
 async function grab(f, to) {

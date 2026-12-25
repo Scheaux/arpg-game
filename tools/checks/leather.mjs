@@ -1,5 +1,5 @@
 // Tace's leather: it covers her up to the collar, no strap hangs on both legs, and the torn cloth on her hip stays outside of her legs, in one piece, and is the same every time.
-export const page = '&look=castle&q=low&hero=tace';
+export const page = '&look=castle&q=low';
 export const run = () => {
   const o = { scenes: {}, places: 0, bare: 9, both: 0, parts: [] },
     W = lab.world,

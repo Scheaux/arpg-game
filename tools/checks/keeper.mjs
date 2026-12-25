@@ -1,6 +1,6 @@
 // The gravekeeper: he does not care about her until she hits him, his strikes can be seen coming and do what they should, he is on nobody's
 // side, his lantern breaks at half his health, and at the end he is on his knees and not dead.
-export const page = '&look=castle&q=low&foes=keeper&hero=tace';
+export const page = '&look=castle&q=low&foes=keeper';
 export const run = () => {
   const o = {},
     W = lab.world,

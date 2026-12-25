@@ -1,6 +1,6 @@
 // Tace's long hair: it stays out of her head and her body whatever she does, hangs behind her, does not tear or stretch, and is the same every time.
 // And her eyes: they flare when she strikes, and only then.
-export const page = '&look=castle&q=low&hero=tace';
+export const page = '&look=castle&q=low';
 export const run = () => {
   const o = { scenes: {}, places: 0, pins: 0 },
     W = lab.world,

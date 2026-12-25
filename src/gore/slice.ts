@@ -80,8 +80,8 @@ export interface Piece {
 /** Material of filled wounds, and of the hidden triangles that close the body. SEAL lies under the clothes: it only needs drawing, in something dark, once the body is cut. */
 export const FLESH = 'Flesh',
   SEAL = 'Seal';
-/** What grows out of a body and is never taken for the body itself. */
-const HAIR = new Set(['Beard', 'Horn']);
+/** What grows out of a body or hangs over it. It is never taken for the body itself, whatever it moves with. */
+const OVER = new Set(['Beard', 'Horn', 'Coat', 'Tabard']);
 /** Cloth further than this from what it lay on (m) hangs. */
 const HANGS = 0.1,
   /** and rather goes with what is on its own side of the cut, unless that is this much further away */ ACROSS = 0.05;
@@ -183,7 +183,7 @@ export function prepare(parts: Part[], skin: string[], legs: ReadonlySet<number>
     count: number[] = [],
     shellOf = new Int32Array(nw).fill(-1),
     skinShell: boolean[] = [],
-    hair: boolean[] = []; // fur and claws on a leg are not the leg
+    over: boolean[] = []; // fur, claws and aprons on a leg are not the leg
   const shell = mat.map((_, t) => {
     const r = sets.find(weld[tri[t * 3]]);
     let s = num.get(r);
@@ -193,7 +193,7 @@ export function prepare(parts: Part[], skin: string[], legs: ReadonlySet<number>
       legShare.push(0);
       count.push(0);
       skinShell.push(isSkin[r]);
-      hair.push(HAIR.has(mats[mat[t]]));
+      over.push(OVER.has(mats[mat[t]]));
     }
     return s;
   });
@@ -210,7 +210,7 @@ export function prepare(parts: Part[], skin: string[], legs: ReadonlySet<number>
     }
     for (let k = 0; k < 4; k++) if (legs.has(joint[rep[w] * 4 + k])) legShare[s] += weight[rep[w] * 4 + k];
   }
-  const body = box.map((_, s) => skinShell[s] || (!hair[s] && legShare[s] / count[s] > 0.5));
+  const body = box.map((_, s) => skinShell[s] || (!over[s] && legShare[s] / count[s] > 0.5));
 
   // Open rims: edges used in one direction only, chained into loops.
   const edges = new Set<number>(),

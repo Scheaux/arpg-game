@@ -1,10 +1,9 @@
 import { Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { ClipBank, Pose, average, blend } from '../anim/pose';
-import { Cloak } from '../fx/Cloak';
 import type { Cloth } from '../fx/Skirt';
 import type { Rig } from '../anim/Rig';
-import { BodyU, cloakMaterial } from '../fx/materials';
+import type { BodyU } from '../fx/materials';
 import { Actor } from './Actor';
 import { Enemy } from './Enemy';
 import { HURT } from './fall';
@@ -88,12 +87,7 @@ export class Assassin extends Actor {
   private fist: Pose;
   private fingers: Float32Array;
   /** wear: what hangs on her and moves by itself */
-  constructor(
-    bank: ClipBank,
-    model: Object3D,
-    dagger: Object3D,
-    wear = (rig: Rig, u: BodyU, _glare: { value: number }): Cloth => new Cloak(rig, cloakMaterial(u)),
-  ) {
+  constructor(bank: ClipBank, model: Object3D, dagger: Object3D, wear: (rig: Rig, u: BodyU, glare: { value: number }) => Cloth) {
     super(bank, model, 'Sword_Idle', 'Jog_Fwd_Loop', HERS);
     this.cloak = wear(this.rig, this.u, this.glare);
     this.fist = new Pose(bank.bones.length);

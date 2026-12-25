@@ -97,29 +97,6 @@ export function effects<M extends MeshStandardNodeMaterial>(m: M, u: U, solid?: 
   return m;
 }
 
-export function cloakMaterial(u: U) {
-  const m = new MeshStandardNodeMaterial({ roughness: 0.92, side: DoubleSide });
-  const t = uv(),
-    weave = mx_fractal_noise_float(vec2(t.x.mul(26), t.y.mul(7)), 3)
-      .mul(0.5)
-      .add(0.5);
-  m.colorNode = mix(vec3(0.01, 0.011, 0.016), vec3(0.042, 0.039, 0.048), weave).mul(mix(float(1), float(0.6), t.y));
-  const n = mx_fractal_noise_float(vec3(t.mul(vec2(5, 6)), 3), 3)
-    .mul(0.55)
-    .add(0.5)
-    .clamp(0.01, 0.99);
-  const tatter = mx_noise_float(vec2(t.x.mul(13), t.y.mul(2.2)))
-    .mul(0.13)
-    .add(mx_noise_float(t.x.mul(47)).mul(0.035)); // torn hem
-  m.maskNode = n.greaterThan(u.dissolve).and(t.y.lessThan(float(0.9).add(tatter)));
-  m.emissiveNode = vec3(0.32, 0.62, 1).mul(
-    smoothstep(u.dissolve.add(0.16), u.dissolve, n)
-      .mul(smoothstep(0, 0.06, u.dissolve))
-      .mul(4),
-  );
-  return m;
-}
-
 export function ghostMaterial() {
   const fade = uniform(0),
     m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending });

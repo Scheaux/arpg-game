@@ -1,5 +1,5 @@
-// Builds the heroines and the crypt thrall from CC0 Quaternius parts (see assets-src/quaternius/*/License.txt).
-//   node tools/build-characters.mjs [assassin|maid|tace|thrall|guard]   -> public/assets/<name>.glb
+// Builds Tace, the crypt thrall and everybody else from CC0 Quaternius parts (see assets-src/quaternius/*/License.txt).
+//   node tools/build-characters.mjs [tace|thrall|guard|...]   -> public/assets/<name>.glb
 // Heads, hands and skin come from the base characters and are re-posed onto each outfit's skeleton. Straps and wraps are cut
 // from the body surface itself, so they deform exactly like it.
 import { NodeIO, Document } from '@gltf-transform/core';
@@ -69,40 +69,7 @@ async function write(template, file, parts, extras) {
 function drape(m, gap, times = 30) { const W = m.welds(), o = W.map(g => [...m.v[g[0]].p]), f = m.clone(); f.smooth(.7, 40).normals(); const n = W.map(g => f.v[g[0]].n); for (let s = 0; s < times; s++) { m.smooth(.6); W.forEach((g, i) => { const p = m.v[g[0]].p, d = V.dot(V.sub(p, o[i]), n[i]); if (d < gap) { const q = V.add(p, n[i], gap - d); g.forEach(k => { m.v[k].p = [...q]; }); } }); } return m.normals(); }
 const scaleAbout = (m, c, s) => m.each(x => { x.p = x.p.map((q, i) => c[i] + (q - c[i]) * (Array.isArray(s) ? s[i] : s)); });
 
-// ---------- assassin ----------
-async function assassin() {
-  const R = load(Q + 'outfits/Female_Ranger.gltf'), B = load(Q + 'base/Superhero_Female_FullBody.gltf'), D = load('public/assets/props.glb');
-  const outfit = R.get(/MI_Ranger/), rest = R.rest;
-  // Head: only what the hood leaves visible, set a little back so the brow stays in shadow.
-  const fit = m => scaleAbout(m.repose(B.rest, rest), [0, 1.6, -.06], .95).each(x => { x.p[2] -= .012; });
-  const isHead = x => (x.w.Head ?? 0) + (x.w.neck_01 ?? 0) - .5;
-  const head = fit(B.get(/Superhero_Female/)).clip(isHead).clip(x => x.p[1] - 1.44), eyes = fit(B.get(/^Eyes/)), brows = fit(B.get(/^Eyebrows/));
-  // Face wrap: nose bridge down to the collar, with folds pulled across the face.
-  const top = p => 1.606 + .012 * ss(.0, .07, Math.abs(p[0])) - .02 * ss(.02, -.1, p[2]) + .003 * noise(p[0] * 60, 3);
-  const wrap = head.clone().clip(x => top(x.p) - x.p[1]).subdivide(); // The cloth hangs from the nose to the chin instead of tracing the lips.
-  wrap.move(p => { const k = Math.max(0, Math.min(1, (p[1] - 1.538) / .055)), z = .024 + .024 * k - 13 * p[0] ** 2; return p[1] > 1.53 && p[1] < 1.602 && p[2] > -.01 ? [p[0], p[1], Math.max(p[2], z)] : p; }).normals(); drape(wrap, .003, 24);
-  wrap.shell(p => { const s = p[1] * 95 + p[0] * 26 + noise(p[0] * 22, p[1] * 22, p[2] * 22) * 1.7; return .002 + .0032 * (1 - Math.abs(Math.sin(s))) ** 1.5 + .002 * noise(p[0] * 30, p[1] * 30, p[2] * 30); }, .004);
-  const skin = head.clip(x => x.p[1] - top(x.p) + .012);
-  // Bandolier: a strip of her own torso surface, lifted off the cloth.
-  const body = R.get(/Female_Ranger_Body$|Female_Ranger_Body\b(?!_)/);
-  const sx = V.norm([.66, -.75, 0]), bandolier = belt(body, [.012, 1.3, -.03], sx, [0, 0, 1], .0155, .006, [-.2, Math.PI - .02]), strap = bandolier.mesh;
-  const knives = { Steel: [], Grip: [], Brass: [] }, blade = D.get(/Steel/), grip = D.get(/Grip/);
-  const pouch = [];
-  for (let i = 0; i < 4; i++) { // throwing knives sit in loops along the strap
-    const h = bandolier.at(1.12 + i * .3), out = V.norm([h.n[0], h.n[1] * .3, h.n[2]]), up = V.norm([-.42, -1, 0]), o = V.add(h.p, out, .0035), side = V.norm(V.cross(up, out));
-    knives.Steel.push(place(blade, V.add(o, up, -.004), up, out, .34, h.w)); knives.Grip.push(place(grip, V.add(o, up, -.012), up, out, .55, h.w)); pouch.push(box(V.add(o, up, .014), [side, up, V.cross(side, up)], [.0125, .012, .0055], h.w));
-  }
-  // Two empty sheaths strapped to the thighs.
-  const legs = R.get(/Female_Ranger_Legs/), sheaths = [], bands = [];
-  for (const [s, bone] of [[1, 'thigh_l'], [-1, 'thigh_r']]) {
-    const w = { [bone]: 1 }, at = nearest(legs, [s * .3, .82, -.05], [s, 0, 0]), o = V.add(at.p, [s, 0, 0], .016), up = V.norm([-s * .04, 1, .16]), out = [s, 0, 0], z = V.norm(V.add(out, up, -V.dot(out, up))), x = V.cross(up, z);
-    sheaths.push(sweep([[.1, 1.12], [.088, 1.05], [.08, 1], [0, .98], [-.1, .85], [-.17, .6], [-.19, .3]].map(([d, k]) => ({ o: V.add(o, up, d), x: x.map(q => q * k), y: z.map(q => q * k) })), Array.from({ length: 10 }, (_, j) => [Math.cos(j / 10 * TAU) * .026, Math.sin(j / 10 * TAU) * .012]), w));
-    for (const h of [.86, .765]) bands.push(belt(legs.clone().clip(x => x.p[0] * s - .001), [s * .082, h, -.045], [1, 0, 0], V.norm([0, .12, 1]), .011, .005, null, 48, .15).mesh);
-  }
-  await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/assassin.glb', { Outfit: outfit, Skin: skin, Eyes: eyes, Hair: brows, Wrap: wrap, Strap: Mesh3.merge(strap, ...bands, ...sheaths, ...pouch), Steel: Mesh3.merge(...knives.Steel), Grip: Mesh3.merge(...knives.Grip) });
-}
-
-// ---------- maid ----------
+// ---------- surfaces ----------
 /** Relaxes a surface but leaves its open borders where they are. */
 function calm(m, k, times) {
   const W = m.welds(), id = new Map(); W.forEach((g, j) => g.forEach(i => id.set(i, j))); const E = new Map(); for (const T of m.t) for (let i = 0; i < 3; i++) { const a = id.get(T[i]), b = id.get(T[(i + 1) % 3]), q = a < b ? a + '_' + b : b + '_' + a; E.set(q, (E.get(q) ?? 0) + 1); }
@@ -126,44 +93,6 @@ function grid(cols, rows, f, closed) {
   const m = new Mesh3(); for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const { p, w } = f(i, j); m.v.push({ p, n: [0, 0, 0], uv: [i / cols, j / rows], w }); }
   for (let j = 0; j + 1 < rows; j++) for (let i = 0; i < (closed ? cols : cols - 1); i++) { const a = j * cols + i, b = j * cols + (i + 1) % cols; m.t.push([a, a + cols, b], [b, a + cols, b + cols]); }
   return m.normals();
-}
-async function maid() {
-  const R = load(Q + 'outfits/Female_Ranger.gltf'), B = load(Q + 'base/Superhero_Female_FullBody.gltf'), rest = R.rest, j = b => org(rest, b), HEAD = { Head: 1 };
-  const fit = m => scaleAbout(m.repose(B.rest, rest), [0, 1.55, -.07], .97), base = fit(B.get(/Superhero_Female/)), part = w => (w.Head ?? 0) + (w.neck_01 ?? 0);
-  const head = base.clone().clip(x => part(x.w) - .3).clip(x => x.p[1] - 1.43), eyes = fit(B.get(/^Eyes/)), brows = fit(B.get(/^Eyebrows/));
-  // Bare forearms and hands below the rolled sleeves. The hands are the heroic kind and get smaller.
-  const arms = base.clone().clip(x => Math.abs(x.p[0]) - .33); for (const s of [1, -1]) { const h = j(s > 0 ? 'hand_l' : 'hand_r'); arms.each(x => { if (x.p[0] * s > 0) { const k = 1 - .16 * ss(-.03, .03, x.p[0] * s - h[0] * s); x.p = [0, 1, 2].map(i => h[i] + (x.p[i] - h[i]) * (i && x.p[0] * s < h[0] * s ? .92 : k)); } }); }
-  // Bodice: the ranger's vest, ironed flat, down to the waist.
-  const bodice = calm(whole(R.get(/Female_Ranger_Body$/)), .5, 10).clip(x => x.p[1] - 1.06).clip(x => 1.482 - x.p[1] + (x.p[2] < -.08 ? .01 : 0)), torso = bodice.clone();
-  // Sleeves: loose, gathered at the shoulder, rolled above the elbow.
-  const sleeve = R.get(/Female_Ranger_Arms$/).clip(x => .372 - Math.abs(x.p[0])).subdivide(); sleeve.move((p, n) => { const a = Math.abs(p[0]), puff = .016 * ss(.13, .19, a) + .006 * ss(.24, .34, a), an = Math.atan2(p[2] + .09, p[1] - 1.4); return V.add(p, n, puff + .0035 * Math.sin(an * 9 + noise(a * 20) * 2) * ss(.16, .2, a) + .004 * noise(p[0] * 22, p[1] * 30, p[2] * 30)); }).normals();
-  const rolls = []; for (const [s, side] of [['l', 1], ['r', -1]]) { const e = j('lowerarm_' + s), w = { ['upperarm_' + s]: .55, ['lowerarm_' + s]: .45 }; for (const [dx, r, k] of [[-.03, .055, 1], [-.002, .058, 2]]) { const n = 26, o = [e[0] + dx * side, e[1] - .002, e[2] + .012]; rolls.push(sweep(Array.from({ length: n }, (_, i) => { const t = i / n * TAU, q = r + .003 * noise(Math.cos(t) * 2, Math.sin(t) * 2, k); return { o: V.add(o, [side * .004 * noise(Math.cos(t), Math.sin(t), k + 5), Math.cos(t) * q, Math.sin(t) * q]), x: [0, Math.cos(t), Math.sin(t)], y: [1, 0, 0] }; }), Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * TAU) * .0085, Math.sin(i / 8 * TAU) * .0175]), w, true)); } }
-  // Apron: a bib on the chest, straps over the shoulders and down the back, a band around the waist with a bow behind. What hangs is cloth and is made in the game.
-  const over = (o, d) => cast(torso, o, d), wk = { pelvis: .3, spine_01: .7 }, WAIST = 1.12, ground = (rows, up, taut) => { const R = rows.map(q => q.map(h => h.l)); for (let s = 0; s < taut; s++) for (let j = 0; j < R.length; j++) for (let i = 0; i < R[0].length; i++) { const at = (a, b) => R[Math.max(0, Math.min(R.length - 1, a))][Math.max(0, Math.min(R[0].length - 1, b))]; R[j][i] = Math.max(R[j][i], (at(j - 1, i) + at(j + 1, i) + at(j, i - 1) + at(j, i + 1)) / 4); } return (i, j) => { const h = rows[j][i], q = h.w ? h : rows[j].find(x => x.w) ?? rows.flat().find(x => x.w); return { p: V.add(h.o, h.d, R[j][i] + up), w: q.w }; }; };
-  const sheet = (cols, rows, ray, up, taut) => { const at = ground(Array.from({ length: rows }, (_, j) => Array.from({ length: cols }, (_, i) => { const [o, d] = ray(i / (cols - 1) * 2 - 1, j / (rows - 1)); return { o, d: V.norm(d), ...over(o, V.norm(d)) }; })), up, taut); return grid(cols, rows, at).shell(.0015, .0015); };
-  const bib = sheet(15, 16, (u, k) => [[u * (.078 + .012 * k), 1.352 - (1.352 - WAIST) * k, -.05], [0, 0, 1]], .009, 12);
-  const straps = [1, -1].map(s => sheet(4, 34, (u, k) => { const a = -.02 + k * (Math.PI + .02), down = Math.max(0, k - .72) / .28, y = 1.33; return a < Math.PI * .72 ? [[s * (.066 + .008 * Math.sin(a)) + u * .013, y, -.055], [0, Math.sin(a), Math.cos(a)]] : [[s * (.0735 - .032 * down) + u * .013, y + .02 - (y + .02 - WAIST) * down, -.055], [0, Math.max(0, .55 - down * 3), -1]]; }, .006, 2));
-  const waist = grid(64, 6, (i, r) => { const t = i / 64 * TAU, d = [Math.sin(t), 0, Math.cos(t)], o = [0, WAIST + .021 - r * .0084, -.03]; return { p: V.add(o, d, over(o, d).l + .0125 + .0015 * Math.sin(r / 5 * Math.PI)), w: { ...wk } }; }, true).shell(.0015, .004), knot = nearest(waist, [0, WAIST, -.4], [0, 0, -1]).p, bow = [];
-  for (const s of [1, -1]) bow.push(sweep(Array.from({ length: 15 }, (_, i) => { const t = i / 14 * TAU, c = 1 - Math.cos(t); return { o: V.add(knot, [s * (.006 + .04 * c), -.014 * c + .02 * Math.sin(t), -.012 - .007 * c]), x: [0, 0, 1], y: V.norm([-s * .02 * Math.cos(t), .036 * Math.sin(t), 0]) }; }), [[-.014, -.001], [.014, -.001], [.014, .001], [-.014, .001]], wk));
-  bow.push(sweep(Array.from({ length: 8 }, (_, i) => ({ o: V.add(knot, [0, .017 - i * .0049, -.014 - .005 * Math.sin(i / 7 * Math.PI)]), x: [1, 0, 0], y: [0, 0, 1] })), Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * TAU) * .012, Math.sin(i / 8 * TAU) * .007]), wk));
-  // Turned-down collar.
-  const nk = { neck_01: .35, spine_03: .65 }, no = [0, 1.492, -.072], collar = grid(49, 6, (i, r) => { const t = .05 + r * .012 + i / 48 * (TAU - .1 - r * .024), c = Math.cos(t), s = Math.sin(t), k = r / 5, q = cast(head, no, [s, 0, c]).l + .006 + .034 * k + .008 * k * Math.max(0, c) + .004 * Math.sin(k * Math.PI); return { p: V.add(no, [s * q, .012 - .008 * c - (.034 + .008 * Math.max(0, c) + .012 * Math.max(0, -c)) * k * k, c * q]), w: nk }; }).shell(.002, .0015);
-  // Cap: grown from the skull, puffed out over hair that is pinned up, gathered into a band with a limp edge.
-  const skull = head.clone().clip(x => x.p[1] - 1.5), box3 = skull.v.reduce((a, x) => a.map((q, i) => i < 3 ? Math.min(q, x.p[i]) : Math.max(q, x.p[i - 3])), [9, 9, 9, -9, -9, -9]), c0 = [0, 1.668, (Math.min(...skull.v.filter(x => x.p[1] > 1.64).map(x => x.p[2])) + Math.max(...skull.v.filter(x => x.p[1] > 1.7).map(x => x.p[2]))) / 2];
-  const far = d => cast(skull, c0, d).l;
-  // how far down from the crown the edge runs: over the forehead in front, over the tops of the ears, to the nape
-  const turn = t => { const c = Math.cos(t); return c > 0 ? 1.6 - .66 * c * c : 1.6 + .4 * c * c; }, dirOf = (t, a) => [Math.sin(t) * Math.sin(a), Math.cos(a), Math.cos(t) * Math.sin(a)], N = 112, M = 24;
-  const cap = grid(N, M, (i, r) => { const t = i / N * TAU, k = Math.min(1, r / 15), edge = Math.max(0, Math.min(1, (r - 15) / 3)), brim = Math.max(0, r - 18) / 5, a = turn(t) * k * .9 + turn(t) * .1 * edge + .02, d = dirOf(t, a), c = Math.cos(t), back = Math.max(0, -d[2]), pleat = Math.sin(t * 28 + noise(c * 3, Math.sin(t) * 3) * 2.5) + .5 * noise(t * 9, k * 3);
-    const puff = edge ? .009 : .011 + .012 * Math.sin(k ** 1.15 * Math.PI) ** .7 + .034 * back * back * Math.sin(k * Math.PI) ** .6 + .012 * (1 - k), p = V.add(c0, d, Math.max(.07, far(d) + puff + .0034 * pleat * ss(.3, .95, k) * (1 - edge))), out = [Math.sin(t), 0, c];
-    return { p: V.add(V.add(p, out, .011 * Math.sin(brim * 1.9) + .0065 * pleat * brim), [0, -1, 0], (.024 + .01 * back) * brim - .003 * pleat * brim), w: HEAD }; }, true).shell(.0013, .0013);
-  // Hair: what the cap leaves visible of it.
-  const hair = skull.clone().subdivide().clip(x => { const d = V.norm(V.sub(x.p, c0)), t = Math.atan2(d[0], d[2]), a = Math.acos(d[1]), c = Math.cos(t), line = c > 0 ? 1.72 - .06 * Math.sin(t) ** 2 - .38 * c ** 4 : 1.98 + .12 * c * c - .32 * Math.exp(-(((Math.abs(t) - 1.66) / .22) ** 2)); return line - a + .02 * noise(t * 14, 3); });
-  hair.move((p, n) => V.add(p, n, .0045 + .0016 * noise(p[0] * 170, p[1] * 30, p[2] * 60) + .004 * ss(1.2, .8, Math.acos(Math.min(1, V.norm(V.sub(p, c0))[1]))))).normals(); const locks = [];
-  for (const s of [1, -1]) for (const [t, len, th, sway] of [[1.12, .088, .0036, .7], [1.24, .066, .003, 1.6], [.98, .05, .0022, 2.4]]) { const d = dirOf(s * t, 1.6), o = V.add(c0, d, far(d) + .006); locks.push(sweep(Array.from({ length: 12 }, (_, i) => { const k = i / 11; return { o: V.add(o, [s * (.004 * Math.sin(k * 5 + sway) + .003 * k), -len * k, .006 * Math.sin(k * 4 + sway) + .004 * k]), x: [1 - k * .9, 0, 0], y: [0, 0, 1 - k * .9] }; }), Array.from({ length: 6 }, (_, i) => [Math.cos(i / 6 * TAU) * th * .7, Math.sin(i / 6 * TAU) * th * 1.5]), HEAD)); }
-  // Her legs are drawn in towards the bone: trousers become stockings, boots lose the bulk that would press through the skirt.
-  const slim = k => p => { const s = Math.sign(p[0]) || 1, leg = ss(1.05, .92, p[1]), x = s * .088 * leg, z = -.04 - .035 * ss(.75, .45, p[1]), f = 1 - (1 - k) * ss(.1, .22, p[1]); return [x + (p[0] - x) * f, p[1], z + (p[2] - z) * f]; };
-  const stockings = calm(R.get(/Female_Ranger_Legs/).move((p, n) => V.add(p, n, -.014 * ss(.68, .56, p[1]))), .5, 4).move(slim(.62)).normals(), boots = R.get(/Female_Ranger_Feet_Boots/).move(slim(.87)).normals();
-  await write(Q + 'outfits/Female_Ranger.gltf', 'public/assets/maid.glb', { Dress: Mesh3.merge(woven(bodice), woven(sleeve, 1), ...rolls.map(m => woven(m, 1))), Linen: Mesh3.merge(...[bib, ...straps, waist, ...bow, collar, cap].map(m => woven(m))), Skin: head, Arms: arms, Eyes: eyes, Hair: Mesh3.merge(brows, hair, ...locks), Stockings: woven(stockings), Boots: boots });
 }
 
 // ---------- crypt thrall ----------
@@ -390,11 +319,17 @@ async function man(name, o) {
   /** Closed solid of revolution about the head: rows of [how far out, how high]; the first and the last lie on the axis. */
   const turned = (c, rx, rz, rows, tilt = 0, n = 32, wave = () => 0) => { const m = grid(n, rows.length, (i, r) => { const t = i / n * TAU, [k, add, y] = rows[r], p = [Math.sin(t) * (rx * k + add), y + wave(t, r), Math.cos(t) * (rz * k + add)]; return { p: V.add(c, [p[0], p[1] - tilt * p[2], p[2]]), w: HEAD }; }, true); m.t = m.t.filter(T => { const [a, b, d] = T.map(i => m.v[i].p); return V.len(V.cross(V.sub(b, a), V.sub(d, a))) > 1e-10; }); let vol = 0; for (const [a, b, d] of m.t) vol += V.dot(V.sub(m.v[a].p, c), V.cross(V.sub(m.v[b].p, c), V.sub(m.v[d].p, c))); if (vol < 0) m.t = m.t.map(([a, b, d]) => [a, d, b]); return m.normals(); };
   /** Something that hangs around the shoulders, from the neck down. */
-  const cape = (top, low, lift, flare, under, rows = 7, n = 44) => { const far = [], onto = under.clone().clip(x => .35 - (x.w.Head ?? 0)); return grid(n, rows, (i, r) => { const t = i / n * TAU, h = r / (rows - 1), y = top + (low - top) * h, d = [Math.sin(t), 0, Math.cos(t)], c = cast(onto, [0, y, -.035], d, .24), was = far[(r - 1) * n + i], l = Math.max(c.l, was?.l ?? 0); far[r * n + i] = { l, w: c.w ?? was?.w ?? { spine_03: 1 } }; return { p: [d[0] * (l + lift + flare * h), y + .008 * noise(t * 2, h * 3) * h, -.035 + d[2] * (l + lift + flare * h)], w: far[r * n + i].w }; }, true).shell(.003, .002); };
+  const cape = (top, low, lift, flare, under, rows = 7, n = 44) => { const far = [], onto = under.clone().clip(x => .35 - (x.w.Head ?? 0));
+    // hers is pulled taut around her, and stands off a little where the arms go through
+    const loose = she && Array.from({ length: rows }, (_, r) => { let R = Array.from({ length: n }, (_, i) => cast(onto, [0, top + (low - top) * r / (rows - 1), -.035], [Math.sin(i / n * TAU), 0, Math.cos(i / n * TAU)], .24).l); for (let s = 0; s < 14; s++) R = R.map((q, i) => Math.max(q, (R[(i + n - 1) % n] + R[(i + 1) % n]) / 2)); return R; });
+    return grid(n, rows, (i, r) => { const t = i / n * TAU, h = r / (rows - 1), y = top + (low - top) * h, d = [Math.sin(t), 0, Math.cos(t)], c = cast(onto, [0, y, -.035], d, .24), was = far[(r - 1) * n + i], l = Math.max(c.l, was?.l ?? 0, loose ? loose[r][i] + .016 * d[0] ** 2 : 0); far[r * n + i] = { l, w: c.w ?? was?.w ?? { spine_03: 1 } }; return { p: [d[0] * (l + lift + flare * h), y + .008 * noise(t * 2, h * 3) * h, -.035 + d[2] * (l + lift + flare * h)], w: far[r * n + i].w }; }, true).shell(.003, .002); };
   /** Cloth that follows the body to the waist and hangs from there, or lies on the robe. */
   const panel = (side, half, top, low, onto, lift, cols = 13, robe) => { const rows = 26, last = []; return grid(cols, rows, (i, r) => { const x = (i / (cols - 1) * 2 - 1) * half * side, y = top + (low - top) * r / (rows - 1), hang = ss(1.0, .9, y); let c = cast(onto, [x * (1 - .25 * ss(1.3, 1.5, y)), y, -.03], [0, 0, side], .3); const was = last[i]; if (robe) { const q = y < 1.02 && cast(robe, [x * 1.12, y, -.03], [0, 0, side], .6); if (q.w) return { p: [x * 1.12, y + (r === rows - 1 ? .006 * noise(x * 30, side) : 0), -.03 + side * (q.l + .009)], w: q.w }; } if (!c.w || y < .98) c = { l: (was?.l ?? .1) + (y < .98 ? .0035 : 0), w: was?.w ?? { spine_02: 1 } }; const l = was ? Math.max(c.l, was.l - .012) : c.l; last[i] = { l, w: c.w }; const k = ss(1.02, .74, y), L = ss(-.07, .07, x), w = {}; for (const b in c.w) w[b] = c.w[b] * (1 - k); w.pelvis = (w.pelvis ?? 0) + k * .42; w.thigh_l = (w.thigh_l ?? 0) + k * .58 * L; w.thigh_r = (w.thigh_r ?? 0) + k * .58 * (1 - L); return { p: [x * (1 + .12 * hang), y + (r === rows - 1 ? .006 * noise(x * 30, side) : 0), -.03 + side * (l + lift + (robe ? .014 * ss(1.14, 1.03, y) : 0) + .006 * hang * Math.sin(x * 34 + side))], w }; }).shell(.003, .002); };
   /** The skirts of a coat, from the belt down, open in front. */
-  const skirts = (top, low, gap, flare, onto) => { const n = 46, rows = 14, far = []; return grid(n, rows, (i, r) => { const t = gap + (TAU - 2 * gap) * i / (n - 1), h = r / (rows - 1), y = top + (low - top) * h, d = [Math.sin(t), 0, Math.cos(t)]; if (!r) { const c = cast(onto, [0, top, -.03], d, .35); far[i] = c.l || .17; } const l = far[i] + (o.robe ? .021 : .012) + flare * h + .01 * h * Math.sin(t * 9), x = d[0] * l, k = ss(0, .55, h), L = ss(-.08, .08, x); return { p: [x, y + .01 * noise(t * 5, 1) * h, -.03 + d[2] * l], w: { pelvis: 1 - .62 * k, thigh_l: .62 * k * L, thigh_r: .62 * k * (1 - L) } }; }).shell(.004, .002); };
+  const skirts = (top, low, gap, flare, onto) => { const n = 46, rows = 14, far = []; return grid(n, rows, (i, r) => { const t = gap + (TAU - 2 * gap) * i / (n - 1), h = r / (rows - 1), y = top + (low - top) * h, d = [Math.sin(t), 0, Math.cos(t)]; if (!r) { const c = cast(onto, [0, top, -.03], d, .35); far[i] = c.l || .17; } const l = far[i] + (o.robe ? .021 : .012) + flare * h + .01 * h * Math.sin(t * 9), x = d[0] * l, k = ss(0, .55, h), L = ss(-.08, .08, x);
+      // who sits has the front of it over the knees, and the back hangs down behind
+      if (o.sits) { const f = ss(-.45, .35, d[2]), t = ss(0, .22, h) * (.12 + .86 * f), c = ss(.56, .42, y) * t; return { p: [x, y + .01 * noise(t * 5, 1) * h, -.03 + d[2] * l], w: { pelvis: 1 - t, thigh_l: (t - c) * L, thigh_r: (t - c) * (1 - L), calf_l: c * L, calf_r: c * (1 - L) } }; }
+      return { p: [x, y + .01 * noise(t * 5, 1) * h, -.03 + d[2] * l], w: { pelvis: 1 - .62 * k, thigh_l: .62 * k * L, thigh_r: .62 * k * (1 - L) } }; }).shell(.004, .002); };
   const face = p => (p[0] / .058) ** 2 + ((p[1] - (o.face ?? 1.682)) / .078) ** 2 - 1;
   let dressed = over(outfit, skin);
   if (o.coif) { const hood = skull.clone().clip(x => x.p[2] > .0 ? face(x.p) : 1).clip(x => x.p[1] - 1.5); hood.smooth(.5, 2).normals().shell(.007, .003); put('Mail', hood, cape(1.555, 1.39, .012, .012, dressed)); }
@@ -447,6 +382,6 @@ async function beast() {
 
 const guard = () => man('guard', { coif: 1, kettle: 1, tabard: .66, belt: 1, sheath: 1, bracers: 1 });
 const keeper = () => man('keeper', { hat: .1, beard: .055, gaunt: .5, coat: .42, flare: .04, scarf: 1, belt: 1 }), hangman = () => man('hangman', { hood: 1, apron: .5, bib: 1.38, belt: 1, bracers: 1 }), inquisitor = () => man('inquisitor', { hat: .14, gaunt: .8, coat: .34, flare: .02, mantlet: 1, belt: 1, sheath: 1, bracers: 1 });
-const clerk = () => man('clerk', { cap: 1, gaunt: 1, robe: 1, belt: 1 }), lookout = () => man('lookout', { cap: 1, scarf: 1 }), oldwoman = () => man('oldwoman', { she: 1, flare: .145, hood: 1, robe: 1, apron: .3, gaunt: 1.3, face: 1.632 }), locksmith = () => man('locksmith', { she: 1, flare: .145, robe: 1, apron: .5, bib: 1.36, belt: 1, hood: 1, face: 1.632 });
+const clerk = () => man('clerk', { cap: 1, gaunt: 1, robe: 1, belt: 1, sits: 1 }), lookout = () => man('lookout', { cap: 1, scarf: 1 }), oldwoman = () => man('oldwoman', { she: 1, sits: 1, flare: .145, hood: 1, robe: 1, apron: .3, gaunt: 1.3, face: 1.632 }), locksmith = () => man('locksmith', { she: 1, sits: 1, flare: .145, robe: 1, apron: .5, bib: 1.36, belt: 1, hood: 1, face: 1.632 });
 const farmer = () => man('farmer', { hat: .08, coat: .55, beard: .03 }), pilgrim = () => man('pilgrim', { hood: 1, robe: 1, flare: .16, belt: 1 }), widow = () => man('widow', { she: 1, hood: 1, robe: 1, mantlet: 1, face: 1.632 });
-const all = { beast, assassin, maid, tace, thrall, guard, keeper, hangman, inquisitor, clerk, lookout, oldwoman, locksmith, farmer, pilgrim, widow }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));
+const all = { beast, tace, thrall, guard, keeper, hangman, inquisitor, clerk, lookout, oldwoman, locksmith, farmer, pilgrim, widow }; await Promise.all(Object.keys(all).filter(n => !only || n === only).map(n => all[n]()));

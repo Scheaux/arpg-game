@@ -78,9 +78,11 @@ export const run = async () => {
   o.silent = said.length;
   e(4.1, 0.8);
   o.left = [s.tale.gone.slice(), s.tale.told];
-  // The clerk cannot live with it
+  // The clerk cannot live with it: he says so first, and then he goes
   start({ wonder: ['clerk'] });
-  o.clerk = [e(-0.6, -1.9, 500), s.tale.gone.includes('clerk'), s.tale.told, who('clerk').gone];
+  o.stays = [e(-0.6, -1.9, 300), said.at(-1), !s.folk(who('clerk')).runs];
+  lab.step(600);
+  o.clerk = [o.stays[0], s.tale.gone.includes('clerk'), s.tale.told, who('clerk').gone];
   // She kills one: whoever does not know better runs, whoever knows stays
   start();
   who('lookout').hit({ dir: new V(1, 0, 0), damage: 999, knock: 1, bend: 1, clip: 'Hit_Chest' });
@@ -143,9 +145,9 @@ export const judge = (o, ok) => {
   ok('nobody says anything while somebody wonders', o.silent === 0);
   ok('left alone with it the clerk is gone, and the Vigil knows', o.left[0].join() === 'clerk' && o.left[1], S(o.left));
   ok(
-    'told the truth he goes there as well',
-    o.clerk.every(x => x),
-    S(o.clerk),
+    'told the truth he goes there as well, once he has said it',
+    o.clerk.every(x => x) && o.stays[1] === 'all' && o.stays[2],
+    S([o.stays, o.clerk]),
   );
   ok(
     'a death empties the table of those who did not know',

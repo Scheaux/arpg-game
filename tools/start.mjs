@@ -1,4 +1,4 @@
-// npm start: runs the dev server and opens the game in Firefox, on the fastest graphics chip. An address can follow: npm start -- '?look=crypt'
+// npm start: runs the dev server and opens the game in Firefox, on the fastest graphics chip. An address can follow: npm start -- '?look=castle'
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 const url = 'http://localhost:5173/' + (process.argv[2] ?? ''), read = f => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } }, up = () => fetch('http://localhost:5173/').then(r => r.ok, () => false), has = (c, a) => spawnSync(c, a, { stdio: 'ignore' }).status === 0;

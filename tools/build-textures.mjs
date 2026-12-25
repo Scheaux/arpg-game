@@ -65,7 +65,7 @@ if (process.argv[2] === 'feather') { await feather('feather', 512, 512); console
 if (process.argv[2] === 'hair') { await hair('hair', 512, 512); console.log('hair', fs.statSync(OUT + 'hair.webp').size); process.exit(); }
 await Promise.all([
   hair('hair', 512, 512), feather('feather', 512, 512),
-  set('ranger', 2048, Q + 'outfits/T_Ranger_BaseColor.png', Q + 'outfits/T_Ranger_Normal.png', Q + 'outfits/T_Ranger_ORM.png'), set('peasant', 2048, Q + 'outfits/T_Peasant_BaseColor.png', Q + 'outfits/T_Peasant_Normal.png', Q + 'outfits/T_Peasant_ORM.png'),
+  set('peasant', 2048, Q + 'outfits/T_Peasant_BaseColor.png', Q + 'outfits/T_Peasant_Normal.png', Q + 'outfits/T_Peasant_ORM.png'),
   set('skin_f', 1024, Q + 'base/T_Superhero_Female_Light_BaseColor.png', Q + 'base/T_Superhero_Female_Normal.png', null, Q + 'base/T_Superhero_Female_Roughness.png'), set('skin_m', 2048, Q + 'base/T_Superhero_Male_Ligh.png', Q + 'base/T_Superhero_Male_Normal.png', null, Q + 'base/T_Superhero_Male_Roughness.png'),
   detail('detail_leather', 512, leather, 1.6), detail('detail_cloth', 512, cloth, 1.1), sharp(Q + 'base/T_Eye_Brown.png').removeAlpha().webp({ quality: 90 }).toFile(OUT + 'eye.webp'),
 ]);

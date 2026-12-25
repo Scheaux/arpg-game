@@ -14,7 +14,7 @@ const run = s =>
     go();
   });
 export async function drive({ open, ok, fast, say, soft }) {
-  const live = await open(soft ? '?blind' : ''),
+  const live = await open(soft ? '?blind&look=castle' : '?look=castle'),
     wait = ms => live.evaluate(run, ms / 1000);
   const f = soft
     ? null
@@ -279,7 +279,7 @@ export async function drive({ open, ok, fast, say, soft }) {
     const at = await live.evaluate(() => [lab.world.fight.on, lab.enemies[0].strike]);
     ok(
       'thralls fight back by default, her globe empties, and the switch stops them',
-      !fights[0] && fights[1] === 'fight' && hp < 100 && shown === Math.ceil(hp) && !at[0],
+      fights[0] && fights[1] === 'fight' && hp < 100 && shown === Math.ceil(hp) && !at[0],
       `${hp} health, globe ${shown}%`,
     );
   }

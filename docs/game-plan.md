@@ -15,7 +15,7 @@ Written for coding agents that start from a fresh clone, on a machine without a 
 
 **Before you start:** if a task your task needs is not in `main` yet, stop and say so. Do not build it yourself.
 
-**When you finish:** set your row to "built", and add a short **Built** note under your task saying what turned out differently, like the ones in [dismemberment-plan.md](dismemberment-plan.md). Update the controls in [README.md](../README.md) and the hint line in `index.html`.
+**When you finish:** set your row to "built", and add a short **Built** note under your task saying what turned out differently, like the ones in [dismemberment-plan.md](dismemberment-plan.md). Update the controls in [README.md](../README.md) and in `src/settings.ts`.
 
 ## The game
 
@@ -57,7 +57,10 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | Place | What |
 |---|---|
 | `src/main.ts` | Setup, picture pipeline, cameras, input, the frame loop, the warm-up while loading |
-| `src/Lab.ts`, `index.html` | The bottom bar with its three modes: Timeline, Free play, Cut |
+| `index.html`, `src/style.css` | Everything on the page that is not the picture |
+| `src/Lab.ts` | The workbench of the test room with its three modes: Timeline, Free play, Cut |
+| `src/Menu.ts`, `src/settings.ts` | The main menu, the one behind Esc, and what can be set |
+| `src/story/`, `src/Talk.ts`, `src/Caption.ts` | The story, one file per place; what is said to her, and what is called out |
 | `src/game/World.ts` | The simulation: one step, hits, particles, freeze and shake |
 | `src/game/Assassin.ts`, `Enemy.ts`, `Actor.ts` | The characters. `Actor` has what both share: running, blending, posing |
 | `src/game/stride.ts` | Legs: steps that fit the ground, starts, stops and turns, and the numbers of how everybody walks |
@@ -69,7 +72,7 @@ Without a graphics card the game uses WebGL, which is also what the owner plays 
 | `src/anim/pose.ts`, `Rig.ts` | Sampling and blending clips, smoothing changes (`Inertializer`), inverse kinematics |
 | `src/anim/stances.ts` | Makes a clip out of a few numbers: where hips, feet and hands are, which way chest, head and blades look |
 | `src/gore/` | Slicing, wounds, loose pieces, physics, blood |
-| `src/fx/` | Particles, weapon trails, cloak, skirt, hair, feather mantle, outline, materials |
+| `src/fx/` | Particles, weapon trails, hip cloth, hair, feather mantle, outline, materials |
 | `src/sound/` | What can be heard: `sounds.ts` is the table to tune, `Sound.ts` plays it, `place.ts` is wind, fires and echo |
 | `src/quality.ts` | What each quality level may cost |
 | `tools/checks/` | One file per subject. Add your own file; the format is at the top of `tools/check.mjs` |
@@ -413,7 +416,7 @@ They notice her, walk up (`Zombie_Walk_Fwd_Loop`) and strike (`Zombie_Scratch`).
 
 **Decided by default, all easy to change** (`FIGHT` in `src/game/fight.ts`, `HURT` in `src/game/fall.ts`):
 
-- They fight only in Free play. The switch "Thralls: Fight back / Stand still" in the bottom bar is remembered; it starts on "Fight back".
+- They fight only in Free play. The switch "They: Fight back / Stand still" in the test room is remembered; it starts on "Fight back".
 - A thrall notices her within 9 m in front of him or 3 m behind him if no wall is in between, or when he is hit. He walks about 1 m/s, much slower than she runs, and goes home when she is 15 m away.
 - She has 100 health and a strike takes 14. Two strikes are never less than .4 s apart, however many stand around her. After 4 s without a scratch she recovers 9 per second.
 - A strike can be walked out of, rolled through or stopped with a blow. Knives do not stop it.

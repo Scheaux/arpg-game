@@ -1,5 +1,5 @@
 // Tace's feather mantle: no feather goes through her, her hair lies on it and not in it, it stays in one piece, and she can go without it.
-export const page = '&look=castle&q=low&hero=tace';
+export const page = '&look=castle&q=low';
 export const run = () => {
   const o = { scenes: {}, places: 0 },
     W = lab.world,

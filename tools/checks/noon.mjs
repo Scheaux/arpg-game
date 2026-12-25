@@ -1,4 +1,4 @@
-// Noon: a rope, she under it, what she has done and what people think of that, the lever, and dark before there is anything to see. She can do nothing but shorten it.
+// Noon: a rope, she under it, what she has done and what people think of that, the lever, and dark before there is anything to see. She can do nothing about it, but the player can skip it.
 export const page = '&chapter=noon&q=low';
 export const run = () => {
   const o = {},
@@ -74,7 +74,7 @@ export const run = () => {
     h.wish.set(1, 0, 0);
   });
   o.away = Math.hypot(h.pos.x, h.pos.z + 1.9);
-  o.short = play(i => i === 240 && W.offer()?.go());
+  o.short = play(i => i === 240 && s.skip?.());
   start();
   lab.step(200);
   const rope = [];
@@ -119,7 +119,7 @@ export const judge = (o, ok) => {
     'she has no knives, and nothing she tries gets her away',
     !o.knives.some(x => x) && o.away < 0.01 && Math.abs(o.tried.left - w.left) < 0.02,
   );
-  ok('E shortens it', o.short.left < 6, `${o.short.left.toFixed(1)} s`);
+  ok('it can be skipped', o.short.left < 6, `${o.short.left.toFixed(1)} s`);
   ok('the same every time', JSON.stringify(o.again) === JSON.stringify(w));
   ok('people have come', o.crowd >= 10, String(o.crowd));
 };

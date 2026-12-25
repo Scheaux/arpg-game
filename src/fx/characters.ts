@@ -2,8 +2,6 @@ import { DoubleSide, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRG
 import {
   abs,
   attribute,
-  cameraProjectionMatrix,
-  positionView,
   clamp,
   float,
   fract,
@@ -21,7 +19,6 @@ import {
   uv,
   vec2,
   vec3,
-  vec4,
 } from 'three/tsl';
 import { FLESH } from '../gore/slice';
 import { fleshMaterial } from '../gore/flesh';
@@ -29,7 +26,7 @@ import { BodyU, bodyMaterial, effects } from './materials';
 
 /** Layered character materials. The painted textures only provide brushwork and masks; colour, wear, dirt and blood come from here. */
 export type TexSet = { color: Texture; nrw: Texture; orm: Texture };
-export type CharTextures = Record<'ranger' | 'peasant' | 'skin_f' | 'skin_m', TexSet> & {
+export type CharTextures = Record<'peasant' | 'skin_f' | 'skin_m', TexSet> & {
   leather: Texture;
   cloth: Texture;
   eye: Texture;
@@ -51,8 +48,7 @@ export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextur
     const [color, nrw, orm] = await Promise.all([get(n + '_color.webp', true), get(n + '_nrw.jpg'), get(n + '_orm.webp')]);
     return { color, nrw, orm };
   };
-  const [ranger, peasant, skin_f, skin_m, leather, cloth, eye, hair, feather] = await Promise.all([
-    set('ranger'),
+  const [peasant, skin_f, skin_m, leather, cloth, eye, hair, feather] = await Promise.all([
     set('peasant'),
     set('skin_f'),
     set('skin_m'),
@@ -62,7 +58,7 @@ export async function loadCharTextures(base = 'assets/tex/'): Promise<CharTextur
     get('hair.webp'),
     get('feather.webp'),
   ]);
-  return { ranger, peasant, skin_f, skin_m, leather, cloth, eye, hair, feather };
+  return { peasant, skin_f, skin_m, leather, cloth, eye, hair, feather };
 }
 
 const P = positionGeometry,
@@ -78,71 +74,6 @@ function bump(xy: any, detail: any, k: any) {
       .sub(min(n.dot(n), 0.92))
       .sqrt();
   return normalMap(vec3(n.mul(0.5).add(0.5), z.mul(0.5).add(0.5)), vec2(1, -1));
-}
-
-export function assassinOutfit(u: BodyU, T: CharTextures) {
-  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
-    t = uv(),
-    c = texture(T.ranger.color, t).rgb,
-    nrw = texture(T.ranger.nrw, t),
-    orm = texture(T.ranger.orm, t),
-    L = c.dot(vec3(0.3, 0.6, 0.1));
-  const metal = smoothstep(0.3, 0.7, orm.b),
-    green = smoothstep(0.05, 0.35, c.g.sub(c.r).div(max(c.g, 0.004))).mul(float(1).sub(metal)),
-    leather = float(1).sub(green).mul(float(1).sub(metal));
-  const wear = nrw.b.mul(2).sub(1),
-    edge = smoothstep(0.12, 0.75, wear),
-    crease = smoothstep(-0.05, -0.7, wear),
-    big = fbm(5.5, 4),
-    fine = fbm(46, 2),
-    dl = texture(T.leather, t.mul(9)),
-    dc = texture(T.cloth, t.mul(11));
-  const cloth = mix(vec3(0.0085, 0.0092, 0.0125), vec3(0.036, 0.036, 0.044), smoothstep(0.0, 0.3, L)).mul(dc.b.mul(0.7).add(0.6));
-  const hide = mix(vec3(0.012, 0.0085, 0.0068), vec3(0.074, 0.047, 0.031), smoothstep(0.01, 0.3, L)).mul(dl.b.mul(0.55).add(0.62)),
-    scuff = edge.mul(smoothstep(0.3, 0.62, fine.mul(0.6).add(big.mul(0.4))));
-  const tarnish = smoothstep(0.34, 0.62, fbm(27, 4).add(crease.mul(0.3))),
-    nick = smoothstep(
-      0.66,
-      0.74,
-      mx_fractal_noise_float(P.mul(vec3(210, 34, 90)), 2)
-        .mul(0.5)
-        .add(0.5),
-    );
-  const steel = mix(
-    mix(vec3(0.11, 0.112, 0.122), vec3(0.33, 0.335, 0.355), smoothstep(0.1, 0.8, L)),
-    vec3(0.034, 0.03, 0.028),
-    tarnish.mul(0.8),
-  )
-    .add(edge.mul(0.2))
-    .add(nick.mul(0.16));
-  let col: any = mix(mix(cloth.add(scuff.mul(0.022)), hide.add(vec3(0.12, 0.078, 0.05).mul(scuff)), leather), steel, metal);
-  col = col.mul(mix(float(1), float(0.42), crease));
-  const dust = smoothstep(0.62, 0.04, P.y)
-    .mul(smoothstep(0.32, 0.75, fbm(9, 4).add(crease.mul(0.2))))
-    .mul(0.75);
-  col = mix(col, vec3(0.062, 0.05, 0.037), dust);
-  // Old blood on the hands and bracers, a few drops elsewhere.
-  const reach = smoothstep(0.42, 0.62, abs(P.x)),
-    blood = smoothstep(0.6, 0.72, fbm(24, 4).mul(0.62).add(big.mul(0.2)).add(reach.mul(0.17)).add(crease.mul(0.05))).mul(
-      reach.mul(0.75).add(0.2),
-    );
-  col = mix(col, DRIED, blood.mul(0.9));
-  m.colorNode = col;
-  m.metalnessNode = metal.mul(float(1).sub(max(dust, blood))).mul(0.95);
-  m.roughnessNode = clamp(
-    mix(
-      mix(float(0.9), mix(float(0.47), float(0.68), fine).sub(scuff.mul(0.08)).add(crease.mul(0.15)), leather),
-      mix(float(0.3), float(0.72), tarnish).sub(nick.mul(0.1)),
-      metal,
-    )
-      .add(dust.mul(0.35))
-      .sub(blood.mul(0.16)),
-    0.15,
-    1,
-  );
-  m.aoNode = orm.r.mul(mix(float(1), float(0.55), crease));
-  m.normalNode = bump(nrw.rg, mix(dc.rg, dl.rg, leather), mix(float(0.55), float(0.0), metal));
-  return effects(m, u);
 }
 
 /** Distance to the claw marks on the chest and the lashes on the back; the shirt opens along them and the skin below is cut. */
@@ -323,20 +254,6 @@ export function thrallSkin(u: BodyU, T: CharTextures) {
   return effects(m, u);
 }
 
-/** Her skin only shows around the eyes, which are blackened with soot. */
-export function assassinSkin(u: BodyU, T: CharTextures) {
-  const m = new MeshStandardNodeMaterial(),
-    t = uv(),
-    c = texture(T.skin_f.color, t).rgb,
-    nrw = texture(T.skin_f.nrw, t),
-    soot = band(P.y.add(mx_noise_float(P.mul(vec3(70, 30, 30))).mul(0.006)), 1.618, 1.648, 0.007).mul(
-      smoothstep(0.2, 0.5, fbm(30, 3).add(0.18)),
-    );
-  m.colorNode = mix(c.mul(vec3(0.46, 0.4, 0.39)).mul(fbm(14, 3).mul(0.5).add(0.72)), vec3(0.008, 0.008, 0.01), soot.mul(0.88));
-  m.roughnessNode = mix(float(0.52), float(0.7), soot);
-  m.normalNode = bump(nrw.rg, vec2(0.5), 0);
-  return effects(m, u);
-}
 export function eyeMaterial(u: BodyU, T: CharTextures) {
   const m = new MeshStandardNodeMaterial({ roughness: 0.12 }),
     c = texture(T.eye, uv()).rgb,
@@ -396,23 +313,6 @@ export function ironMaterial(u: BodyU) {
   return effects(m, u);
 }
 
-export function assassinMaterials(u: BodyU, T: CharTextures): (n: string) => any {
-  const M: Record<string, any> = {
-    Outfit: assassinOutfit(u, T),
-    Skin: assassinSkin(u, T),
-    Eyes: eyeMaterial(u, T),
-    Hair: bodyMaterial(u, { color: 0x0c0a09, rough: 0.7 }),
-    Wrap: wrapMaterial(u, T, { a: [0.013, 0.0125, 0.015], b: [0.05, 0.044, 0.045], tile: 14 }),
-    Strap: strapMaterial(u, T),
-    Steel: bodyMaterial(u, { color: 0x9aa3ae, rough: 0.3, metal: 1, grain: 30 }),
-    Brass: bodyMaterial(u, { color: 0x6b4a22, rough: 0.45, metal: 1 }),
-    Grip: bodyMaterial(u, { color: 0x1a120e, rough: 0.85, grain: 90 }),
-  };
-  return n => {
-    if (!M[n]) throw new Error('No assassin material for ' + n);
-    return M[n];
-  };
-}
 /** Grey working wool. p: where on her it is in rest pose, t: uv in metres */
 export function woolMaterial(u: BodyU, T: CharTextures, p: any, t: any, dark = 1) {
   const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
@@ -431,80 +331,6 @@ export function woolMaterial(u: BodyU, T: CharTextures, p: any, t: any, dark = 1
   m.roughnessNode = clamp(float(0.94).sub(hem.mul(0.1)), 0.2, 1);
   m.normalNode = bump(vec2(0.5), d.rg, float(0.8));
   return effects(m, u, undefined, p);
-}
-/** Washed linen, never quite white again. */
-export function linenMaterial(u: BodyU, T: CharTextures, p: any, t: any) {
-  const m = new MeshStandardNodeMaterial({ side: DoubleSide }),
-    d = texture(T.cloth, t.mul(17)),
-    f = (s: any, o = 3): any => mx_fractal_noise_float(p.mul(s), o).mul(0.5).add(0.5),
-    big = f(6, 4),
-    fine = f(30, 3);
-  let col: any = mix(vec3(0.2, 0.185, 0.155), vec3(0.4, 0.385, 0.35), big.mul(0.6).add(fine.mul(0.4))).mul(d.b.mul(0.4).add(0.78));
-  const wipe = smoothstep(
-      0.57,
-      0.74,
-      f(vec3(17, 9, 17), 4)
-        .mul(0.6)
-        .add(big.mul(0.4)),
-    ), // where hands are wiped, over and over
-    hem = smoothstep(0.62, 0.4, p.y.add(fine.sub(0.5).mul(0.2)));
-  col = mix(col, vec3(0.105, 0.085, 0.062), wipe.mul(0.55));
-  col = mix(col, vec3(0.085, 0.07, 0.052), hem.mul(0.5));
-  m.colorNode = col;
-  m.roughnessNode = float(0.9);
-  m.normalNode = bump(vec2(0.5), d.rg, float(0.55));
-  return effects(m, u, undefined, p);
-}
-/** A pale face that has not seen much sleep, and hands that work with coal. */
-export function maidSkin(u: BodyU, T: CharTextures) {
-  const m = new MeshStandardNodeMaterial(),
-    t = uv(),
-    c = texture(T.skin_f.color, t).rgb,
-    nrw = texture(T.skin_f.nrw, t),
-    ax = abs(P.x),
-    grime = smoothstep(
-      0.5,
-      0.72,
-      fbm(19, 4)
-        .add(smoothstep(0.5, 0.72, ax).mul(0.2))
-        .add(smoothstep(1.52, 1.46, P.y).mul(0.05)),
-    );
-  const pale = mix(c, vec3(c.dot(vec3(0.3, 0.6, 0.1))), 0.34).mul(vec3(0.86, 0.83, 0.85));
-  m.colorNode = mix(pale.mul(fbm(12, 3).mul(0.2).add(0.86)), vec3(0.05, 0.043, 0.04), grime.mul(ax.greaterThan(0.3).select(0.62, 0.22)));
-  m.roughnessNode = mix(float(0.5), float(0.72), grime);
-  m.normalNode = bump(nrw.rg, vec2(0.5), 0);
-  return effects(m, u);
-}
-/** Legs under a skirt are drawn a little further from the eye than they are, m: where a knee is pressed through the cloth for a moment, the cloth still covers it. */
-export const BEHIND = 0.09;
-function behind(m: MeshStandardNodeMaterial) {
-  const far = smoothstep(0.24, 0.42, P.y).mul(BEHIND),
-    eye = positionView as any;
-  m.vertexNode = cameraProjectionMatrix.mul(vec4(eye.mul(far.div(eye.length()).add(1)), 1));
-  return m;
-}
-export function maidMaterials(u: BodyU, T: CharTextures): (n: string) => any {
-  const rest = attribute('rest', 'vec3') as any,
-    skin = maidSkin(u, T),
-    M: Record<string, any> = {
-      Dress: woolMaterial(u, T, P, uv()),
-      Skirt: woolMaterial(u, T, rest, uv().mul(vec2(2, 0.8))),
-      Stockings: behind(woolMaterial(u, T, P, uv(), 0.4)),
-      Linen: linenMaterial(u, T, P, uv()),
-      Apron: linenMaterial(u, T, rest, uv().mul(vec2(0.6, 0.65))),
-      Skin: skin,
-      Arms: skin,
-      Eyes: eyeMaterial(u, T),
-      Hair: bodyMaterial(u, { color: 0x17100c, rough: 0.5, grain: 60 }),
-      Boots: behind(assassinOutfit(u, T)),
-      Steel: bodyMaterial(u, { color: 0xa6adb4, rough: 0.27, metal: 1, grain: 24 }),
-      Brass: bodyMaterial(u, { color: 0x7a5a2c, rough: 0.45, metal: 1 }),
-      Grip: bodyMaterial(u, { color: 0x3a2112, rough: 0.65, grain: 70 }),
-    };
-  return n => {
-    if (!M[n]) throw new Error('No maid material for ' + n);
-    return M[n];
-  };
 }
 /** Cold skin that no sun has touched, thin at the temples. What is painted on it comes with the mesh: lips, shadow and lashes around the eyes, the tips of her ears */
 export function taceSkin(u: BodyU, T: CharTextures) {
@@ -712,6 +538,7 @@ export interface Garb {
   beard?: Col;
   /** How weathered his face is, 0..1 */ skin?: number;
   /** Not skin any more */ hide?: Col;
+  /** A gown in the colour of the coat, with sleeves down to the wrists */ gown?: boolean;
 }
 export const GUARDS: Garb = { shirt: [0.055, 0.052, 0.055], legs: [0.05, 0.043, 0.036], tabard: [0.17, 0.017, 0.02], eye: true, skin: 0.3 };
 
@@ -738,6 +565,7 @@ export const GARBS = {
   clerk: { shirt: [0.045, 0.05, 0.062], legs: [0.04, 0.04, 0.045], coat: [0.04, 0.046, 0.062], felt: [0.03, 0.034, 0.046], skin: 0.15 },
   lookout: { shirt: [0.09, 0.07, 0.042], legs: [0.05, 0.043, 0.034], tabard: [0.13, 0.065, 0.022], felt: [0.07, 0.05, 0.03], skin: 0.25 },
   oldwoman: {
+    gown: true,
     shirt: [0.1, 0.09, 0.08],
     legs: [0.05, 0.045, 0.04],
     coat: [0.055, 0.045, 0.052],
@@ -746,6 +574,7 @@ export const GARBS = {
     skin: 0.75,
   },
   locksmith: {
+    gown: true,
     shirt: [0.05, 0.06, 0.05],
     legs: [0.04, 0.04, 0.035],
     coat: [0.042, 0.058, 0.044],
@@ -762,7 +591,7 @@ export const GARBS = {
     skin: 0.7,
   },
   pilgrim: { shirt: [0.08, 0.075, 0.065], legs: [0.05, 0.045, 0.04], coat: [0.1, 0.09, 0.072], felt: [0.085, 0.078, 0.066], skin: 0.5 },
-  widow: { shirt: [0.03, 0.03, 0.034], legs: [0.03, 0.03, 0.03], coat: [0.026, 0.026, 0.03], felt: [0.028, 0.028, 0.032], skin: 0.35 },
+  widow: { gown: true, shirt: [0.03, 0.03, 0.034], legs: [0.03, 0.03, 0.03], coat: [0.026, 0.026, 0.03], felt: [0.028, 0.028, 0.032], skin: 0.35 },
 } satisfies Record<string, Garb>;
 
 /** Cloth somebody has worn for years. */
@@ -819,7 +648,7 @@ function folkOutfit(u: BodyU, T: CharTextures, shirt: Col, legs: Col) {
   m.normalNode = bump(nrw.rg, mix(dc.rg, dl.rg, boots), float(0.7));
   return effects(m, u);
 }
-function folkSkin(u: BodyU, T: CharTextures, worn: number, hide?: Col) {
+function folkSkin(u: BodyU, T: CharTextures, { skin: worn = 0.5, hide, gown, coat, shirt }: Garb) {
   const m = new MeshStandardNodeMaterial(),
     t = uv(),
     c = texture(T.skin_m.color, t).rgb,
@@ -843,6 +672,11 @@ function folkSkin(u: BodyU, T: CharTextures, worn: number, hide?: Col) {
       .mul(fine.mul(0.8).add(0.5));
     col = mix(col, vec3(0.012, 0.01, 0.01), muzzle.mul(0.85));
   }
+  else {
+    // what is under cloth has its colour, and where an arm is bent so far that it comes through nobody sees more than a fold
+    const under = smoothstep(1.43, 1.41, P.y).mul(gown ? smoothstep(0.62, 0.6, abs(P.x)) : smoothstep(0.36, 0.34, abs(P.x)));
+    col = mix(col, vec3(...((gown && coat) || shirt)).mul(big.mul(0.5).add(0.55)), under);
+  }
   m.colorNode = col;
   m.roughnessNode = float(0.6);
   m.normalNode = bump(nrw.rg, vec2(0.5), 0);
@@ -863,7 +697,7 @@ function mailMaterial(u: BodyU) {
 export function livingMaterials(u: BodyU, T: CharTextures, g: Garb): (n: string) => any {
   const M: Record<string, any> = {
     Outfit: folkOutfit(u, T, g.shirt, g.legs),
-    Skin: folkSkin(u, T, g.skin ?? 0.5, g.hide),
+    Skin: folkSkin(u, T, g),
     Eyes: eyeMaterial(u, T),
     Brows: bodyMaterial(u, { color: 0x1a120d, rough: 0.9, cloth: true }),
     Mail: mailMaterial(u),

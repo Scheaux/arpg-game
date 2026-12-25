@@ -62,6 +62,8 @@ export const den: Chapter = {
     s.put(thing);
     s.put(locked);
     w.feed.reach = REACH.feed;
+    // they sit around a table: from a little higher, all of it
+    s.frame = { far: 3.9, side: 0.45, up: 1, below: 0.4 };
     let t = 0,
       has = false,
       empty = false,
@@ -117,12 +119,15 @@ export const den: Chapter = {
       w.leaveGhost();
       w.puff(h.pos, 30);
       w.onEvent('rise', h.pos, 0.6);
-      s.say(TRUTH[f]!, e);
-      if (f !== 'clerk') return still();
+      if (f !== 'clerk') still();
+      s.tell(TRUTH[f]!, e);
+      if (f !== 'clerk') return;
       // he says it, puts on his hat and goes straight to the Vigil
-      const folk = s.folk(e)!;
-      folk.seat = undefined;
-      folk.flee();
+      s.after(() => {
+        const folk = s.folk(e)!;
+        folk.seat = undefined;
+        folk.flee();
+      });
     };
     /** Who talks, who is silent and who does not take his eyes off her */
     const still = () => {
@@ -229,15 +234,11 @@ export const den: Chapter = {
         if (said || t < 2.2 || runs) return;
         said = true;
         const here = people(),
-          one = (f: Friend, id: LineId) => {
-            const p = here.find(p => p[0] === f);
-            if (p) s.say(id, p[1]);
-          },
           tell = (f: Friend, id: LineId, then?: () => void) => {
             const p = here.find(p => p[0] === f);
             if (p) s.tell(id, p[1], then);
           };
-        if (s.tale.wonder.includes('locksmith')) one('locksmith', 'cuff');
+        if (s.tale.wonder.includes('locksmith')) tell('locksmith', 'cuff');
         else if (quiet) return;
         else if (s.tale.jobs) {
           if (s.tale.escaped) tell('lookout', 'cart');

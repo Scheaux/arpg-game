@@ -12,7 +12,7 @@ import type { Chapter } from './stage';
 const ROPE = 1.8,
   FACE = 3.9,
   SPEAKS = 3.3,
-  /** s after the last word, or after E, until the hangman moves */ NODS = 1.1,
+  /** s after the last word, or after it has been skipped, until the hangman moves */ NODS = 1.1,
   SOON = 0.1,
   /** and from then on: the lever, the trapdoor, dark, over */ LEVER = 0.55,
   DROPS = 0.9,
@@ -92,18 +92,13 @@ export const noon: Chapter = {
       shot.fov = from[2] + (to[2] - from[2]) * f;
       w.shot = shot;
     };
-    w.offers.unshift(() =>
-      t > 1 && pulls === Infinity
-        ? {
-            text: 'Get it over with',
-            go: () => {
-              s.hush();
-              pulls = t + SOON;
-              if (t < FACE) move(VIEW.wide, 1, VIEW.wide);
-            },
-          }
-        : undefined,
-    );
+    const skip = () => {
+      if (t < 1) return;
+      s.hush();
+      s.skip = undefined;
+      pulls = t + SOON;
+      if (t < FACE) move(VIEW.wide, 1, VIEW.wide);
+    };
     const man = s.who('hangman')!,
       hold = new Vector3();
     man.after = () => {
@@ -161,6 +156,7 @@ export const noon: Chapter = {
           f.sees = new Vector3(0, S.up + 1.5, S.z);
           if (r.who === 'widow') f.seat = { clip: 'Idle_FoldArms_Loop', from: 0.3 * (i % 5), loop: true };
         });
+        s.skip = skip;
         s.wait(SPEAKS);
         s.tell('tace', s.who('reader'));
         s.tell('bread', s.who('reader'), () => move(VIEW.read, 3));
@@ -185,6 +181,7 @@ export const noon: Chapter = {
         if (to === VIEW.rope && t > ROPE) move(VIEW.face, FACE - ROPE);
         if (pulls === Infinity && !s.talks) {
           pulls = t + NODS;
+          s.skip = undefined;
         }
         cam();
         if (turns) {

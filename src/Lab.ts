@@ -19,7 +19,7 @@ export class Lab {
   playing = true;
   speed = 1;
   loop = true;
-  cloak = true;
+  mantle = true;
   vfx = true;
   skeleton = false;
   /** Timeline: the basic attack follows the skill */ combo = true;
@@ -66,7 +66,7 @@ export class Lab {
       h.setView();
     });
     this.group('mode', v => this.setMode(v as Mode));
-    for (const k of ['cloak', 'vfx', 'skeleton', 'loop', 'combo'] as const) {
+    for (const k of ['mantle', 'vfx', 'skeleton', 'loop', 'combo'] as const) {
       const b = $<HTMLInputElement>(k);
       b.checked = this[k];
       b.onchange = () => {
@@ -76,8 +76,8 @@ export class Lab {
     }
     addEventListener('keydown', e => {
       if (e.code === 'Space') e.preventDefault();
-      if (!e.repeat && (e.code === 'KeyP' || (e.code === 'Space' && this.mode !== 'play'))) this.toggle(); // in Free play Space is hers
       if (document.body.dataset.story) return; // the story only goes forward
+      if (!e.repeat && (e.code === 'KeyP' || (e.code === 'Space' && this.mode !== 'play'))) this.toggle(); // in Free play Space is hers
       if (e.code === 'Comma') this.nudge(-1);
       if (e.code === 'Period') this.nudge(1);
       const v = ['game', 'close', 'side', 'back'][+e.key - 1];

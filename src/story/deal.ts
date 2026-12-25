@@ -2,11 +2,10 @@ import type { Inquisitor } from '../game/inquisitor';
 import { drawing } from './props';
 import type { Chapter } from './stage';
 
-/** THE DEAL. m from him: he says it, she can take the paper, and by then she has turned her back on him. s until the second line */
+/** THE DEAL. m from him: he says it, she can take the paper, and by then she has turned her back on him */
 const SAYS = 6,
   TAKES = 2.2,
   LEAVES = 9.5,
-  SECOND = 3.6,
   HOME = [7.2, 5.4] as const;
 
 export const deal: Chapter = {
@@ -24,6 +23,7 @@ export const deal: Chapter = {
     let said = -1;
     const no = () => {
       if (s.tale.inquisitor) return;
+      s.hush();
       s.tale.deal = 'no';
       w.fight.guards.truce = false;
       him.fight();
@@ -66,11 +66,11 @@ export const deal: Chapter = {
         if (said < 0) {
           if (d < SAYS) {
             said = 0;
-            s.say('work', e);
+            s.tell('work', e);
+            s.tell('offer', e);
           }
           return;
         }
-        if (said - dt < SECOND && said >= SECOND) s.say('offer', e);
         if (d > LEAVES && said > 1) no();
       },
     };

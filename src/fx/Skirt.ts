@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Material, Matrix4, Mesh, Object3D, Vector3 } from 'three/webgpu';
 import { Rig } from '../anim/Rig';
 
-/** What hangs on a heroine and moves by itself: a cloak or a skirt. */
+/** What hangs on her and moves by itself. */
 export interface Cloth {
   mesh: Group | Mesh;
   /** Where its points are, m. */ x: Float32Array;
@@ -20,7 +20,7 @@ export interface Cloth {
 export interface Cut {
   /** Points around her and from the waist down */ columns: number;
   rows: number;
-  /** All around her, or from one angle to another */ around: [number, number] | 'closed';
+  /** From one angle to another */ around: [number, number];
   /** Where it hangs from, and how long it is */ waist: number;
   long: number;
   /** How it hangs when she stands: at an angle (its sine and cosine), so far down from the waist. And how much lower the waist is there */
@@ -31,11 +31,8 @@ export interface Cut {
   /** How much of the waist goes by her spine, the rest by her hips */ spine: number;
   /** And how much by her left thigh, at an angle */ thigh?(a: number): number;
   /** How far folds stand out, at an angle and a part of the way down */ fold(a: number, k: number): number;
-  /** What is drawn after the first layer: from which column on (drawn ones, 0 is the front), how many, how many rows, how far on top, how much of the folds */
-  over?: { from(row: number): number; columns: number; rows: number; lift: number; fold: number }[];
-  /** How often the threads are pulled straight in a step: 7 */ taut?: number;
+  /** How often the threads are pulled straight in a step */ taut: number;
   /** When she lies down it falls as it likes, instead of keeping its shape */ limp?: boolean;
-  /** Drawn columns to each side of the front where folds are pressed flat */ flat?: number;
 }
 /** What is drawn: so many times finer */
 const FC = 3,
@@ -55,56 +52,6 @@ const FC = 3,
     return a.slice(1).map((q, n) => q + (b[n + 1] - q) * k);
   },
   v = new Vector3();
-
-const STOCKINGS = [
-  [1.1, 0.06, -0.142],
-  [1, 0.04, -0.12],
-  [0.9, 0.032, -0.108],
-  [0.8, 0.028, -0.1],
-  [0.7, 0.022, -0.108],
-  [0.6, 0.014, -0.122],
-  [0.5, 0.012, -0.155],
-  [0.4, 0.026, -0.17],
-  [0.2, 0.024, -0.17],
-  [0.1, 0.06, -0.14],
-  [0.02, 0.145, -0.14],
-];
-const BOW = 5,
-  APRON = 17;
-/** The maid's long working skirt, with the apron and the ends of its bow. */
-export const MAID: Cut = {
-  columns: 36,
-  rows: 13,
-  around: 'closed',
-  waist: 1.1,
-  long: 0.8,
-  hip: [0.98, 1.1],
-  spine: 0.7,
-  hang(s, c, l) {
-    const hip = ease(0, 0.17, l);
-    return [s * (0.117 + 0.075 * hip + 0.2 * l * hip), -0.0295 - 0.03 * hip + c * (0.112 + 0.05 * hip + 0.21 * l * hip)];
-  },
-  leg(y) {
-    const [front, back] = read(STOCKINGS, y);
-    return [front, back, 0.09 + 0.008 * ease(0.6, 0.4, y), 0.057 + 0.013 * ease(0.6, 0.4, y) + 0.01 * ease(0.9, 1.05, y)];
-  },
-  // gathered at the waist, deeper further down, no two alike
-  fold: (a, k) =>
-    (0.004 + 0.013 * ease(0.05, 0.9, k)) *
-    (1 + Math.sin(a * 18 + 1.3 * Math.sin(a * 5 + 1) + k * 0.8)) *
-    (0.75 + 0.25 * Math.sin(a * 7 + 2)),
-  flat: APRON + 2,
-  over: [
-    { from: () => -APRON, columns: APRON * 2 + 1, rows: 21, lift: 0.0105, fold: 0.45 },
-    ...[-1, 1].map(s => ({
-      from: (j: number) => 54 + s * BOW - 1 + Math.round(s * j * 0.12),
-      columns: 3,
-      rows: 14,
-      lift: 0.02,
-      fold: 0.5,
-    })),
-  ],
-};
 
 const LEATHER = [
   [1, 0.115, -0.195, 0.1, 0.1],
@@ -151,7 +98,7 @@ export const HIP: Cut = {
     (0.0005 + 0.0135 * ease(0, 0.7, k)) * (1 + Math.sin(a * 13 + 1.1 * Math.sin(a * 4) + k)) * (0.7 + 0.3 * Math.sin(a * 5 + 1)),
 };
 
-/** A skirt, or part of one. It swings, lags and folds by itself, but is never closer to her than her legs are:
+/** Part of a skirt. It swings, lags and folds by itself, but is never closer to her than her legs are:
  *  all around either leg, from the hip to the toes, are spots that know which way is out. Every point stays outside of the spots it lies next to on both legs. */
 export class Skirt implements Cloth {
   mesh = new Group();
@@ -166,7 +113,6 @@ export class Skirt implements Cloth {
   private DR: number;
   private Q: number;
   private levels: number[];
-  private closed: boolean;
   /** As it hangs when she stands, in rest pose */ private rest: Vector3[] = [];
   /** Spots around both legs and the way out, in rest pose, and how much closer cloth may come to a leg on the other side of her, m */
   private spots: { at: Vector3[]; d: Vector3; slack: number[] }[] = [];
@@ -184,25 +130,22 @@ export class Skirt implements Cloth {
   private fine: Float32Array;
   private side: Float32Array;
   private folds: Float32Array;
-  private parts: { g: BufferGeometry; from: Int32Array; cols: number; lift: number; fold: number }[] = [];
+  private g = new BufferGeometry();
   constructor(
     private rig: Rig,
     private cut: Cut,
     cloth: Material,
-    over: Material = cloth,
   ) {
-    const closed = (this.closed = cut.around === 'closed'),
-      C = (this.C = cut.columns),
+    const C = (this.C = cut.columns),
       R = (this.R = cut.rows),
       N = (this.N = C * R),
-      DC = (this.DC = closed ? C * FC : (C - 1) * FC + 1),
+      DC = (this.DC = (C - 1) * FC + 1),
       DR = (this.DR = (R - 1) * FR + 1),
       { waist: WAIST, long: LONG } = cut,
       // further down than it is long, for a skirt that has slipped along her legs
       LEVELS = (this.levels = [...Array.from({ length: R }, (_, j) => WAIST - (j / (R - 1)) * LONG), 0.23, 0.16, 0.1, 0.03]),
       Q = (this.Q = LEVELS.length),
-      angle = (i: number, n: number) =>
-        cut.around === 'closed' ? (i / n) * Math.PI * 2 : cut.around[0] + ((cut.around[1] - cut.around[0]) * i) / (n - 1);
+      angle = (i: number, n: number) => cut.around[0] + ((cut.around[1] - cut.around[0]) * i) / (n - 1);
     this.thigh = Array.from({ length: C }, (_, i) => cut.thigh?.(angle(i, C)) ?? 0);
     this.x = new Float32Array(N * 3);
     this.o = new Float32Array(N * 3);
@@ -244,8 +187,8 @@ export class Skirt implements Cloth {
     for (let j = 0; j < R; j++)
       for (let i = 0; i < C; i++) {
         const p = j * C + i,
-          n = j * C + ((i + 1) % C),
-          side = closed || i + 1 < C;
+          n = p + 1,
+          side = i + 1 < C;
         if (j && side) link(p, n, 0.5);
         if (j + 1 < R) {
           link(p, p + C, 1);
@@ -258,35 +201,27 @@ export class Skirt implements Cloth {
     this.pull = new Float32Array(pull);
     // Folds, always outwards
     for (let j = 0; j < DR; j++) for (let i = 0; i < DC; i++) this.folds[j * DC + i] = cut.fold(angle(i, DC), j / (DR - 1));
-    const all = (cols: number, rows: number, at: (i: number, j: number) => number, mat: Material, lift: number, fold: number) => {
-      const from = new Int32Array(cols * rows),
-        uv = new Float32Array(cols * rows * 2),
-        rest = new Float32Array(cols * rows * 3),
-        idx: number[] = [];
-      for (let j = 0; j < rows; j++)
-        for (let i = 0; i < cols; i++) {
-          const p = j * cols + i,
-            f = (from[p] = at(i, j)),
-            a = angle(f % DC, DC);
-          uv.set([i / (cols - 1), j / (rows - 1)], p * 2);
-          rest.set([Math.sin(a) * 0.3, WAIST - (Math.floor(f / DC) / (DR - 1)) * LONG, Math.cos(a) * 0.3], p * 3);
-          if (i + 1 < cols && j + 1 < rows) idx.push(p, p + cols, p + 1, p + 1, p + cols, p + cols + 1);
-        }
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(new Float32Array(cols * rows * 3), 3));
-      g.setAttribute('normal', new BufferAttribute(new Float32Array(cols * rows * 3), 3));
-      g.setAttribute('uv', new BufferAttribute(uv, 2));
-      g.setAttribute('rest', new BufferAttribute(rest, 3));
-      g.setIndex(idx);
-      const mesh = new Mesh(g, mat);
-      mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.mesh.add(mesh);
-      this.parts.push({ g, from, cols, lift, fold });
-    };
-    const col = (i: number) => (i + DC) % DC;
-    all(closed ? DC + 1 : DC, DR, (i, j) => j * DC + col(i), cloth, 0, 1);
-    for (const p of cut.over ?? []) all(p.columns, p.rows, (i, j) => j * DC + col(p.from(j) + i), over, p.lift, p.fold);
+    const uv = new Float32Array(DC * DR * 2),
+      rest = new Float32Array(DC * DR * 3),
+      idx: number[] = [];
+    for (let j = 0; j < DR; j++)
+      for (let i = 0; i < DC; i++) {
+        const p = j * DC + i,
+          a = angle(i, DC);
+        uv.set([i / (DC - 1), j / (DR - 1)], p * 2);
+        rest.set([Math.sin(a) * 0.3, WAIST - (j / (DR - 1)) * LONG, Math.cos(a) * 0.3], p * 3);
+        if (i + 1 < DC && j + 1 < DR) idx.push(p, p + DC, p + 1, p + 1, p + DC, p + DC + 1);
+      }
+    const g = this.g;
+    g.setAttribute('position', new BufferAttribute(new Float32Array(DC * DR * 3), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(DC * DR * 3), 3));
+    g.setAttribute('uv', new BufferAttribute(uv, 2));
+    g.setAttribute('rest', new BufferAttribute(rest, 3));
+    g.setIndex(idx);
+    const mesh = new Mesh(g, cloth);
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.mesh.add(mesh);
   }
   private bent = new Float64Array(16);
   /** Where the waist and the legs are now. */
@@ -486,7 +421,7 @@ export class Skirt implements Cloth {
       }
     }
     this.slide();
-    for (let it = 0; it < (this.cut.taut ?? 7); it++) {
+    for (let it = 0; it < this.cut.taut; it++) {
       for (let n = 0, q = 0; n < ends.length; n += 2, q += 3) {
         const A = ends[n],
           B = ends[n + 1],
@@ -523,16 +458,16 @@ export class Skirt implements Cloth {
       this.fit(0);
     }
   }
-  /** Makes what is drawn from what is simulated: a finer, smooth surface with folds, the apron and the ends of the bow lying on it. */
+  /** Makes what is drawn from what is simulated: a finer, smooth surface with folds. */
   sync() {
-    const { x, fine: F, side: S, folds, C, R, DC, DR, closed } = this,
+    const { x, fine: F, side: S, folds, C, R, DC, DR } = this,
       soft = (a: number, b: number, c: number, d: number, t: number) =>
         0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
     for (let j = 0; j < R; j++)
       for (let i = 0; i < C; i++)
-        for (let f = 0; f < (closed || i + 1 < C ? FC : 1); f++)
+        for (let f = 0; f < (i + 1 < C ? FC : 1); f++)
           for (let c = 0; c < 3; c++) {
-            const q = (n: number) => x[(j * C + (closed ? (i + n + C) % C : Math.max(0, Math.min(C - 1, i + n)))) * 3 + c];
+            const q = (n: number) => x[(j * C + Math.max(0, Math.min(C - 1, i + n))) * 3 + c];
             F[(j * FR * DC + i * FC + f) * 3 + c] = f ? soft(q(-1), q(0), q(1), q(2), f / FC) : q(0);
           }
     for (let j = 0; j + 1 < R; j++)
@@ -541,14 +476,13 @@ export class Skirt implements Cloth {
         F[(j * FR + 1) * DC * 3 + i] = soft(q(-1), q(0), q(1), q(2), 0.5);
       }
     /** Which way is out: across the columns times down the rows */
-    const normals = (P: Float32Array, cols: number, rows: number, closed: boolean, to: Float32Array) => {
-      const wrap = closed ? cols : 0;
-      for (let j = 0; j < rows; j++)
-        for (let i = 0; i < cols; i++) {
-          const a = (j * cols + (i ? i - 1 : wrap ? wrap - 1 : 0)) * 3,
-            b = (j * cols + (i + 1 < cols ? i + 1 : wrap ? 0 : i)) * 3,
-            u = (Math.max(0, j - 1) * cols + i) * 3,
-            w = (Math.min(rows - 1, j + 1) * cols + i) * 3,
+    const normals = (P: Float32Array, to: Float32Array) => {
+      for (let j = 0; j < DR; j++)
+        for (let i = 0; i < DC; i++) {
+          const a = (j * DC + Math.max(0, i - 1)) * 3,
+            b = (j * DC + Math.min(DC - 1, i + 1)) * 3,
+            u = (Math.max(0, j - 1) * DC + i) * 3,
+            w = (Math.min(DR - 1, j + 1) * DC + i) * 3,
             ax = P[b] - P[a],
             ay = P[b + 1] - P[a + 1],
             az = P[b + 2] - P[a + 2],
@@ -559,60 +493,38 @@ export class Skirt implements Cloth {
             ny = bz * ax - bx * az,
             nz = bx * ay - by * ax,
             l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1),
-            k = (j * cols + i) * 3;
+            k = (j * DC + i) * 3;
           to[k] = nx * l;
           to[k + 1] = ny * l;
           to[k + 2] = nz * l;
         }
     };
-    normals(F, DC, DR, closed, S);
-    const flat = this.cut.flat ?? 0;
-    this.parts.forEach(({ g, from, cols, lift, fold }, n) => {
-      const P = g.attributes.position as BufferAttribute,
-        M = g.attributes.normal as BufferAttribute,
-        to = P.array as Float32Array;
-      for (let i = 0; i < from.length; i++) {
-        const f = from[i],
-          mid = flat && ((f % DC) + flat) % DC < flat * 2 + 1 ? 0.45 : 1, // under the apron the folds are pressed flat
-          h = folds[f] * Math.min(fold, mid) + lift;
-        for (let c = 0; c < 3; c++) to[i * 3 + c] = F[f * 3 + c] + S[f * 3 + c] * h;
-      }
-      normals(to, cols, from.length / cols, false, M.array as Float32Array);
-      if (n === 0 && closed)
-        for (let j = 0; j < DR; j++) {
-          // the seam behind the first column
-          const N0 = M.array as Float32Array,
-            a = j * cols * 3,
-            b = a + DC * 3;
-          for (let c = 0; c < 3; c++) N0[a + c] = N0[b + c] = (N0[a + c] + N0[b + c]) / 2;
-        }
-      P.needsUpdate = M.needsUpdate = true;
-    });
+    normals(F, S);
+    const P = this.g.attributes.position as BufferAttribute,
+      M = this.g.attributes.normal as BufferAttribute,
+      to = P.array as Float32Array;
+    for (let i = 0; i < to.length; i++) to[i] = F[i] + S[i] * folds[(i / 3) | 0];
+    normals(to, M.array as Float32Array);
+    P.needsUpdate = M.needsUpdate = true;
   }
   echo(mat: Material) {
-    const g = new Group();
-    for (const p of this.parts) {
-      const m = new Mesh(p.g.clone(), mat);
-      m.frustumCulled = false;
-      m.renderOrder = 1;
-      g.add(m);
-    }
-    return g;
+    const m = new Mesh(this.g.clone(), mat);
+    m.frustumCulled = false;
+    m.renderOrder = 1;
+    return new Group().add(m);
   }
   freeze(e: Object3D, o: Object3D) {
     this.sync();
     const m = o.matrixWorld.clone().invert();
-    this.parts.forEach((p, i) => {
-      const g = (e.children[i] as Mesh).geometry;
-      for (const k of ['position', 'normal'])
-        (g.attributes[k] as BufferAttribute).copy(p.g.attributes[k] as BufferAttribute).needsUpdate = true;
-      g.attributes.position.applyMatrix4(m);
-      g.attributes.normal.transformDirection(m);
-    });
+    const g = (e.children[0] as Mesh).geometry;
+    for (const k of ['position', 'normal'])
+      (g.attributes[k] as BufferAttribute).copy(this.g.attributes[k] as BufferAttribute).needsUpdate = true;
+    g.attributes.position.applyMatrix4(m);
+    g.attributes.normal.transformDirection(m);
   }
 }
 
-/** Several cloths that hang on one heroine. */
+/** All that hangs on her. */
 export class Worn implements Cloth {
   mesh = new Group();
   wind = new Vector3();

@@ -1,0 +1,656 @@
+@font-face {
+  font-family: Cinzel;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/assets/fonts/cinzel.woff2) format('woff2');
+}
+@font-face {
+  font-family: Garamond;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/assets/fonts/garamond.woff2) format('woff2');
+}
+@font-face {
+  font-family: Garamond;
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+  src: url(/assets/fonts/garamond-italic.woff2) format('woff2');
+}
+:root {
+  color-scheme: dark;
+  --ink: #d8d2c4;
+  --dim: #948d80;
+  --line: #3a352d;
+  --gold: #c9a567;
+  --bg: rgba(12, 11, 10, 0.84);
+  --title: Cinzel, Georgia, serif;
+  --book: Garamond, Georgia, serif;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #07080b;
+  color: var(--ink);
+  font:
+    13px/1.35 system-ui,
+    sans-serif;
+}
+canvas {
+  display: block;
+}
+button {
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--gold);
+}
+button[aria-pressed='true'] {
+  background: var(--gold);
+  color: #17120a;
+  border-color: var(--gold);
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+input {
+  accent-color: var(--gold);
+}
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid #6d5a3a;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--gold);
+  font:
+    600 12px/18px system-ui,
+    sans-serif;
+  text-align: center;
+}
+
+/* Whoever she aims at */
+#top {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  translate: -50%;
+  width: min(360px, 60vw);
+  text-align: center;
+  pointer-events: none;
+}
+#top b {
+  font: 500 15px var(--title);
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 4px #000;
+}
+.hp {
+  height: 9px;
+  margin: 5px 0 7px;
+  background: #160807;
+  border: 1px solid #51413a;
+  overflow: hidden;
+}
+#hp {
+  height: 100%;
+  background: linear-gradient(#a3231a, #5f0f0b);
+  transform-origin: left;
+  transition: transform 0.12s;
+}
+#debuff {
+  display: inline-block;
+  color: #ff9c86;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000;
+}
+
+/* The lower edge, from the bottom up */
+#low {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+body[data-story] #low {
+  padding-bottom: 22px;
+}
+
+/* What is called out in passing */
+#say {
+  text-align: center;
+  font: 500 24px/1.3 var(--book);
+}
+#say p {
+  width: fit-content;
+  margin: 8px auto 0;
+  padding: 7px 46px 9px;
+  background: linear-gradient(90deg, transparent, rgba(6, 5, 7, 0.78) 14% 86%, transparent);
+  text-shadow: 0 1px 3px #000;
+  transition: opacity 0.35s;
+}
+#say p.gone {
+  opacity: 0;
+}
+#say b {
+  display: block;
+  font: 500 14px var(--title);
+  letter-spacing: 0.08em;
+  color: var(--gold);
+}
+#say .written {
+  font-style: italic;
+  color: #e8dfc8;
+}
+
+/* What is said to her: it waits until she has heard it */
+#talk {
+  position: relative;
+  width: min(780px, 92vw);
+  margin-bottom: 26px;
+  padding: 20px 38px 18px;
+  border: 1px solid transparent;
+  border-image: linear-gradient(90deg, transparent, #8a6f42 18% 82%, transparent) 1;
+  border-width: 1px 0;
+  background: linear-gradient(90deg, transparent, rgba(9, 8, 10, 0.9) 10% 90%, transparent);
+  pointer-events: auto;
+  cursor: pointer;
+  animation: rise 0.28s ease-out;
+}
+#talk b {
+  font: 500 17px var(--title);
+  letter-spacing: 0.09em;
+  color: var(--gold);
+}
+#talk p {
+  margin: 4px 0 10px;
+  min-height: 1.3em;
+  font: 500 28px/1.3 var(--book);
+  color: #ece5d5;
+  text-wrap: pretty;
+}
+#talk span {
+  display: inline-block;
+  animation: rise 0.22s ease-out;
+}
+.more {
+  display: block;
+  margin-left: auto;
+  padding: 5px 8px 5px 14px;
+  border-color: transparent;
+  color: var(--gold);
+  font: 500 15px var(--title);
+  letter-spacing: 0.06em;
+}
+.more kbd,
+#skip kbd,
+#esc kbd {
+  margin-left: 10px;
+}
+.more:hover {
+  border-color: var(--gold);
+}
+.more kbd {
+  animation: beckon 1.6s ease-in-out infinite;
+}
+body[data-talk] #use {
+  display: none;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@keyframes beckon {
+  50% {
+    background: rgba(201, 165, 103, 0.35);
+    color: #fff3da;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #talk,
+  #talk span,
+  .more kbd,
+  #wait {
+    animation: none;
+  }
+}
+#skip {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  border-color: transparent;
+  background: rgba(8, 7, 9, 0.55);
+  color: var(--dim);
+  font: 500 14px var(--title);
+}
+#skip:hover {
+  color: var(--ink);
+}
+
+/* What E does */
+#use {
+  padding: 6px 16px 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(8, 8, 11, 0.78);
+  font: 500 19px var(--book);
+}
+#use kbd {
+  margin-right: 10px;
+  vertical-align: 1px;
+}
+
+/* Her health and her skills */
+#skills {
+  display: none;
+  gap: 6px;
+}
+body[data-mode='play']:not([data-talk]) #skills {
+  display: flex;
+}
+body[data-mode='play']:not([data-story]) #skills {
+  margin-bottom: 2px;
+}
+#life {
+  width: 58px;
+  height: 58px;
+  margin: -12px 6px 0 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 35% 28%, rgba(255, 190, 170, 0.35), transparent 32%),
+    linear-gradient(to top, #5f0f0b, #a3231a) bottom/100% var(--k, 100%) no-repeat,
+    var(--bg);
+  box-shadow: inset 0 0 12px #000;
+  transition: background-size 0.15s;
+}
+#life.hungry {
+  filter: saturate(0.25) brightness(0.72);
+}
+#skills .slot {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  transition: opacity 0.12s;
+}
+#skills .slot[data-off='true'] {
+  opacity: 0.42;
+}
+#skills svg {
+  position: absolute;
+  inset: 8px 8px 10px;
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#skills .wait {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(transparent var(--k), rgba(5, 5, 6, 0.78) 0);
+}
+#skills b {
+  position: absolute;
+  left: 4px;
+  bottom: 1px;
+  font:
+    600 10px system-ui,
+    sans-serif;
+  color: var(--ink);
+  text-shadow: 0 1px 2px #000;
+}
+#skills .dots {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: flex;
+  gap: 2px;
+}
+#skills .dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--line);
+}
+#skills .dots i.on {
+  background: var(--gold);
+}
+
+/* The workbench of the test room */
+#panel {
+  width: 100%;
+  padding: 10px 18px 14px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  pointer-events: auto;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+}
+.row + .row {
+  margin-top: 8px;
+}
+.set {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.set > span {
+  color: var(--dim);
+  margin-right: 4px;
+}
+label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-right: 6px;
+  cursor: pointer;
+}
+#time,
+#fps {
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+#time {
+  min-width: 142px;
+}
+#fps {
+  margin-left: auto;
+}
+#line {
+  position: relative;
+  padding-bottom: 42px;
+  margin-top: 8px;
+}
+#bar {
+  width: 100%;
+  margin: 0;
+  display: block;
+}
+#marks {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 17px;
+}
+#marks button {
+  position: absolute;
+  translate: -50%;
+  border: 0;
+  padding: 5px 3px 0;
+  color: var(--dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+#marks button:hover {
+  color: var(--gold);
+}
+#marks i {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 1px;
+  height: 9px;
+  background: var(--gold);
+}
+#marks .low {
+  top: 15px;
+}
+#marks .low i {
+  top: -19px;
+  height: 24px;
+}
+.tip {
+  color: var(--dim);
+}
+#cutinfo {
+  font-variant-numeric: tabular-nums;
+}
+#cutline {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#cutline line {
+  stroke: #f3e6cf;
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 0.15s;
+  filter: drop-shadow(0 0 5px #b3261b);
+}
+body[data-mode='cut'] canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+body:not([data-mode='lab']) :is(#line, .labonly),
+body:not([data-mode='cut']) .cutonly,
+body:not([data-mode='play']) .playonly,
+body:not([data-hang='true']) .hangonly,
+body:not([data-skill='impale']) #combobox,
+body[data-mode='cut'] #top,
+body[data-story] :is(#top, #panel),
+body[data-story='title'] #low {
+  display: none;
+}
+
+/* Black, with or without something to read on it */
+#veil {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  text-align: center;
+  font: italic 500 30px/1.35 var(--book);
+  color: #cfc4a6;
+}
+#veil p {
+  margin: 0;
+}
+#veil .more {
+  margin: 26px auto 0;
+  font-style: normal;
+  animation: rise 0.4s ease-out;
+}
+#wait {
+  position: fixed;
+  right: 34px;
+  bottom: 28px;
+  color: var(--dim);
+  font: 500 14px var(--title);
+  letter-spacing: 0.1em;
+  animation: beat 1.8s ease-in-out infinite;
+}
+@keyframes beat {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* The main menu, and the one behind Esc */
+#menu {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  gap: clamp(28px, 6vw, 110px);
+  align-items: center;
+  padding: 4vh clamp(28px, 7vw, 130px);
+  background: linear-gradient(90deg, rgba(4, 4, 7, 0.82), rgba(4, 4, 7, 0.42) 26%, transparent 46%);
+}
+#menu.pause {
+  background: linear-gradient(90deg, rgba(4, 4, 7, 0.93), rgba(4, 4, 7, 0.6));
+}
+#entries {
+  flex: 0 0 auto;
+  width: 300px;
+}
+#menu h1 {
+  margin: 0 0 34px;
+  font: 500 78px/1 var(--title);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e9dfca;
+  text-shadow:
+    0 0 34px rgba(170, 140, 230, 0.4),
+    0 2px 10px #000;
+}
+#menu.pause h1 {
+  font-size: 34px;
+  margin-bottom: 26px;
+}
+#menu nav {
+  display: grid;
+  justify-items: start;
+}
+#menu nav button {
+  position: relative;
+  padding: 9px 0;
+  border: 0;
+  border-radius: 0;
+  color: #b9b09d;
+  font: 500 24px/1.25 var(--title);
+  letter-spacing: 0.03em;
+  text-align: left;
+  text-shadow: 0 1px 6px #000;
+  transition:
+    color 0.15s,
+    translate 0.15s;
+}
+#menu nav button::before {
+  content: '';
+  position: absolute;
+  left: -26px;
+  top: 50%;
+  width: 0;
+  height: 1px;
+  background: var(--gold);
+  transition: width 0.15s;
+}
+#menu nav button:is(:hover, :focus-visible, [aria-expanded='true']) {
+  color: #f4e6c4;
+  outline: none;
+  translate: 6px;
+}
+#menu nav button:is(:hover, :focus-visible, [aria-expanded='true'])::before {
+  width: 18px;
+}
+#menu nav button.sure {
+  font-size: 17px;
+  color: #ff9c86;
+}
+#slow {
+  margin: 30px 0 0;
+  max-width: 270px;
+  color: #ffb37a;
+}
+#slow b {
+  font-weight: 600;
+  color: var(--ink);
+}
+#settings {
+  width: min(600px, 52vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 26px 32px 28px;
+  border: 1px solid var(--line);
+  background: rgba(9, 8, 11, 0.9);
+  font-size: 14px;
+}
+#settings h2 {
+  margin: 26px 0 10px;
+  font: 500 17px var(--title);
+  letter-spacing: 0.08em;
+  color: var(--gold);
+}
+#settings .set {
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+#settings .set > span:first-child {
+  flex: 0 0 104px;
+  margin: 0;
+}
+#settings .note {
+  margin: 0 0 4px 108px;
+  color: var(--dim);
+}
+#settings #loud {
+  width: 180px;
+  margin-left: 8px;
+}
+#settings dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 9px 18px;
+  margin: 0;
+}
+#settings dt {
+  justify-self: end;
+  white-space: nowrap;
+}
+#settings dd {
+  margin: 0;
+}
+@media (max-width: 820px) {
+  #menu {
+    flex-direction: column;
+    align-items: start;
+    gap: 20px;
+    overflow-y: auto;
+  }
+  #menu h1 {
+    font-size: 52px;
+    margin-bottom: 18px;
+  }
+  #settings {
+    width: 100%;
+    max-height: none;
+  }
+}
+#bye {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+  background: #000;
+  font: 500 24px var(--book);
+}
+#bye p {
+  margin: 0;
+}

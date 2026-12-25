@@ -72,6 +72,7 @@ Build `slice.ts` and run it on the thrall in several poses.
 **Built.** `npm run check:slice` runs the 500 cuts in ten poses, plus named cuts, cuts limited by reach, and repeat cuts. All pass, with area and volume unchanged. What turned out differently:
 
 - **The body is closed once, while loading.** Hidden triangles join skin to trousers, trousers to boots and boots to feet, which makes one closed solid. Every plane then gives closed outlines, so nothing has to be bridged, nudged or retried.
+- **Clothes that move with the legs are trousers, except coats and aprons.** Those lie over the body whatever they follow (`OVER` in `slice.ts`). The robes of the people in the den follow the knees since they sit in them, and the old woman's apron was then cut like flesh. `tools/checks/robes.mjs` checks it.
 - **Outlines that cross themselves are split at the crossing.** A bent thrall passes through itself at the armpits and groin, so this is common.
 - **New vertices are solved, not only blended.** With four bones per vertex, blending alone put some up to 3.4 cm off the cut at the groin. The rest position is now adjusted so they sit exactly on it.
 - **Belt, collar and shackles are cut and filled in their own material.** Rivets and chain links go to one side whole.
@@ -134,7 +135,7 @@ Stumps spurt with a slowing heartbeat, and pieces trail blood. Drops paint the m
 - **Stone near the floor reads the mask too,** or the bridge and steps would stay clean.
 - **Wall splashes are found with rays** through the physics world, and shrink until they fit on the wall.
 - **Speed:** no measurable difference in frame time from the version without blood.
-- **The gore setting is in the bottom bar:** Full, Blood only, Off.
+- **The gore setting is in the settings:** Full, Blood only, Off.
 - **The bloom has an upper limit now.** The moon mirrored in puddles used to fog the screen in the graveyard.
 
 **First version ends here.**

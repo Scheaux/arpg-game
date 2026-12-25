@@ -1,5 +1,5 @@
 // Beasts: they go round her and come one after the other, jump at her from afar, can be stopped, are cut apart, and have no blood worth drinking.
-export const page = '&foes=beasts&hero=tace';
+export const page = '&foes=beasts';
 export const run = () => {
   const o = {},
     W = lab.world,

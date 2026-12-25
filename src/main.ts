@@ -58,11 +58,10 @@ import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ClipBank } from './anim/pose';
-import { assassinMaterials, loadCharTextures, maidMaterials, taceMaterials } from './fx/characters';
+import { loadCharTextures, taceMaterials } from './fx/characters';
 import { Hair, solidOf } from './fx/Hair';
 import { Mantle, netOf } from './fx/Mantle';
-import { HIP, MAID, Skirt, Worn } from './fx/Skirt';
-import { kitchenKnife } from './fx/knife';
+import { HIP, Skirt, Worn } from './fx/Skirt';
 import { floorMaterial } from './fx/materials';
 import { Assassin, RUN } from './game/Assassin';
 import { Cast, type Role, filesOf, lives } from './game/cast';
@@ -76,7 +75,10 @@ import { IMPALE } from './game/impale';
 import { CutMode } from './CutMode';
 import { Caption } from './Caption';
 import { Lab } from './Lab';
+import { type Entry, Menu, exit } from './Menu';
+import { Settings } from './settings';
 import { SkillBar } from './SkillBar';
+import { Talk } from './Talk';
 import { Mixer } from './sound/Sound';
 import { PLACES, Place } from './sound/place';
 import { SOUNDS, heard, throat } from './sound/sounds';
@@ -88,23 +90,55 @@ import { Bleed } from './gore/Bleed';
 import { Stains } from './gore/Stains';
 import { cloud1, heroAt } from './looks/kit';
 import { LOOKS, envScene } from './looks/looks';
-import { Mood } from './looks/mood';
-import { nightSky } from './looks/sky';
+import { DISC, nightSky } from './looks/sky';
 import { CHAPTERS, keep, kept, open } from './story/chapters';
 import { type ChapterId, Stage } from './story/stage';
 import { LINES, type Line } from './story/lines';
 import { forget, load, save } from './story/tale';
-import { Q, Scaler, choice, gpuName, tierName, useWebGL, weak } from './quality';
+import { title } from './story/title';
+import { Q, Scaler, useWebGL } from './quality';
 
 const params = new URLSearchParams(location.search),
-  /** The story: ?chapter=noon. Without it everything is as free as ever */ chapterId = params.get('chapter') as ChapterId | null,
-  chapter = chapterId ? CHAPTERS[chapterId] : undefined,
-  tale = load();
+  test = params.has('test'),
+  /** The plain address, or ?menu */ atMenu = params.has('menu') || !['test', 'chapter', 'look', 'foes', 'skill'].some(k => params.has(k)),
+  /** The story: ?chapter=noon. Without it, and without the menu, it is the test room */ chapterId = params.get(
+    'chapter',
+  ) as ChapterId | null,
+  chapter = atMenu ? title : chapterId ? CHAPTERS[chapterId] : undefined,
+  tale = load(),
+  settings = new Settings(document.getElementById('settings')!);
 if (params.has('hour')) tale.hour = params.get('hour') === 'day' ? 'day' : 'night';
+/** Out of the game: a window that stays open must not go on drawing it */
+const leave = () => {
+  halt();
+  exit(() => open());
+};
+let halt = () => {};
+const begin = () => {
+    forget();
+    keep('noon');
+    open('noon');
+  },
+  left = kept(),
+  entries: Entry[] = atMenu
+    ? [
+        ...(left ? [{ name: 'Continue', go: () => open(left) }] : []),
+        left ? { name: 'New story', go: begin, sure: 'Forget the old one and begin again?' } : { name: 'Start the story', go: begin },
+        { name: 'Test room', go: () => open({ look: 'room' }) },
+        { name: 'Settings', go: () => menu.toggle() },
+        { name: 'Exit', go: leave },
+      ]
+    : [
+        { name: 'Go on', go: () => menu.hide() },
+        { name: 'Settings', go: () => menu.toggle() },
+        { name: 'Main menu', go: () => open() },
+        { name: 'Exit', go: leave },
+      ],
+  menu = new Menu(atMenu ? 'Tace' : chapter ? 'The story' : 'Test room', entries, atMenu);
 const veil = document.getElementById('veil')!;
 if (chapter) {
   // it is black until everything is there, and sometimes there is something to read
-  document.body.dataset.story = chapterId!;
+  document.body.dataset.story = atMenu ? 'title' : chapterId!;
   veil.style.opacity = '1';
   for (const id of chapter.written?.(tale) ?? []) {
     const p = document.createElement('p');
@@ -112,8 +146,13 @@ if (chapter) {
     veil.append(p);
   }
 }
-const lookId = chapter?.look(tale) ?? params.get('look') ?? (params.has('test') ? 'room' : 'castle'),
-  look = LOOKS[lookId]; // 'room' is the plain test room, which the behaviour checks use
+if (atMenu) menu.show();
+const loading = document.createElement('span');
+loading.id = 'wait';
+loading.textContent = 'Loading';
+if (!atMenu && !test) document.body.append(loading);
+const lookId = chapter?.look(tale) ?? params.get('look') ?? 'room',
+  look = LOOKS[lookId]; // 'room' is the plain test room and has none
 const blind = params.has('blind'); // everything runs but the picture is left out: how checks work on machines without a graphics card
 const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: useWebGL });
 renderer.setSize(innerWidth, innerHeight);
@@ -130,8 +169,7 @@ scene.fog = new FogExp2(0x07080b, 0.038);
 scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.24;
 const camera = new PerspectiveCamera(30, innerWidth / innerHeight, 0.5, 80);
-let mood: Mood | undefined,
-  sun: DirectionalLight | undefined,
+let sun: DirectionalLight | undefined,
   tick = (_t: number, _f: Vector3) => {};
 /** What goes darker with world.dim, and by how much of itself at most */
 const lamps: [light: { intensity: number }, most: number][] = [];
@@ -143,12 +181,8 @@ if (look) {
     root = new Group();
   scene.background = new Color(look.bg);
   scene.fog = null;
-  const pm = new PMREMGenerator(renderer),
-    reflect = (sky: number, mid: number) => {
-      scene.environment?.dispose();
-      scene.environment = pm.fromScene(envScene({ key: k, env: { ...look.env, sky, mid } }), 0.03).texture;
-    };
-  reflect(look.env.sky, look.env.mid);
+  scene.environment.dispose();
+  scene.environment = new PMREMGenerator(renderer).fromScene(envScene(look), 0.03).texture;
   scene.environmentIntensity = look.env.i;
   const d = positionView.length(),
     low = smoothstep(look.lowTop, 0, max(positionWorld.y, 0))
@@ -157,20 +191,8 @@ if (look) {
   const sunL = new DirectionalLight(k.color, k.i),
     rl = new DirectionalLight(look.rim.color, look.rim.i),
     hemi = new HemisphereLight(sky, gnd, hi);
-  if (look.moonlit)
-    mood = new Mood({
-      scene,
-      key: sunL,
-      rim: rl,
-      hemi,
-      base: { key: k.i, rim: look.rim.i, hemi: hi, env: look.env.i, exposure: look.grade.exposure },
-      expose: e => {
-        renderer.toneMappingExposure = e;
-      },
-      env: reflect,
-    });
-  const air = mood ? mood.air : vec3(...new Color(look.bg).toArray());
-  if (mood) scene.backgroundNode = nightSky(mood);
+  if (look.moonlit) scene.backgroundNode = nightSky();
+  const air = vec3(...new Color(look.bg).toArray());
   scene.fogNode = fog(air as any, float(1).sub(exp(max(d.sub(9), 0).mul(low.add(look.fog)).negate())));
   sun = sunL;
   sun.castShadow = true;
@@ -186,8 +208,8 @@ if (look) {
   sun.shadow.autoUpdate = false; // redrawn once per frame in draw(), not again for the reflection
   rl.position.set(...look.rim.from);
   scene.add(sun, sun.target, rl, hemi, root);
-  if (!mood) renderer.toneMappingExposure = look.grade.exposure;
-  const build = await look.build(root, mood?.haze),
+  renderer.toneMappingExposure = look.grade.exposure;
+  const build = await look.build(root),
     aura = new PointLight(look.aura.color, look.aura.i * 1.7, 11, 1.35);
   scene.add(aura);
   lamps.push([sunL, 0.8], [rl, 0.7], [hemi, 0.6], [aura, 0.55]);
@@ -216,9 +238,6 @@ const rim = new DirectionalLight(0x8fb0ff, 3.1);
 rim.position.set(6, 6, -8);
 if (!look) scene.add(rim);
 
-/** Who is played: ?hero=tace, maid or assassin */
-const HEROES = { tace: 'Tace', maid: 'Maid', assassin: 'Assassin' },
-  who = (chapter ? 'tace' : (Object.keys(HEROES).find(h => h === params.get('hero')) ?? 'tace')) as keyof typeof HEROES;
 /** Who is there: ?foes=guards. The thralls if nothing is said */
 const FOES: Record<string, { name: string; cast: Role[]; /** Where she begins */ start?: [x: number, z: number] }> = {
     thralls: {
@@ -272,7 +291,7 @@ const L = new GLTFLoader(),
   files = filesOf([...cast, { who: 'thrall', at: [0, 0, 0] }]),
   [[clipsG, heroG, props, ...folk], tex] = await Promise.all([
     Promise.all(
-      ['enemy_and_clips', who, 'props', ...files, ...(lives(cast) ? ['people_clips'] : [])].map(n => L.loadAsync(`assets/${n}.glb`)),
+      ['enemy_and_clips', 'tace', 'props', ...files, ...(lives(cast) ? ['people_clips'] : [])].map(n => L.loadAsync(`assets/${n}.glb`)),
     ),
     loadCharTextures(),
     loadPhysics(),
@@ -280,32 +299,23 @@ const L = new GLTFLoader(),
   models = Object.fromEntries(files.map((f, i) => [f, folk[i].scene]));
 const bank = new ClipBank(clipsG.scene, [...clipsG.animations, ...(folk[files.length]?.animations ?? [])]);
 
-const steel = who === 'maid' ? kitchenKnife() : props.scene.getObjectByName('Dagger')!;
+const steel = props.scene.getObjectByName('Dagger')!;
 steel.traverse(o => {
   const m = o as Mesh;
   if (m.isMesh) {
     m.castShadow = true;
-    if (who !== 'maid') (m.material as MeshStandardMaterial).envMapIntensity = 6;
+    (m.material as MeshStandardMaterial).envMapIntensity = 6;
   }
 });
-let hers: ((n: string) => any) | undefined, mantle: Mantle | undefined, hair: Hair | undefined;
+let hers!: (n: string) => any, mantle!: Mantle, hair!: Hair;
 const ghostSrc = clone(heroG.scene),
-  hero = new Assassin(
-    bank,
-    heroG.scene,
-    steel,
-    who === 'maid'
-      ? (rig, u) => new Skirt(rig, MAID, (hers = maidMaterials(u, tex))('Skirt'), hers('Apron'))
-      : who === 'tace'
-        ? (rig, u, glare) => {
-            hers = taceMaterials(u, tex, glare);
-            mantle = new Mantle(rig, netOf(heroG.scene), hers('Plume'));
-            hair = new Hair(rig, hers('Loose'), solidOf(heroG.scene), mantle);
-            return new Worn([hair, new Skirt(rig, HIP, hers('Rag')), mantle]);
-          }
-        : undefined,
-  );
-bindMaterials(heroG.scene, (hers ??= assassinMaterials(hero.u, tex)));
+  hero = new Assassin(bank, heroG.scene, steel, (rig, u, glare) => {
+    hers = taceMaterials(u, tex, glare);
+    mantle = new Mantle(rig, netOf(heroG.scene), hers('Plume'));
+    hair = new Hair(rig, hers('Loose'), solidOf(heroG.scene), mantle);
+    return new Worn([hair, new Skirt(rig, HIP, hers('Rag')), mantle]);
+  });
+bindMaterials(heroG.scene, hers);
 const casting = new Cast(bank, tex, models, scene),
   enemies = cast.map((r, i) => casting.make(r, i));
 const world = new World(scene, hero, enemies, steel.clone(), ghostSrc, look?.level),
@@ -365,7 +375,7 @@ const stage =
 if (stage) {
   const play = chapter!.play(stage);
   stage.onLeave = (to, t) => {
-    if (!live || params.has('test')) return;
+    if (!live || test) return;
     save(t);
     keep(to);
     open(to);
@@ -381,6 +391,7 @@ if (stage) {
     step(w, dt) {
       stage.step(dt);
       play.step(w, dt);
+      stage.look();
     },
   });
 }
@@ -411,18 +422,14 @@ if (look?.rays && sun && Q.rays) {
   R.distanceAttenuation.value = 1.2;
   lit = lit.add(
     (bilateralBlur(R.getTextureNode() as any) as any).r
-      .mul((mood ? mood.disc.mul(0.38) : vec3(...new Color(look.key.color).toArray())) as any)
+      .mul(look.moonlit ? DISC.mul(0.38) : (vec3(...new Color(look.key.color).toArray()) as any))
       .mul(0.16 * look.rays),
   );
 }
 if (G.contrast !== 1) lit = lit.div(0.18).max(1e-5).pow(G.contrast).mul(0.18);
 const gl = lit.dot(vec3(0.2126, 0.7152, 0.0722)),
-  graded = mix(vec3(gl), lit, mood ? mood.sat : float(G.sat)).mul(
-    mix(
-      mood ? (mood.shadow as any) : vec3(...(G.shadow as [number, number, number])),
-      mood ? (mood.high as any) : vec3(...(G.high as [number, number, number])),
-      smoothstep(0, 0.5, gl),
-    ),
+  graded = mix(vec3(gl), lit, G.sat).mul(
+    mix(vec3(...(G.shadow as [number, number, number])), vec3(...(G.high as [number, number, number])), smoothstep(0, 0.5, gl)),
   );
 const vig = smoothstep(1.05, 0.3, screenUV.sub(0.5).length().mul(1.25))
   .mul(G.vignette)
@@ -508,7 +515,9 @@ const lab = new Lab({
   want = new Vector3();
 /** How much of the picture is the place's own: world.shot */ let framed = 0;
 const shot = { at: new Vector3(), off: new Vector3(), fov: 30 },
+  /** and how fast that changes, 1/s */ glide = { at: new Vector3(), off: new Vector3() },
   aimed = new Vector3();
+const SWING = 4.4; // 1/s, how quickly it goes from one face to the next
 let far = 1; // how much further away the camera is than usual
 function goal() {
   const c = cams[lab.view],
@@ -545,10 +554,28 @@ function aimCamera(dt: number) {
   camera.position.x += Math.sin(t * 97) * s;
   camera.position.y += Math.sin(t * 113 + 1) * s;
   if (world.shot && lab.mode === 'play' && lab.view === 'game') {
-    shot.at.copy(world.shot.at);
-    shot.off.copy(world.shot.off);
-    shot.fov = world.shot.fov * (wide < 1.2 ? 1.3 : 1);
-    framed = 1;
+    const { at, off, fov, soft } = world.shot,
+      wider = fov * (wide < 1.2 ? 1.3 : 1);
+    if (soft && framed) {
+      // from one face to the next it sets off gently and arrives gently
+      for (const [now, v, to] of [
+        [shot.at, glide.at, at],
+        [shot.off, glide.off, off],
+      ] as const) {
+        v.multiplyScalar(1 - 2 * SWING * dt)
+          .addScaledVector(to, SWING * SWING * dt)
+          .addScaledVector(now, -SWING * SWING * dt);
+        now.addScaledVector(v, dt);
+      }
+      shot.fov += (wider - shot.fov) * (1 - Math.exp(-3 * dt));
+    } else {
+      shot.at.copy(at);
+      shot.off.copy(off);
+      shot.fov = wider;
+      glide.at.set(0, 0, 0);
+      glide.off.set(0, 0, 0);
+    }
+    framed = soft ? Math.min(1, framed + (1.02 - framed) * (1 - Math.exp(-4 * dt))) : 1;
   } else framed = framed < 0.002 ? 0 : framed * Math.exp(-2.6 * dt);
   aimed.set(focus.x + world.kick.x, c.y, focus.z + world.kick.z);
   if (framed) {
@@ -590,7 +617,8 @@ function advance() {
 const sound = new Mixer(),
   news: { name: string; until: number; at: Vector3; power: number; who?: Enemy }[] = [],
   place = new Place(sound, spot, PLACES[look ? lookId : 'room']);
-const caption = new Caption(document.getElementById('say')!);
+const caption = new Caption(document.getElementById('say')!),
+  talk = new Talk(() => stage?.more());
 world.onSay = id => {
   if (live) caption.show(id);
 };
@@ -633,6 +661,11 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'KeyX') stage?.skip?.();
+  if (stage?.open) {
+    if (['KeyE', 'Enter', 'NumpadEnter', 'Space'].includes(e.code)) stage.more();
+    return;
+  }
   const slot = /^Key/.test(e.code) && world.skills.some(s => s.key === e.code);
   if (/^Key[WASDQ]$/.test(e.code) || (slot && lab.mode === 'lab')) if (lab.mode !== 'play') lab.setMode('play'); // in Cut mode the other keys have a meaning of their own
   press(e.code);
@@ -647,6 +680,7 @@ const aim = () => {
 // Mouse events and not pointer events: those say nothing about a second button while the first is down
 renderer.domElement.addEventListener('mousedown', e => {
   if (lab.mode !== 'play') return;
+  if (stage?.open) return void (e.button === 0 && stage.more());
   if (e.button === 0) {
     held = true;
     aim();
@@ -679,6 +713,14 @@ function press(key: string, again = false) {
   world.press(s.id, { at: cursor, who: target.now }, again);
 }
 function input() {
+  if (stage?.open) {
+    // somebody is talking to her: she stands still and hears it out
+    if (held || world.chase) letGo();
+    if (world.chase) world.release();
+    click = null;
+    hero.wish.set(0, 0, 0);
+    return;
+  }
   if (!held && ran && !world.chase) target.release();
   ran = !!world.chase;
   target.step(hero, world.chase?.who);
@@ -707,86 +749,21 @@ for (const [id, name] of [
   const b = document.createElement('button');
   b.textContent = name;
   b.setAttribute('aria-pressed', String(id === (look ? lookId : 'room')));
-  b.onclick = () => {
-    const q = new URLSearchParams(location.search);
-    q.set('look', id);
-    location.search = q.toString();
-  };
+  b.onclick = () => go('look', id);
   document.getElementById('look')!.append(b);
 }
-{
-  // the story: from the beginning, or where it was left
-  const box = document.getElementById('story')!,
-    button = (name: string, f: () => void) => {
-      const b = document.createElement('button');
-      b.textContent = name;
-      b.onclick = f;
-      box.append(b);
-    },
-    left = kept();
-  button('From the beginning', () => {
-    forget();
-    keep('noon');
-    open('noon');
-  });
-  if (left && !chapter) button('Go on', () => open(left));
-  if (chapter) button('Free play', () => open());
-}
-for (const [id, name] of Object.entries(HEROES)) {
-  const b = document.createElement('button');
-  b.textContent = name;
-  b.setAttribute('aria-pressed', String(id === who));
-  b.onclick = () => {
-    const q = new URLSearchParams(location.search);
-    q.set('hero', id);
-    location.search = q.toString();
-  };
-  document.getElementById('hero')!.append(b);
+/** The same address with something else in it */
+function go(key: string, value: string) {
+  const q = new URLSearchParams(location.search);
+  q.set(key, value);
+  location.replace(location.pathname + '?' + q);
 }
 for (const [id, { name }] of Object.entries(FOES)) {
   const b = document.createElement('button');
   b.textContent = name;
   b.setAttribute('aria-pressed', String(id === foes));
-  b.onclick = () => {
-    const q = new URLSearchParams(location.search);
-    q.set('foes', id);
-    location.search = q.toString();
-  };
+  b.onclick = () => go('foes', id);
   document.getElementById('foes')!.append(b);
-}
-for (const id of ['auto', 'low', 'medium', 'high']) {
-  const b = document.createElement('button');
-  b.textContent = id[0].toUpperCase() + id.slice(1);
-  b.title = id === 'auto' ? `Now using ${tierName}` : '';
-  b.setAttribute('aria-pressed', String(id === (['low', 'medium', 'high'].includes(choice) ? choice : 'auto')));
-  b.onclick = () => {
-    localStorage.setItem('quality', id);
-    const q = new URLSearchParams(location.search);
-    q.delete('q');
-    location.search = q.toString();
-  };
-  document.getElementById('quality')!.append(b);
-}
-for (const [id, name, level] of [
-  ['full', 'Full', 2],
-  ['blood', 'Blood only', 1],
-  ['off', 'Off', 0],
-] as const) {
-  const b = document.createElement('button'),
-    box = document.getElementById('gore')!;
-  b.textContent = name;
-  b.dataset.v = id;
-  const set = () => {
-    world.gore = level;
-    box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-  };
-  b.onclick = () => {
-    localStorage.setItem('gore', id);
-    set();
-    b.blur();
-  };
-  box.append(b);
-  if ((localStorage.getItem('gore') ?? 'full') === id) set();
 }
 for (const [id, name] of [
   ['fight', 'Fight back'],
@@ -807,14 +784,13 @@ for (const [id, name] of [
     b.blur();
   };
   box.append(b);
-  if ((localStorage.getItem('thralls') ?? (params.has('test') ? 'still' : 'fight')) === id) set();
+  if ((localStorage.getItem('thralls') ?? (test ? 'still' : 'fight')) === id) set();
 }
 for (const [id, name] of [
   ['off', 'Off'],
   ['hungry', 'Hungry'],
   ['fed', 'Fed'],
 ]) {
-  // for as long as there is no den that decides it
   const b = document.createElement('button'),
     box = document.getElementById('hunger')!;
   b.textContent = name;
@@ -829,36 +805,29 @@ for (const [id, name] of [
     b.blur();
   };
   box.append(b);
-  if ((params.get('hunger') ?? (params.has('test') ? null : localStorage.getItem('hunger')) ?? 'off') === id) set();
+  if ((params.get('hunger') ?? (test ? null : localStorage.getItem('hunger')) ?? 'off') === id) set();
 }
 if (chapter) fights = true;
+settings.onChange = () => {
+  world.gore = settings.gore;
+  sound.volume = settings.volume;
+  if (stage) stage.waits = settings.waits && !test;
+};
+settings.onChange();
+settings.onQuality = () => {
+  if (chapter) return; // the story goes on where it is, and is drawn like that from the next place on
+  const q = new URLSearchParams(location.search);
+  q.delete('q');
+  location.replace(location.pathname + (q.size ? '?' + q : ''));
+};
+document.getElementById('esc')!.onclick = () => menu.show();
+document.getElementById('skip')!.onclick = () => stage?.skip?.();
+menu.onOpen = on => {
+  keys.clear();
+  letGo();
+  if (on) sound.hush();
+};
 {
-  // Volume, remembered. M turns it off and on
-  const slider = document.getElementById('loud') as HTMLInputElement,
-    button = document.getElementById('mute')!;
-  let mute = localStorage.getItem('mute') === '1';
-  slider.value = localStorage.getItem('volume') ?? '0.7';
-  const set = () => {
-    sound.volume = mute ? 0 : +slider.value;
-    button.setAttribute('aria-pressed', String(!mute && +slider.value > 0));
-  };
-  slider.oninput = () => {
-    mute = false;
-    localStorage.setItem('volume', slider.value);
-    localStorage.setItem('mute', '0');
-    set();
-  };
-  slider.onchange = () => slider.blur();
-  button.onclick = () => {
-    mute = !mute;
-    localStorage.setItem('mute', mute ? '1' : '0');
-    set();
-    button.blur();
-  };
-  addEventListener('keydown', e => {
-    if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) button.click();
-  });
-  set();
   // Browsers allow sound only from a click or a key on
   const wake = () => {
     sound.start();
@@ -868,12 +837,6 @@ if (chapter) fights = true;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) sound.hush();
   });
-}
-if (mood) mood.panel(document.getElementById('mood')!);
-if (weak) {
-  const n = document.getElementById('slow')!;
-  n.hidden = false;
-  n.title = gpuName;
 }
 const skel = [hero, ...enemies].map(a => {
   const s = new SkeletonHelper(a.group as Object3D);
@@ -887,7 +850,6 @@ let last = performance.now(),
   fps = 60;
 /** Tace with her feather mantle or without it. */
 function dress(on: boolean) {
-  if (!mantle || !hair) return;
   mantle.mesh.visible = on;
   hero.group.traverse(o => {
     if (o.userData.part === 'Feather' || o.userData.part === 'Clasp') o.visible = on;
@@ -895,22 +857,26 @@ function dress(on: boolean) {
   hair.lieOn(on ? mantle : null);
   if (on) mantle.reset();
 }
-if (mantle) document.getElementById('cloak')!.nextSibling!.textContent = 'Mantle';
+const skip = document.getElementById('skip')!;
 function frame(now: number) {
   const dtReal = now - last,
     dt = Math.min(0.05, dtReal / 1000);
   last = now;
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
   skel.forEach(s => (s.visible = lab.skeleton));
-  hero.cloak.mesh.visible = (lab.cloak || !!mantle) && !cutter.active;
-  if (mantle && mantle.mesh.visible !== lab.cloak) dress(lab.cloak);
+  hero.cloak.mesh.visible = !cutter.active;
+  if (mantle.mesh.visible !== lab.mantle) dress(lab.mantle);
+  /** Behind the main menu it goes on, behind the other one it does not */
+  const playing = lab.playing && (atMenu || !menu.open);
   if (stage) {
     veil.style.opacity = String(stage.dark);
     if (!stage.dark && veil.firstChild) veil.replaceChildren();
+    talk.show(stage.open?.id);
+    skip.hidden = !stage.skip;
   }
-  if (cutter.active) cutter.frame(dt * lab.speed, lab.playing);
+  if (cutter.active) cutter.frame(dt * lab.speed, playing);
   world.vfx = lab.vfx;
-  if (lab.playing) {
+  if (playing) {
     acc += dt * lab.speed;
     live = true;
     while (acc >= DT) {
@@ -926,22 +892,22 @@ function frame(now: number) {
   }
   if (lab.mode === 'play') {
     if (over) aim();
-    target.look(over ? ray.ray : null, enemies);
+    target.look(over && !menu.open && !stage?.open ? ray.ray : null, enemies);
   } else target.clear();
   marking = dt;
-  if (lab.playing) caption.step(dt * lab.speed);
-  listen();
+  if (playing) caption.step(dt * lab.speed);
+  listen(playing);
   draw();
-  if (!params.has('test')) scaler!.frame(dtReal);
+  if (!test) scaler!.frame(dtReal);
   if (lab.mode === 'play') bar.update();
   lab.update(fps, target.now ?? hero.target ?? enemies[0], `${renderer.domElement.width}×${renderer.domElement.height}`);
 }
 let marking = 0;
 /** Hands what happened in this frame to the sound. Left and right are where it is on the screen, loudness is how far it is from her. */
-function listen() {
+function listen(playing: boolean) {
   sound.speed = lab.speed;
   sound.gore = world.gore;
-  if (!lab.playing || cutter.active) sound.hush();
+  if (!playing || cutter.active) sound.hush();
   else if (sound.running) place.step(marking * lab.speed, world);
   for (const { name, until, at, power, who } of news) {
     sound.play(name, { ...spot(at), power, until, who, pitch: who && SOUNDS[name]?.voice ? throat(enemies.indexOf(who)) : 1 });
@@ -994,7 +960,7 @@ scaler = new Scaler(
     renderer.setPixelRatio(px);
     halo(px);
   },
-  params.has('test') ? 1.5 : devicePixelRatio,
+  test ? 1.5 : devicePixelRatio,
 );
 halo(scaler.px);
 addEventListener('resize', () => {
@@ -1068,15 +1034,28 @@ await nextFrame();
 outline.clear();
 seek(0);
 if (chapter) {
-  lab.cloak = chapter.mantle;
+  lab.mantle = chapter.mantle;
   dress(chapter.mantle);
-  lab.setMode('play');
 }
-if (!params.has('test')) {
-  // long enough to read it
-  if (veil.firstChild) await new Promise(r => setTimeout(r, Math.max(0, 5000 - performance.now())));
-  renderer.setAnimationLoop(frame);
-  void sound.load();
+if (chapter || !(test || params.has('skill'))) lab.setMode('play');
+loading.remove();
+/** Puts Continue under what is written on black, and waits for it. */
+function more() {
+  const b = document.createElement('button');
+  b.className = 'more';
+  b.innerHTML = 'Continue<kbd>E</kbd>';
+  veil.append(b);
+  return new Promise<void>(done => {
+    const on = (e: Event) => {
+      if (menu.open || (e instanceof KeyboardEvent && !['KeyE', 'Enter', 'NumpadEnter', 'Space'].includes(e.code))) return;
+      removeEventListener('keydown', on);
+      removeEventListener('pointerdown', on);
+      b.remove();
+      done();
+    };
+    addEventListener('keydown', on);
+    addEventListener('pointerdown', on);
+  });
 }
 Object.assign(window, {
   lab: {
@@ -1100,7 +1079,8 @@ Object.assign(window, {
     ui: lab,
     sound,
     place,
-    mood,
+    menu,
+    settings,
     level: look?.level,
     stage,
     camera,
@@ -1111,3 +1091,14 @@ Object.assign(window, {
   },
   ready: true,
 });
+if (!test) {
+  // what is written there wants to be read before it goes on
+  if (veil.firstChild) await (settings.waits ? more() : new Promise(r => setTimeout(r, Math.max(0, 5000 - performance.now()))));
+  renderer.setAnimationLoop(frame);
+  halt = () => {
+    renderer.setAnimationLoop(null);
+    sound.hush();
+    sound.volume = 0;
+  };
+  void sound.load();
+}

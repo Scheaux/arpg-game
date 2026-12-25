@@ -104,7 +104,12 @@ export class World {
   /** The camera shows all of this: its middle, and how far out it reaches */ view: { at: Vector3; wide: number } | null = null;
   /** How dark it is, 0..1: somebody has put out the light */ dim = 0;
   /** Her knives have been taken from her */ bare = false;
-  /** Where the camera looks and from where, if not as always */ shot?: { at: Vector3; off: Vector3; fov: number };
+  /** Where the camera looks and from where, if not as always. soft: it goes there instead of cutting to it */ shot?: {
+    at: Vector3;
+    off: Vector3;
+    fov: number;
+    soft?: boolean;
+  };
   readonly fight = new Fight();
   private fall = new Fall(this);
   /** The picture reddens: 0..1 */ pain = 0;

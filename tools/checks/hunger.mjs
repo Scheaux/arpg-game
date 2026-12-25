@@ -1,5 +1,5 @@
 // Hunger: what it costs her, who she can feed on, that it leaves her open, and that nothing of it is there while it is switched off.
-export const page = '&look=castle&q=low&foes=guards&hero=tace&hunger=off';
+export const page = '&look=castle&q=low&foes=guards&hunger=off';
 export const run = () => {
   const o = {},
     W = lab.world,

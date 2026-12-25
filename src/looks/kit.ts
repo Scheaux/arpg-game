@@ -169,12 +169,6 @@ export function grass(r: Rng, count: number, at: (r: Rng) => [number, number, nu
   count = Math.round(count * Q.grass); const x = new InstancedMesh(g, m, count), M = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0); let n = 0; for (let i = 0; i < count * 6 && n < count; i++) { const p = at(r); if (!p) continue; const s = r.in(.6, 1.25); M.compose(new Vector3(...p), q.setFromAxisAngle(up, r() * 6.3), new Vector3(s * H * 1.3, s * H, s * H * 1.3)); x.setMatrixAt(n++, M); } x.count = n; x.receiveShadow = true; x.frustumCulled = false; return x;
 }
 
-/** Leaves high above and out of shot: they only exist to break the light into patches. */
-export function canopy(r: Rng, count: number, c: Vector3, size: Vector3, leaf = .5) {
-  const s = new Shape(); s.moveTo(0, -1); s.quadraticCurveTo(.55, -.1, 0, 1); s.quadraticCurveTo(-.55, -.1, 0, -1); const g = new ExtrudeGeometry(s, { depth: .01, bevelEnabled: false, curveSegments: 4 }), m = new MeshStandardNodeMaterial({ color: 0x0c1408, roughness: .8, side: DoubleSide }), x = new InstancedMesh(g, m, count), M = new Matrix4(), q = new Quaternion(), p = new Vector3();
-  for (let i = 0, k = 0; k < count && i < count * 20; i++) { p.set(c.x + r.s(size.x), c.y + r.s(size.y), c.z + r.s(size.z)); if (noise(p.x * .42, 3, p.z * .42) < .02) continue; const f = leaf * r.in(.5, 1.3); M.compose(p, q.set(r.s(), r.s(), r.s(), r.s()).normalize(), new Vector3(f, f, f)); x.setMatrixAt(k++, M); } x.castShadow = true; x.frustumCulled = false; return x;
-}
-
 /** One flame, s m wide. k: any number, so that no two burn alike */
 export function flame(s: number, col: RGB = [1, .36, .07], k = 0) {
   const m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending }), u = uv(), n = mx_fractal_noise_float(vec3(u.x.mul(2.6).add(k), u.y.mul(1.7).sub(time.mul(1.9)), time.mul(.5).add(k)), 3), d = abs(u.x.sub(.5).add(n.mul(.16).mul(u.y))).mul(2), body = float(1).sub(smoothstep(0, max(float(1).sub(u.y), .001).pow(.7).mul(.62), d)) /* never to nothing at the tip: a graphics card may make anything of 0 / 0 */.mul(smoothstep(0, .14, u.y)).mul(smoothstep(1, .45, u.y.add(n.mul(.35))));

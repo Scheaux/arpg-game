@@ -40,7 +40,7 @@ Defaults, all easy to change. Change them here before step 1 starts.
 | Thralls | Groans and rasping breath. Eight of them must not become a choir: two voices at once at most |
 | Gore | Wet sounds follow the gore setting: Full has all, Blood only no bones, Off neither |
 | Starts | On, at 70%. Browsers allow sound only after a click or a key, so it begins with the first one |
-| Controls | A volume slider and mute (M) in the bottom bar, both remembered |
+| Controls | A volume slider and mute (M) in the settings, both remembered |
 | Download | At most 3 MB, loaded after the first picture is there |
 | Music | None until step 7 |
 

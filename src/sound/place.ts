@@ -14,10 +14,9 @@ export interface Setting {
   /** What can be heard from far away, and where she has to be for it */ far?: (x: number, z: number) => string[];
 }
 const smooth = (a: number, b: number, x: number) => {
-    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-    return t * t * (3 - 2 * t);
-  },
-  earth = () => 'earth' as const;
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 /** The looks. The test room is not here and stays silent. */
 export const PLACES: Record<string, Setting> = {
@@ -43,10 +42,6 @@ export const PLACES: Record<string, Setting> = {
   gallowsnight: { wind: () => -31, far: () => ['door', 'crow', 'chain'] },
   den: { wind: () => -46, hall: () => 0.35, echo: -20, fires: [[1.9, 0.4, -3.3, -21]], far: () => ['door', 'chain'] },
   denday: { wind: () => -46, hall: () => 0.35, echo: -20, fires: [[1.9, 0.4, -3.3, -21]], far: () => ['bell', 'crow', 'door'] },
-  crypt: { wind: () => -40 },
-  graveyard: { wind: () => -30, ground: earth },
-  temple: { wind: () => -36 },
-  desert: { wind: () => -27, ground: earth },
 };
 /** How far off a fire can be heard, m */
 const GLOW = 9,
