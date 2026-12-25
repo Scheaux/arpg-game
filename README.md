@@ -1,6 +1,6 @@
 # ARPG: animation test room
 
-Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one heroine, a maid with two kitchen knives, with a basic attack and a few skills in a moonlit castle.
+Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one heroine, Tace, a vampire among thieves, with a basic attack and a few skills in a moonlit castle.
 
 **Controls** (Free play): WASD to move, left mouse button to slash (hold it for the three-blow combo; the killing blow cuts). Clicking a thrall out of reach runs up to him first, Q for Impale: she throws a dagger, reappears behind the target already cutting, and the left mouse button carries straight on from there. The right mouse button throws knives, also on the run: five, and one comes back every two seconds. Space is Shadow Step: a roll through anything, also through thralls, which opens their wounds; a click on the way strikes as she comes out. R is Thousand Cuts: time stands still, she flashes through everybody within 12 m, and then they all fall apart at once; ready again after 20 seconds. Whoever the cursor is on, or she is fighting, is outlined in red: that is the target of everything. After Impale it stays the one she teleported to, until he dies, you leave him or you point at somebody else (`src/game/Target.ts`).
 
@@ -29,7 +29,7 @@ Browser dark-fantasy ARPG prototype (three.js r188, WebGPU). This stage is one h
 - `node tools/pack-assets.mjs`: repacks the animation clips from `assets-src/`
 - `node tools/gif.mjs close 1`: records the skill as a GIF in `media/` (view, speed)
 - `npm run characters`: builds the maid, Tace, the hooded assassin, the crypt thrall and all the people (`tools/build-characters.mjs`: outfit + head/hands + apron, cap, hair, straps, wraps, irons). `node tools/build-characters.mjs tace` builds only her
-- **Heroine**: the maid, or under *Heroine* in the panel Tace (the vampire of the story) or the hooded assassin; also `?hero=tace` and `?hero=assassin`. The maid's skirt and the cloth on Tace's hip are `src/fx/Skirt.ts`, Tace's hair `src/fx/Hair.ts`, her feather mantle `src/fx/Mantle.ts` (*Mantle* in the panel takes it off)
+- **Heroine**: Tace, or under *Heroine* in the panel the maid or the hooded assassin; also `?hero=maid` and `?hero=assassin`. The maid's skirt and the cloth on Tace's hip are `src/fx/Skirt.ts`, Tace's hair `src/fx/Hair.ts`, her feather mantle `src/fx/Mantle.ts` (*Mantle* in the panel takes it off)
 - **How she stands** is made in code, not a downloaded clip: the numbers are in `src/game/stances.ts`, when she changes and what she does to pass the time at the top of `src/game/poise.ts`
 - `npm run textures`: packs their textures and derives the wear masks (`tools/build-textures.mjs`)
 - **Looks**: pick one with the Look buttons or `?look=castle|crypt|graveyard|temple|desert|room` (`room` is the plain test room). Light, fog, grade and layout are in `src/looks/looks.ts`, the shared stonework, ground, water, fire and mist in `src/looks/kit.ts`

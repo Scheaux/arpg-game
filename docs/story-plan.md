@@ -1,6 +1,6 @@
 # Story plan
 
-Status: agreed in outline with the owner on 24 December 2026. She was a maid in a manor before; now she is a thief. The maid is built and still played until the new heroine is better. What else is built stands under *Steps*. Working title: *Tace*, after the heroine.
+Status: agreed in outline with the owner on 24 December 2026. She was a maid in a manor before; now she is a thief. She is the one the game starts with; the maid is still there under *Heroine*. What else is built stands under *Steps*. Working title: *Tace*, after the heroine.
 
 **In one sentence:** in a world where three churches live off the fear of vampires, a guild of thieves who are dead on paper fakes the vampires' kills for them, and nobody in it knows that the best of them is not faking.
 
@@ -249,7 +249,7 @@ Drawn on her own body in Blender on 24 December 2026, four outfits; the pictures
 - **From the game's camera** she is a white head on black feathers. Below the shoulders everything went dark in the pictures. Default: the cloth on her hip is dark red instead of black.
 - **She is a grown woman dressed for work.** Not a costume for the player's benefit.
 
-**What is built of her** (`tace()` in `tools/build-characters.mjs`, `src/fx/Hair.ts`, `src/fx/Skirt.ts`, `src/fx/Mantle.ts`, `taceMaterials` in `src/fx/characters.ts`, `tools/checks/hair.mjs`, `leather.mjs` and `mantle.mjs`): all of the above. Play her with `?hero=tace`, or under *Heroine* in the panel.
+**What is built of her** (`tace()` in `tools/build-characters.mjs`, `src/fx/Hair.ts`, `src/fx/Skirt.ts`, `src/fx/Mantle.ts`, `taceMaterials` in `src/fx/characters.ts`, `tools/checks/hair.mjs`, `leather.mjs` and `mantle.mjs`): all of the above. She is the one who is played.
 
 - Face and ears are moved points on the head we had. Lips, lashes, shadow and ear tips are colours on the points.
 - What lies on her head is stiff: a cap, about 70 strips combed back and the two braids, held by a ring. What hangs down is 11 strands of 13 points and a lock beside each ear, with 49 strips drawn along them (`hair.webp`, from `tools/build-textures.mjs`).
@@ -263,7 +263,7 @@ Drawn on her own body in Blender on 24 December 2026, four outfits; the pictures
 - **Without it she is just a thief:** *Mantle* in the panel, `dress()` in `src/main.ts`. Then nothing of it is drawn or computed. The story does: no mantle at noon, at night on the cart and in the den.
 - Without a graphics card, hair and hip cloth take about 0.7 ms a step and 0.5 to 0.9 ms a picture together, a third of it the cloth at most. The mantle adds about 0.1 ms to each.
 
-**The maid** (`maid()` in `tools/build-characters.mjs`, `src/fx/Skirt.ts`, `src/fx/knife.ts`, `maidMaterials` in `src/fx/characters.ts`) is the one who is played today. The hooded assassin is under *Heroine* in the panel, or `?hero=assassin`. Both stay selectable until the new one is better than they are. What was learned with the skirt:
+**The maid** (`maid()` in `tools/build-characters.mjs`, `src/fx/Skirt.ts`, `src/fx/knife.ts`, `maidMaterials` in `src/fx/characters.ts`) was the one who was played before. She and the hooded assassin are under *Heroine* in the panel, or `?hero=maid` and `?hero=assassin`. What was learned with the skirt:
 
 - It is cloth of 36 by 13 points, drawn three times finer, and costs as much per step as the cloak did.
 - Around each leg, from hip to toes, are spots that know which way is out. Every point of the skirt stays outside of those it lies next to. That alone was not enough in deep lunges, so her legs are slimmer under the skirt, and are drawn up to 9 cm further from the eye than they are.
@@ -276,7 +276,7 @@ One session each. "Working without a graphics card" and "Rules" in [game-plan.md
 | Step | What | Status |
 |---|---|---|
 | 1 | The maid: dress, skirt, apron, cap, kitchen knives | **done**. Replaced by step 2 |
-| 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | **done**. The maid is still the one who starts, see *For the owner* |
+| 2 | **Her new look:** head, hair and ears first, then the leather, then the mantle. Frame sheets of every skill, falling and getting up. A check that no hair and no feather goes through her | **done** |
 | 3 | **The guard,** the first living enemy: a sword and a torch. He underestimates her, the others watch, and the last one may run | **done**. See *What is built of the others* |
 | 4 | **Hunger** and feeding on him. A switch in the panel until there is a den | **done** |
 | 5 | **The gravekeeper,** the fight: what is written above, up to his knees | **done** |
@@ -336,7 +336,7 @@ Defaults that hold until somebody says otherwise.
 2. **What if the player refuses the deal?** Default: the Vigil hunts her from then on, by day as well.
 3. **Who writes the slip with her name?** Default: the clerk, to save the others. If the player has drained somebody he cared for, he has a better reason. If he is dead by then, somebody whose death she faked writes it.
 4. **How many contracts?** Default: two for each church, and the one with her on it. Seven named enemies are a lot of work, and one is enough to see whether it holds.
-5. **Who starts?** Default: the maid, until the owner has seen Tace move on a real graphics card. Then Tace, and the maid stays under *Heroine*.
+5. **Who starts?** Decided on 25 December 2026: Tace. The maid stays under *Heroine*.
 6. **Her hip cloth:** built dark red, so that she does not vanish in the dark. Or black, as drawn.
 7. **What time is it?** Default: none in particular, about 1700. Candles, bells, the first pistols.
 

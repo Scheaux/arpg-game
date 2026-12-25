@@ -212,9 +212,9 @@ const rim = new DirectionalLight(0x8fb0ff, 3.1);
 rim.position.set(6, 6, -8);
 if (!look) scene.add(rim);
 
-/** Who is played: ?hero=maid, tace or assassin */
-const HEROES = { maid: 'Maid', tace: 'Tace', assassin: 'Assassin' },
-  who = (chapter ? 'tace' : (Object.keys(HEROES).find(h => h === params.get('hero')) ?? 'maid')) as keyof typeof HEROES;
+/** Who is played: ?hero=tace, maid or assassin */
+const HEROES = { tace: 'Tace', maid: 'Maid', assassin: 'Assassin' },
+  who = (chapter ? 'tace' : (Object.keys(HEROES).find(h => h === params.get('hero')) ?? 'tace')) as keyof typeof HEROES;
 /** Who is there: ?foes=guards. The thralls if nothing is said */
 const FOES: Record<string, { name: string; cast: Role[]; /** Where she begins */ start?: [x: number, z: number] }> = {
     thralls: {
